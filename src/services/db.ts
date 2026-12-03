@@ -16,7 +16,7 @@ import { PARTY_PACKAGES } from '../data/partyPackages';
 import { INITIAL_FRANCHISE_MODELS } from '../data/franchiseModels';
 
 // Local Cache Keys for Instant UI rendering & Offline Resilience
-const SETTINGS_STORAGE_KEY = 'mrbun_settings_v3';
+const SETTINGS_STORAGE_KEY = 'mrbun_settings_v4';
 const PRODUCTS_STORAGE_KEY = 'mrbun_products_v3';
 const OFFERS_STORAGE_KEY = 'mrbun_offers_v3';
 const OUTLETS_STORAGE_KEY = 'mrbun_outlets_v3';
@@ -51,15 +51,15 @@ const isLocalEnvironment =
   Boolean((import.meta as any).env?.DEV);
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
-  brandName: 'Mr Bun',
+  brandName: 'Mr Bun & Brew',
   tagline: 'Pizzas • Burgers • Mocktails',
   logoUrl: '/logo.png',
   phone: '9476088111',
   email: 'contact@mrbun.in',
   address: 'Chandra Complex, Near Kanyapuram School, Wimberlygunj, Sri Vijayapuram, A & N Islands 744206',
-  aboutStory: 'With his dapper bowler hat, signature mustache, dashing red bow-tie, and enthusiastic thumbs-up, Mr Bun is the embodiment of fast food perfection. Coming straight out of a warm pizza box holding a fresh slice of cheese burst pizza, he reminds us that great food should always be fun, generous, and served with a wink! Whether it\'s a quick midnight craving or a 100-guest birthday bash, Mr Bun brings the party to your table with steaming hot patties, freshly toasted sesame buns, and handcrafted dips.',
+  aboutStory: 'With his dapper bowler hat, signature mustache, dashing red bow-tie, and enthusiastic thumbs-up, Mr Bun & Brew is the embodiment of fast food and chilled drink perfection. Coming straight out of a warm pizza box holding a fresh slice of cheese burst pizza alongside refreshing brews, he reminds us that great food and drinks should always be fun, generous, and served with a wink! Whether it\'s a quick midnight craving or a 100-guest birthday bash, Mr Bun & Brew brings the party to your table with steaming hot patties, freshly toasted sesame buns, chilled brews, and handcrafted dips.',
   aboutHeroTitle: 'Crafting Happiness in Every Bite & Sip',
-  aboutHeroDescription: 'Born from a deep obsession with buttery brioche buns, molten cheese burst crusts, and ice-cold artisan mocktails, Mr Bun is on a mission to elevate fast food into a culinary celebration.',
+  aboutHeroDescription: 'Born from a deep obsession with buttery brioche buns, molten cheese burst crusts, and ice-cold artisan mocktails & brews, Mr Bun & Brew is on a mission to elevate fast food into a culinary celebration.',
   fssaiLicense: '22926112000173',
   msg91AuthKey: '',
   msg91TemplateId: '',
@@ -70,7 +70,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
     cashPolicyNotice: 'Cash payment is accepted strictly BEFORE food preparation begins in kitchen.',
     upiEnabled: true,
     upiId: 'mrbun@upi',
-    upiName: 'Mr Bun Fast Food Central',
+    upiName: 'Mr Bun & Brew Central',
     cardEnabled: true,
     cardGateway: 'cashfree',
     cashfreeAppId: ((import.meta as any).env?.VITE_CASHFREE_APP_ID as string) || '',
@@ -161,13 +161,13 @@ export const INITIAL_OUTLETS: Outlet[] = [
 export const INITIAL_USERS: User[] = [
   {
     id: 'usr-admin',
-    name: 'Mr Bun Master Admin',
+    name: 'Mr Bun & Brew Master Admin',
     email: 'admin@mrbun.in',
     phone: '9476088111',
     role: 'admin',
     assignedOutlet: 'All Outlets',
     status: 'active',
-    address: 'Mr Bun Flagship Kitchen, Central Plaza'
+    address: 'Mr Bun & Brew Flagship Kitchen, Central Plaza'
   }
 ];
 
@@ -719,13 +719,13 @@ export const dbService = {
     if ((raw.toLowerCase() === 'admin@mrbun.in' || cleanPhone === '9476088111') && password === 'admin123') {
       const adminUser: User = {
         id: 'usr-admin',
-        name: 'Mr Bun Master Admin',
+        name: 'Mr Bun & Brew Master Admin',
         email: 'admin@mrbun.in',
         phone: '9476088111',
         role: 'admin',
         assignedOutlet: 'All Outlets',
         status: 'active',
-        address: 'Mr Bun Central Kitchen'
+        address: 'Mr Bun & Brew Central Kitchen'
       };
       setStoredData(CURRENT_USER_KEY, adminUser);
       return { success: true, user: adminUser };
@@ -1250,7 +1250,7 @@ export const dbService = {
     return {
       success: true,
       referenceId: 'FRAN-' + Math.floor(1000 + Math.random() * 9000),
-      message: 'Franchise inquiry registered with Mr Bun Desk.'
+      message: 'Franchise inquiry registered with Mr Bun & Brew Desk.'
     };
   },
 
@@ -1371,7 +1371,7 @@ export const dbService = {
         email: data.email || 'Not provided',
         subject: data.subject || 'General Inquiry',
         message: data.message,
-        _subject: `[Mr Bun Contact Form] ${data.subject || 'Inquiry'} from ${data.name} (${data.phone})`,
+        _subject: `[Mr Bun & Brew Contact Form] ${data.subject || 'Inquiry'} from ${data.name} (${data.phone})`,
         _template: 'table',
         _captcha: 'false'
       };

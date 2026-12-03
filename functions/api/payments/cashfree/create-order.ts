@@ -65,7 +65,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const orderId = body.orderId || ('ORD-' + Math.floor(10000 + Math.random() * 90000));
     const orderAmount = Number(body.orderAmount || 0);
     const customerPhone = (body.customerPhone || '9476088111').replace(/\D/g, '').slice(-10);
-    const customerName = body.customerName || 'Mr Bun Customer';
+    const customerName = body.customerName || 'Mr Bun & Brew Customer';
     const customerEmail = body.customerEmail || `${customerPhone}@mrbun.in`;
     const customerId = body.userId || `cust_${customerPhone}`;
 
@@ -86,7 +86,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       order_meta: {
         return_url: `${url.origin}/orders?order_id={order_id}`
       },
-      order_note: `Mr Bun Online Order #${orderId}`
+      order_note: `Mr Bun & Brew Online Order #${orderId}`
     };
 
     const cfRes = await fetch(cfBaseUrl, {

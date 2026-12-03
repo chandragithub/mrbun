@@ -697,7 +697,7 @@ export const HeroAnimationVideo: React.FC<HeroAnimationVideoProps> = ({
                 activeScene === 2 ? 'bg-amber-500 text-slate-950 shadow-md' : 'bg-black/50 text-white/70 hover:bg-black/80'
               }`}
             >
-              🎉 Mr. Bun
+              🎉 {brandName}
             </button>
           </div>
         </div>

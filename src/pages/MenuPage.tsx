@@ -107,7 +107,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onCustomizeProduct }) => {
           Fresh From Our Kitchen
         </span>
         <h1 className="text-3xl sm:text-5xl font-black text-slate-900 tracking-tight mt-3">
-          The <span className="text-amber-600">Mr Bun</span> Menu
+          The <span className="text-amber-600">Mr Bun &amp; Brew</span> Menu
         </h1>
         <p className="text-slate-600 text-sm sm:text-base mt-2">
           Hand-stretched cheese burst pizzas, double-smashed brioche burgers, loaded toasties &amp; ice-cold mocktails made fresh to order.

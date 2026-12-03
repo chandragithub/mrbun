@@ -77,7 +77,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-xl font-black">Mr Bun Admin &amp; Kitchen Control</h2>
+                <h2 className="text-xl font-black">Mr Bun &amp; Brew Admin &amp; Kitchen Control</h2>
                 <span className="text-[10px] font-mono bg-emerald-950 text-emerald-400 border border-emerald-800 px-2 py-0.5 rounded-full font-bold">
                   Cloudflare D1 SQLite Live
                 </span>
@@ -310,7 +310,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
 
         {/* Footer */}
         <div className="p-4 bg-slate-100 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
-          <span>Mr Bun Enterprise Kitchen Panel</span>
+          <span>Mr Bun &amp; Brew Enterprise Kitchen Panel</span>
           <button
             onClick={onClose}
             className="bg-slate-900 hover:bg-slate-800 text-white px-4 py-1.5 rounded-xl font-bold transition"

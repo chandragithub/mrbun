@@ -33,7 +33,7 @@ export const PartyOrderSection: React.FC<PartyOrderSectionProps> = ({
             <span>Grand Celebrations Made Easy</span>
           </div>
           <h2 className="text-3xl sm:text-5xl font-black text-slate-900 tracking-tight">
-            Host Unforgettable Parties With <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-600 to-red-600">Mr Bun</span>
+            Host Unforgettable Parties With <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-600 to-red-600">Mr Bun &amp; Brew</span>
           </h2>
           <p className="text-slate-600 text-base sm:text-lg mt-3">
             Birthdays, Office Lunches, House Parties or College Fests — our sizzling hot burgers, cheesy pizzas, and chilled mocktail bars will leave your guests cheering!

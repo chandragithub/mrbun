@@ -169,7 +169,7 @@ export const ProductCustomizerModal: React.FC<ProductCustomizerModalProps> = ({
           <div>
             <h3 className="text-sm font-bold text-slate-900 mb-3 flex items-center gap-1.5">
               <Sparkles className="w-4 h-4 text-amber-500" />
-              <span>Mr Bun Chef Upgrades</span>
+              <span>Mr Bun &amp; Brew Chef Upgrades</span>
             </h3>
 
             <div className="space-y-2">

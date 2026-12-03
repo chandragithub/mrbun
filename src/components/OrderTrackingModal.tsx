@@ -367,7 +367,7 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({ order, o
             <div className="bg-white p-5 rounded-2xl border-2 border-slate-900 shadow-md space-y-4 print:block">
               <div className="flex justify-between items-start border-b border-slate-200 pb-3">
                 <div>
-                  <h3 className="text-lg font-black font-display text-amber-950">Mr Bun Fast Food</h3>
+                  <h3 className="text-lg font-black font-display text-amber-950">Mr Bun &amp; Brew</h3>
                   <p className="text-[10px] text-slate-500">Tax Invoice • FSSAI Lic: 22926112000173</p>
                   <p className="text-[10px] text-slate-500">Helpline: 9476088111 • contact@mrbun.in</p>
                 </div>

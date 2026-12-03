@@ -49,7 +49,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     cashPolicyNotice: 'Cash payment is accepted strictly BEFORE food preparation begins in kitchen.',
     upiEnabled: true,
     upiId: '9552030559@ybl',
-    upiName: 'Mr Bun Fast Food Central',
+    upiName: 'Mr Bun & Brew Central',
     cardEnabled: true,
     cardGateway: 'cashfree',
     cashfreeAppId: '',
@@ -127,7 +127,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               Login Required to Order
             </h2>
             <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
-              Mr Bun requires customers to login before ordering so the kitchen owner can verify payment, dispatch SMS/Email receipts, and send instant status updates.
+              {settings.brandName} requires customers to login before ordering so the kitchen owner can verify payment, dispatch SMS/Email receipts, and send instant status updates.
             </p>
           </div>
 
@@ -150,7 +150,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               }}
               className="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-3 px-4 rounded-xl text-xs transition"
             >
-              Create New Mr Bun Account
+              Create New {settings.brandName} Account
             </button>
           </div>
 
@@ -174,7 +174,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     setIsPlacing(true);
     try {
       const fullAddress = deliveryType === 'pickup' 
-        ? 'Store Takeaway - Mr Bun Central Counter' 
+        ? `Store Takeaway - ${settings.brandName} Central Counter` 
         : `${address} ${landmark ? `(Landmark: ${landmark})` : ''}`.trim();
 
       const orderId = 'ORD-' + Math.floor(10000 + Math.random() * 90000);
@@ -346,7 +346,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 Ticket: {placedOrder.id}
               </span>
               <h2 className="text-2xl font-black text-slate-900 mt-2 font-display">
-                Order Sent to Mr Bun Owner!
+                Order Sent to {settings.brandName} Owner!
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto mt-1.5 leading-relaxed">
                 Thank you <strong>{placedOrder.customerName}</strong>! Your order has been placed with status <strong className="text-amber-700 uppercase">PENDING</strong>.

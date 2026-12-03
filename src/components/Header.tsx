@@ -153,7 +153,7 @@ export const Header: React.FC = () => {
               </div>
               
               <div className="flex flex-col justify-center">
-                <span className="text-xl sm:text-2xl lg:text-3xl font-black tracking-tight text-amber-950 font-display leading-none">
+                <span className="text-lg sm:text-2xl lg:text-3xl font-black tracking-tight text-amber-950 font-display leading-none whitespace-nowrap">
                   {settings.brandName}
                 </span>
                 <p className="text-[9px] sm:text-[10px] md:text-[11px] font-bold text-amber-800/80 uppercase tracking-wider mt-0.5 hidden xs:block">
@@ -531,7 +531,7 @@ export const Header: React.FC = () => {
                       <Info className="w-5 h-5 text-amber-600" />
                     </div>
                     <div>
-                      <p className="text-sm font-bold text-slate-800 group-hover:text-amber-700 transition">About Mr Bun</p>
+                      <p className="text-sm font-bold text-slate-800 group-hover:text-amber-700 transition">About {settings.brandName}</p>
                       <p className="text-[11px] text-slate-500">Our food story &amp; quality standards</p>
                     </div>
                   </div>

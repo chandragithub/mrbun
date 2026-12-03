@@ -297,7 +297,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onTrackOrder }) => {
             <p className="text-5xl">🎉</p>
             <h3 className="text-lg font-bold text-slate-800">No party bookings registered yet</h3>
             <p className="text-xs text-slate-500 max-w-sm mx-auto">
-              Plan your next birthday, office party, or game night with Mr Bun and get up to 20% volume discounts!
+              Plan your next birthday, office party, or game night with Mr Bun &amp; Brew and get up to 20% volume discounts!
             </p>
             <button
               onClick={() => navigate('/parties')}
@@ -346,7 +346,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onTrackOrder }) => {
                 </div>
 
                 <div className="flex items-center justify-between text-xs text-slate-500 pt-1">
-                  <span>Mr Bun Catering Desk: 9476088111</span>
+                  <span>Mr Bun &amp; Brew Catering Desk: 9476088111</span>
                   <a
                     href="tel:9476088111"
                     className="text-emerald-700 font-bold hover:underline flex items-center gap-1"

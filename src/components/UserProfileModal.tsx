@@ -13,7 +13,7 @@ const FOODIE_AVATARS = [
   { id: 'av-3', label: 'Pizza Fan', url: 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?auto=format&fit=crop&w=200&q=80' },
   { id: 'av-4', label: 'Foodie Girl', url: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=200&q=80' },
   { id: 'av-5', label: 'Shake Lover', url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80' },
-  { id: 'av-6', label: 'Mr Bun Mascot', url: '/logo.png' }
+  { id: 'av-6', label: 'Mr Bun & Brew Mascot', url: '/logo.png' }
 ];
 
 export const UserProfileModal: React.FC = () => {

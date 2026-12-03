@@ -11,7 +11,7 @@ export const NotFoundPage: React.FC = () => {
         <div className="w-24 h-24 bg-amber-100 rounded-3xl mx-auto flex items-center justify-center p-2 shadow-inner">
           <img
             src="/logo.png"
-            alt="Mr Bun 404"
+            alt="Mr Bun & Brew 404"
             className="w-full h-full object-contain animate-bounce"
           />
         </div>

@@ -115,7 +115,7 @@ export const RefundsPage: React.FC = () => {
       a: 'If you just placed the order within the last 60 seconds, call our outlet hotline immediately or visit the Live Order Tracking page. If the kitchen has not accepted the ticket, cancellation is free of charge.'
     },
     {
-      q: 'Why does Mr Bun charge 100% cancellation once the food is preparing?',
+      q: 'Why does Mr Bun & Brew charge 100% cancellation once the food is preparing?',
       a: 'Unlike retail goods, fast food items are perishables prepared fresh on demand. Once brioche buns are toasted, artisan patties are grilled, and sauces are layered, that food cannot be served to anyone else and must be discarded.'
     },
     {

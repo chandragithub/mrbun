@@ -15,7 +15,7 @@ export const PageLoader: React.FC<PageLoaderProps> = ({ message = 'Baking fresh 
         <div className="absolute inset-0 flex items-center justify-center">
           <img
             src="/logo.png"
-            alt="Mr Bun Loading"
+            alt="Mr Bun & Brew Loading"
             className="w-16 h-16 object-contain animate-bounce drop-shadow-lg"
           />
         </div>
@@ -23,7 +23,7 @@ export const PageLoader: React.FC<PageLoaderProps> = ({ message = 'Baking fresh 
 
       <div className="mt-6 space-y-2">
         <h3 className="text-lg font-black text-amber-950 font-display">
-          Mr <span className="text-amber-600">Bun</span> is on it!
+          Mr <span className="text-amber-600">Bun &amp; Brew</span> is on it!
         </h3>
         <p className="text-xs font-semibold text-slate-500 uppercase tracking-widest animate-pulse">
           {message}

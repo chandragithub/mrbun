@@ -45,7 +45,7 @@ export const FranchisePage: React.FC = () => {
             <span>Franchise Opportunity 2026</span>
           </div>
           <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-tight font-display">
-            Own a <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-400 via-orange-400 to-red-400">Mr Bun</span> Franchise
+            Own a <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-400 via-orange-400 to-red-400">Mr Bun &amp; Brew</span> Franchise
           </h1>
           <p className="text-slate-300 text-sm sm:text-base leading-relaxed">
             Partner with India’s beloved fast food brand. Serve mouthwatering smash burgers, cheese burst pizzas, and signature mocktails with industry-leading ROI and end-to-end operational support.
@@ -89,21 +89,21 @@ export const FranchisePage: React.FC = () => {
           <div className="w-64 h-64 sm:w-80 sm:h-80 bg-white/10 rounded-3xl p-4 backdrop-blur-md border border-amber-400/30 shadow-2xl flex items-center justify-center">
             <img
               src="/logo.png"
-              alt="Mr Bun Franchise Partner"
+              alt="Mr Bun & Brew Franchise Partner"
               className="w-full h-full object-contain animate-float"
             />
           </div>
         </div>
       </div>
 
-      {/* Why Franchise With Mr Bun Grid */}
+      {/* Why Franchise With Mr Bun & Brew Grid */}
       <div>
         <div className="text-center max-w-2xl mx-auto mb-10">
           <span className="text-xs font-extrabold text-amber-700 uppercase tracking-widest bg-amber-100/80 px-3.5 py-1 rounded-full">
             The Business Advantage
           </span>
           <h2 className="text-3xl sm:text-4xl font-black text-slate-900 mt-2">
-            Why Invest in a Mr Bun Franchise?
+            Why Invest in a Mr Bun &amp; Brew Franchise?
           </h2>
           <p className="text-slate-600 text-xs sm:text-sm mt-1">
             We provide a battle-tested blueprint so you hit profitability from Month 1.

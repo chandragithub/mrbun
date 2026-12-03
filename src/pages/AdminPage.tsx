@@ -1972,7 +1972,7 @@ export const AdminPage: React.FC = () => {
                       type="text"
                       value={brandForm.brandName}
                       onChange={(e) => setBrandForm(prev => ({ ...prev, brandName: e.target.value }))}
-                      placeholder="e.g. Mr Bun"
+                      placeholder="e.g. Mr Bun & Brew"
                       className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-amber-500 font-bold"
                       required
                     />

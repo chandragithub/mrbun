@@ -182,7 +182,7 @@ export const FranchiseModal: React.FC<FranchiseModalProps> = ({
                 <span>CONFIDENTIAL EXPRESSION OF INTEREST</span>
               </div>
               <h2 className="text-2xl sm:text-3xl font-black text-slate-900 mt-1 font-display tracking-tight">
-                Apply for a Mr Bun Franchise
+                Apply for a Mr Bun &amp; Brew Franchise
               </h2>
               <p className="text-xs sm:text-sm text-slate-500 mt-1">
                 Selected Format: <strong className="text-slate-900">{modelInterested}</strong>

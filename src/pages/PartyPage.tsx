@@ -50,7 +50,7 @@ export const PartyPage: React.FC = () => {
             <span>Grand Fast Food Catering &amp; Bulk Feasts</span>
           </div>
           <h1 className="text-3xl sm:text-5xl font-black text-slate-900 tracking-tight">
-            Host Unforgettable Parties With <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-600 to-red-600">Mr Bun</span>
+            Host Unforgettable Parties With <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-600 to-red-600">Mr Bun &amp; Brew</span>
           </h1>
           <p className="text-slate-600 text-xs sm:text-base leading-relaxed">
             Birthdays, corporate events, game screenings, and reunions. Hot brioche burgers, bubbling cheese burst pizzas, and cool mocktails served in insulated warming setups!

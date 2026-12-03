@@ -103,7 +103,7 @@ export const Footer: React.FC = () => {
           {/* Quick Menu & Outlets Links */}
           <div className="space-y-3">
             <h4 className="text-xs font-extrabold uppercase text-amber-400 tracking-wider">
-              Explore Mr Bun
+              Explore {settings.brandName}
             </h4>
             <ul className="space-y-2 text-xs text-slate-400">
               <li>
@@ -114,7 +114,7 @@ export const Footer: React.FC = () => {
 
               <li>
                 <Link to="/about" className="hover:text-white transition flex items-center gap-1.5">
-                  <span>🎩 About Mr Bun &amp; Quality</span>
+                  <span>🎩 About {settings.brandName} &amp; Quality</span>
                 </Link>
               </li>
               <li>

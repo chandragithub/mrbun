@@ -118,7 +118,7 @@ export const ContactPage: React.FC = () => {
     },
     {
       q: 'What are your food safety certifications?',
-      a: 'Mr Bun is fully certified by the Food Safety and Standards Authority of India under FSSAI License No. 22926112000173.'
+      a: 'Mr Bun & Brew is fully certified by the Food Safety and Standards Authority of India under FSSAI License No. 22926112000173.'
     }
   ];
 
@@ -223,7 +223,7 @@ export const ContactPage: React.FC = () => {
                   🎉 Our team will contact you soon.
                 </p>
                 <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto leading-relaxed">
-                  Your message has landed directly in our official inbox at <strong className="text-slate-900">contact@mrbun.in</strong>. A support representative from Mr Bun will contact you at <strong className="text-slate-900 font-mono">{submittedDetails?.phone || phone}</strong> shortly.
+                  Your message has landed directly in our official inbox at <strong className="text-slate-900">contact@mrbun.in</strong>. A support representative from {settings.brandName} will contact you at <strong className="text-slate-900 font-mono">{submittedDetails?.phone || phone}</strong> shortly.
                 </p>
               </div>
 
@@ -381,7 +381,7 @@ export const ContactPage: React.FC = () => {
                 ) : (
                   <>
                     <Send className="w-4 h-4" />
-                    <span>Send Message to Mr Bun</span>
+                    <span>Send Message to {settings.brandName}</span>
                   </>
                 )}
               </button>

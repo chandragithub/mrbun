@@ -109,7 +109,7 @@ export const PartyOrderModal: React.FC<PartyOrderModalProps> = ({
               Login Required for Party Booking
             </h2>
             <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
-              Mr Bun requires users to be authenticated to select party feast packages, pay advance, and receive direct confirmation dispatch from the owner.
+              {settings.brandName} requires users to be authenticated to select party feast packages, pay advance, and receive direct confirmation dispatch from the owner.
             </p>
           </div>
 
@@ -132,7 +132,7 @@ export const PartyOrderModal: React.FC<PartyOrderModalProps> = ({
               }}
               className="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-3 px-4 rounded-xl text-xs transition"
             >
-              Create New Mr Bun Account
+              Create New {settings.brandName} Account
             </button>
           </div>
 
@@ -235,7 +235,7 @@ export const PartyOrderModal: React.FC<PartyOrderModalProps> = ({
             <div className="bg-amber-50/80 rounded-2xl p-4 sm:p-5 border border-amber-200 text-left max-w-lg mx-auto text-xs space-y-2.5">
               <div className="flex items-center gap-2 text-amber-950 font-bold border-b border-amber-200/80 pb-2">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>Party Details Dispatched to Mr Bun Owner</span>
+                <span>Party Details Dispatched to {settings.brandName} Owner</span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">

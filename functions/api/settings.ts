@@ -6,15 +6,15 @@ interface Env {
 }
 
 const DEFAULT_SETTINGS = {
-  brandName: 'Mr Bun',
+  brandName: 'Mr Bun & Brew',
   tagline: 'Pizzas • Burgers • Mocktails',
   logoUrl: '/logo.png',
   phone: '9476088111',
   email: 'contact@mrbun.in',
   address: 'Chandra Complex, Near Kanyapuram School, Wimberlygunj, Sri Vijayapuram, A & N Islands 744206',
-  aboutStory: 'With his dapper bowler hat, signature mustache, dashing red bow-tie, and enthusiastic thumbs-up, Mr Bun is the embodiment of fast food perfection. Coming straight out of a warm pizza box holding a fresh slice of cheese burst pizza, he reminds us that great food should always be fun, generous, and served with a wink! Whether it\'s a quick midnight craving or a 100-guest birthday bash, Mr Bun brings the party to your table with steaming hot patties, freshly toasted sesame buns, and handcrafted dips.',
+  aboutStory: 'With his dapper bowler hat, signature mustache, dashing red bow-tie, and enthusiastic thumbs-up, Mr Bun & Brew is the embodiment of fast food and chilled drink perfection. Coming straight out of a warm pizza box holding a fresh slice of cheese burst pizza alongside refreshing brews, he reminds us that great food and drinks should always be fun, generous, and served with a wink! Whether it\'s a quick midnight craving or a 100-guest birthday bash, Mr Bun & Brew brings the party to your table with steaming hot patties, freshly toasted sesame buns, chilled brews, and handcrafted dips.',
   aboutHeroTitle: 'Crafting Happiness in Every Bite & Sip',
-  aboutHeroDescription: 'Born from a deep obsession with buttery brioche buns, molten cheese burst crusts, and ice-cold artisan mocktails, Mr Bun is on a mission to elevate fast food into a culinary celebration.',
+  aboutHeroDescription: 'Born from a deep obsession with buttery brioche buns, molten cheese burst crusts, and ice-cold artisan mocktails & brews, Mr Bun & Brew is on a mission to elevate fast food into a culinary celebration.',
   fssaiLicense: '22926112000173',
   msg91AuthKey: '',
   msg91TemplateId: '',
@@ -25,7 +25,7 @@ const DEFAULT_SETTINGS = {
     cashPolicyNotice: 'Cash payment is accepted strictly BEFORE food preparation begins in kitchen.',
     upiEnabled: true,
     upiId: 'mrbun@upi',
-    upiName: 'Mr Bun Fast Food Central',
+    upiName: 'Mr Bun & Brew Central',
     cardEnabled: true,
     cardGateway: 'cashfree',
     cashfreeAppId: '',
@@ -64,6 +64,7 @@ async function ensureSettingsTable(db: any) {
     try { await db.exec('ALTER TABLE store_settings ADD COLUMN msg91_template_id TEXT;'); } catch {}
     try { await db.exec('ALTER TABLE store_settings ADD COLUMN msg91_widget_id TEXT;'); } catch {}
     try { await db.exec('ALTER TABLE store_settings ADD COLUMN msg91_token_auth TEXT;'); } catch {}
+    try { await db.exec("UPDATE store_settings SET brand_name = 'Mr Bun & Brew' WHERE id = 'default' AND brand_name = 'Mr Bun';"); } catch {}
   } catch (e) {
     console.warn('ensureSettingsTable notice:', e);
   }
@@ -143,7 +144,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
           about_story, about_hero_title, about_hero_description,
           fssai_license, msg91_auth_key, msg91_template_id, msg91_widget_id, msg91_token_auth, payment_options_json, updated_at
         )
-        VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
         ON CONFLICT(id) DO UPDATE SET
           brand_name = excluded.brand_name,
           tagline = excluded.tagline,

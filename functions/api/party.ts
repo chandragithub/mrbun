@@ -68,7 +68,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       JSON.stringify({
         success: true,
         partyId,
-        message: 'Party booking received. Mr Bun Catering desk will call you at 9476088111.'
+        message: 'Party booking received. Mr Bun & Brew Catering desk will call you at 9476088111.'
       }),
       {
         headers: { 'Content-Type': 'application/json' },

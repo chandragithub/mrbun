@@ -101,7 +101,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onCustomizeProduct, onOpenPa
                 <span>Chef's Hall of Fame</span>
               </div>
               <h2 className="text-2xl sm:text-3xl font-black text-slate-900 mt-2">
-                Top Rated Mr Bun Specials
+                Top Rated Mr Bun &amp; Brew Specials
               </h2>
             </div>
             <button
@@ -135,7 +135,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onCustomizeProduct, onOpenPa
               <span>Bulk Party Catering &amp; Events</span>
             </div>
             <h2 className="text-3xl sm:text-4xl font-black tracking-tight leading-tight">
-              Hosting a Party? Let Mr Bun Handle the Feast!
+              Hosting a Party? Let Mr Bun &amp; Brew Handle the Feast!
             </h2>
             <p className="text-amber-100 text-sm sm:text-base leading-relaxed">
               Order hot burgers, cheese burst pizzas and chilled mocktail barrels for 10 to 200+ guests. Get up to <strong>20% OFF</strong> and free delivery in thermal warmer boxes.
@@ -160,7 +160,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onCustomizeProduct, onOpenPa
             <div className="w-64 h-64 sm:w-72 sm:h-72 bg-white/10 rounded-3xl p-4 backdrop-blur-md border border-white/20 shadow-xl flex items-center justify-center">
               <img
                 src="/logo.png"
-                alt="Mr Bun Mascot Party"
+                alt="Mr Bun & Brew Mascot Party"
                 className="w-full h-full object-contain animate-float"
               />
             </div>

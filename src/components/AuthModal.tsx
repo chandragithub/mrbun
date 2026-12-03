@@ -149,7 +149,7 @@ export const AuthModal: React.FC = () => {
       );
 
       if (res.success) {
-        setSuccessMsg('Account registered & verified successfully! Welcome to Mr Bun.');
+        setSuccessMsg('Account registered & verified successfully! Welcome to Mr Bun & Brew.');
         setTimeout(() => {
           closeAuthModal();
         }, 600);
@@ -290,11 +290,11 @@ export const AuthModal: React.FC = () => {
           <div className="flex items-center justify-center gap-2 mb-1">
             <img 
               src="/logo.png" 
-              alt="Mr Bun Logo" 
+              alt="Mr Bun & Brew Logo" 
               className="w-10 h-10 sm:w-11 sm:h-11 object-contain bg-white rounded-xl p-1 shadow-md"
             />
             <div className="text-left">
-              <h2 className="text-lg sm:text-xl font-black tracking-tight leading-tight">Welcome to Mr Bun</h2>
+              <h2 className="text-lg sm:text-xl font-black tracking-tight leading-tight">Welcome to Mr Bun &amp; Brew</h2>
             </div>
           </div>
           <p className="text-xs text-amber-100 mt-1 max-w-xs mx-auto">

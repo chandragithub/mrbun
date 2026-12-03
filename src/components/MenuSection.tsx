@@ -90,7 +90,7 @@ export const MenuSection: React.FC<MenuSectionProps> = ({
           Mouthwatering Goodness
         </span>
         <h2 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight mt-3">
-          Explore Mr Bun's <span className="text-amber-600">Fresh Menu</span>
+          Explore Mr Bun &amp; Brew&apos;s <span className="text-amber-600">Fresh Menu</span>
         </h2>
         <p className="text-slate-600 text-sm sm:text-base mt-2">
           From oven-baked cheese burst crusts to double juicy burger stacks and refreshing chilled mocktails.
