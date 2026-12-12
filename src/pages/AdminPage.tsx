@@ -51,6 +51,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
+import { useDialog } from '../context/DialogContext';
 import { dbService, DEFAULT_STORE_SETTINGS } from '../services/db';
 import { 
   Order, 
@@ -66,7 +67,8 @@ import {
   FranchiseModel,
   User,
   UserRole,
-  ContactMessage
+  ContactMessage,
+  CustomizationPreset
 } from '../types';
 
 export const AdminPage: React.FC = () => {
@@ -94,6 +96,7 @@ export const AdminPage: React.FC = () => {
     saveFranchiseModel,
     deleteFranchiseModel
   } = useSettings();
+  const { showConfirm, showAlert } = useDialog();
   
   const [activeTab, setActiveTab] = useState<'orders' | 'parties' | 'packages' | 'franchise' | 'brand' | 'menu' | 'offers' | 'outlets' | 'payments' | 'team' | 'messages' | 'db'>('orders');
   const [orders, setOrders] = useState<Order[]>([]);
@@ -195,6 +198,32 @@ export const AdminPage: React.FC = () => {
     tags: []
   });
   const [productTagInput, setProductTagInput] = useState('');
+  const [selectedPresetId, setSelectedPresetId] = useState<string>('');
+
+  // Customization Presets (Sub-Category Option Lists) State
+  const [customizationPresets, setCustomizationPresets] = useState<CustomizationPreset[]>([]);
+  const [isPresetModalOpen, setIsPresetModalOpen] = useState(false);
+  const [editingPreset, setEditingPreset] = useState<CustomizationPreset | null>(null);
+  const [presetForm, setPresetForm] = useState<{
+    name: string;
+    size: { name: string; extraPrice: number }[];
+    crustOrBun: { name: string; extraPrice: number }[];
+    addCheeseBurst: string;
+    extraPattyOrTopping: string;
+  }>({
+    name: '',
+    size: [{ name: 'Regular', extraPrice: 0 }],
+    crustOrBun: [],
+    addCheeseBurst: '40',
+    extraPattyOrTopping: '50'
+  });
+  const [isSavingPreset, setIsSavingPreset] = useState(false);
+
+  useEffect(() => {
+    dbService.getCustomizationPresets().then((presets) => {
+      if (presets.length > 0) setCustomizationPresets(presets);
+    });
+  }, []);
 
   // Offer Form Modal State
   const [isOfferModalOpen, setIsOfferModalOpen] = useState(false);
@@ -326,7 +355,7 @@ export const AdminPage: React.FC = () => {
   };
 
   const handleDeleteOrder = async (orderId: string) => {
-    if (!confirm(`Are you sure you want to permanently delete order #${orderId}?`)) {
+    if (!await showConfirm(`Are you sure you want to permanently delete order #${orderId}?`)) {
       return;
     }
     setDeletingOrderId(orderId);
@@ -336,7 +365,7 @@ export const AdminPage: React.FC = () => {
       showNotification(`🗑️ Order #${orderId} deleted from database.`);
     } catch (err: any) {
       console.error('Failed to delete order:', err);
-      alert(err?.message || `Failed to delete order #${orderId}.`);
+      await showAlert(err?.message || `Failed to delete order #${orderId}.`);
     } finally {
       setDeletingOrderId(null);
     }
@@ -345,6 +374,17 @@ export const AdminPage: React.FC = () => {
   const handleUpdatePartyStatus = async (partyId: string, status: PartyOrderBooking['status']) => {
     await dbService.updatePartyOrderStatus(partyId, status);
     loadData();
+  };
+
+  const handleDeletePartyOrder = async (partyId: string) => {
+    if (!await showConfirm(`Delete party booking #${partyId}?`)) return;
+    try {
+      await dbService.deletePartyOrder(partyId);
+      await loadData();
+      showNotification(`🗑️ Party booking #${partyId} deleted.`);
+    } catch (err: any) {
+      await showAlert(err?.message || `Failed to delete party booking #${partyId}.`);
+    }
   };
 
   const handleToggleMessageStatus = async (id: string, currentStatus: ContactMessage['status']) => {
@@ -370,11 +410,11 @@ export const AdminPage: React.FC = () => {
   };
 
   // --- BRAND & LOGO HANDLERS ---
-  const handleLogoFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleLogoFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
       if (file.size > 2 * 1024 * 1024) {
-        alert('Image file is larger than 2MB. Please choose an image under 2MB.');
+        await showAlert('Image file is larger than 2MB. Please choose an image under 2MB.');
         return;
       }
       const reader = new FileReader();
@@ -469,7 +509,7 @@ export const AdminPage: React.FC = () => {
     const warning = itemsInCat > 0
       ? `There are ${itemsInCat} menu item(s) under "${cat.name}". Are you sure you want to delete this category?`
       : `Are you sure you want to delete category "${cat.name}"?`;
-    if (confirm(warning)) {
+    if (await showConfirm(warning)) {
       try {
         await deleteCategory(cat.id);
         if (productCategoryFilter === cat.id) {
@@ -477,7 +517,7 @@ export const AdminPage: React.FC = () => {
         }
         showNotification(`🗑️ Category "${cat.name}" removed.`);
       } catch (err: any) {
-        alert(err?.message || 'Failed to delete category.');
+        await showAlert(err?.message || 'Failed to delete category.');
       }
     }
   };
@@ -499,6 +539,7 @@ export const AdminPage: React.FC = () => {
       tags: ['Chef Special']
     });
     setProductTagInput('Chef Special');
+    setSelectedPresetId('');
     setIsProductModalOpen(true);
   };
 
@@ -506,10 +547,85 @@ export const AdminPage: React.FC = () => {
     setEditingProduct(prod);
     setProductForm({ ...prod });
     setProductTagInput(prod.tags ? prod.tags.join(', ') : '');
+    const matched = customizationPresets.find(
+      p => JSON.stringify(p.options) === JSON.stringify(prod.options)
+    );
+    setSelectedPresetId(matched ? matched.id : (prod.options ? 'custom' : ''));
     setIsProductModalOpen(true);
   };
 
-  const handleProductImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // --- CUSTOMIZATION PRESET HANDLERS ---
+  const handleOpenPresetManager = () => {
+    setEditingPreset(null);
+    setPresetForm({
+      name: '',
+      size: [{ name: 'Regular', extraPrice: 0 }, { name: 'Large', extraPrice: 60 }],
+      crustOrBun: [{ name: 'Classic', extraPrice: 0 }],
+      addCheeseBurst: '40',
+      extraPattyOrTopping: '50'
+    });
+    setIsPresetModalOpen(true);
+  };
+
+  const handleEditPreset = (preset: CustomizationPreset) => {
+    setEditingPreset(preset);
+    setPresetForm({
+      name: preset.name,
+      size: preset.options.size ? preset.options.size.map(s => ({ ...s })) : [],
+      crustOrBun: preset.options.crustOrBun ? preset.options.crustOrBun.map(b => ({ ...b })) : [],
+      addCheeseBurst: preset.options.addCheeseBurst ? String(preset.options.addCheeseBurst) : '',
+      extraPattyOrTopping: preset.options.extraPattyOrTopping ? String(preset.options.extraPattyOrTopping) : ''
+    });
+  };
+
+  const handleSavePresetForm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!presetForm.name.trim()) {
+      await showAlert('Please enter a preset name.');
+      return;
+    }
+    setIsSavingPreset(true);
+    try {
+      const options: NonNullable<Product['options']> = {};
+      const cleanSizes = presetForm.size.filter(s => s.name.trim()).map(s => ({ name: s.name.trim(), extraPrice: Number(s.extraPrice) || 0 }));
+      const cleanBuns = presetForm.crustOrBun.filter(b => b.name.trim()).map(b => ({ name: b.name.trim(), extraPrice: Number(b.extraPrice) || 0 }));
+      if (cleanSizes.length > 0) options.size = cleanSizes;
+      if (cleanBuns.length > 0) options.crustOrBun = cleanBuns;
+      if (Number(presetForm.addCheeseBurst) > 0) options.addCheeseBurst = Number(presetForm.addCheeseBurst);
+      if (Number(presetForm.extraPattyOrTopping) > 0) options.extraPattyOrTopping = Number(presetForm.extraPattyOrTopping);
+
+      const saved = await dbService.saveCustomizationPreset({
+        id: editingPreset ? editingPreset.id : `preset-${Date.now()}`,
+        name: presetForm.name.trim(),
+        options
+      });
+      setCustomizationPresets(prev => {
+        const exists = prev.some(p => p.id === saved.id);
+        return exists ? prev.map(p => (p.id === saved.id ? saved : p)) : [...prev, saved];
+      });
+      setEditingPreset(null);
+      setPresetForm({ name: '', size: [{ name: 'Regular', extraPrice: 0 }], crustOrBun: [], addCheeseBurst: '40', extraPattyOrTopping: '50' });
+      showNotification(`✨ Customization preset "${saved.name}" saved!`);
+    } catch (err: any) {
+      await showAlert(err?.message || 'Failed to save customization preset.');
+    } finally {
+      setIsSavingPreset(false);
+    }
+  };
+
+  const handleDeletePreset = async (preset: CustomizationPreset) => {
+    if (!await showConfirm(`Delete customization preset "${preset.name}"?`)) return;
+    try {
+      await dbService.deleteCustomizationPreset(preset.id);
+      setCustomizationPresets(prev => prev.filter(p => p.id !== preset.id));
+      if (editingPreset?.id === preset.id) setEditingPreset(null);
+      showNotification(`🗑️ Preset "${preset.name}" deleted.`);
+    } catch (err: any) {
+      await showAlert(err?.message || 'Failed to delete preset.');
+    }
+  };
+
+  const handleProductImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
       const reader = new FileReader();
@@ -525,7 +641,7 @@ export const AdminPage: React.FC = () => {
   const handleSaveProductForm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!productForm.name || !productForm.price) {
-      alert('Please fill product name and price.');
+      await showAlert('Please fill product name and price.');
       return;
     }
 
@@ -548,7 +664,8 @@ export const AdminPage: React.FC = () => {
       image: productForm.image || 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=800&q=80',
       isPopular: !!productForm.isPopular,
       isNew: !!productForm.isNew,
-      tags: tagsArray
+      tags: tagsArray,
+      options: productForm.options
     };
 
     try {
@@ -556,17 +673,17 @@ export const AdminPage: React.FC = () => {
       setIsProductModalOpen(false);
       showNotification(`🍔 Menu item "${productToSave.name}" ${editingProduct ? 'updated' : 'added'} successfully!`);
     } catch (err: any) {
-      alert(err?.message || 'Failed to save menu item.');
+      await showAlert(err?.message || 'Failed to save menu item.');
     }
   };
 
   const handleDeleteProductItem = async (prod: Product) => {
-    if (confirm(`Are you sure you want to delete "${prod.name}" from the menu?`)) {
+    if (await showConfirm(`Are you sure you want to delete "${prod.name}" from the menu?`)) {
       try {
         await deleteProduct(prod.id);
         showNotification(`🗑️ Menu item "${prod.name}" removed.`);
       } catch (err: any) {
-        alert(err?.message || 'Failed to delete menu item.');
+        await showAlert(err?.message || 'Failed to delete menu item.');
       }
     }
   };
@@ -578,7 +695,7 @@ export const AdminPage: React.FC = () => {
       showNotification(`🔄 Synced ${synced.length} menu items with Cloudflare D1!`);
     } catch (err: any) {
       console.error('Failed to sync menu:', err);
-      alert(err?.message || 'Failed to sync menu items to database.');
+      await showAlert(err?.message || 'Failed to sync menu items to database.');
     } finally {
       setIsSyncingMenu(false);
     }
@@ -606,10 +723,10 @@ export const AdminPage: React.FC = () => {
     setIsOfferModalOpen(true);
   };
 
-  const handleSaveOfferForm = (e: React.FormEvent) => {
+  const handleSaveOfferForm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!offerForm.code || !offerForm.title || !offerForm.discountValue) {
-      alert('Please fill coupon code, title, and discount value.');
+      await showAlert('Please fill coupon code, title, and discount value.');
       return;
     }
 
@@ -636,8 +753,8 @@ export const AdminPage: React.FC = () => {
     showNotification(`Coupon "${offer.code}" is now ${updated.isActive ? 'Active' : 'Disabled'}.`);
   };
 
-  const handleDeleteOfferItem = (offer: StoreOffer) => {
-    if (confirm(`Delete offer "${offer.code}"?`)) {
+  const handleDeleteOfferItem = async (offer: StoreOffer) => {
+    if (await showConfirm(`Delete offer "${offer.code}"?`)) {
       deleteOffer(offer.id);
       showNotification(`Offer "${offer.code}" deleted.`);
     }
@@ -714,13 +831,13 @@ export const AdminPage: React.FC = () => {
   };
 
   const handleDeleteOutletItem = async (outlet: Outlet) => {
-    if (confirm(`Delete outlet "${outlet.name}"?`)) {
+    if (await showConfirm(`Delete outlet "${outlet.name}"?`)) {
       try {
         await deleteOutlet(outlet.id);
         showNotification(`🗑️ Outlet "${outlet.name}" removed from database.`);
       } catch (err: any) {
         console.error('Failed to delete outlet:', err);
-        alert(err?.message || `Failed to delete outlet "${outlet.name}".`);
+        await showAlert(err?.message || `Failed to delete outlet "${outlet.name}".`);
       }
     }
   };
@@ -764,11 +881,11 @@ export const AdminPage: React.FC = () => {
     setIsPackageModalOpen(true);
   };
 
-  const handlePackageImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePackageImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
       if (file.size > 2 * 1024 * 1024) {
-        alert('Image file is larger than 2MB. Please choose an image under 2MB.');
+        await showAlert('Image file is larger than 2MB. Please choose an image under 2MB.');
         return;
       }
       const reader = new FileReader();
@@ -868,12 +985,12 @@ export const AdminPage: React.FC = () => {
   };
 
   const handleDeletePackageItem = async (pkg: PartyPackage) => {
-    if (confirm(`Are you sure you want to delete package "${pkg.title}"?`)) {
+    if (await showConfirm(`Are you sure you want to delete package "${pkg.title}"?`)) {
       try {
         await deletePackage(pkg.id);
         showNotification(`Package "${pkg.title}" removed.`);
       } catch (err: any) {
-        alert(err?.message || 'Failed to delete package.');
+        await showAlert(err?.message || 'Failed to delete package.');
       }
     }
   };
@@ -937,7 +1054,7 @@ export const AdminPage: React.FC = () => {
   const handleSaveFranchiseModelForm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!franchiseForm.title?.trim() || !franchiseForm.area?.trim()) {
-      alert('Please fill in the format title and space required.');
+      await showAlert('Please fill in the format title and space required.');
       return;
     }
 
@@ -970,7 +1087,7 @@ export const AdminPage: React.FC = () => {
   };
 
   const handleDeleteFranchiseModelItem = async (m: FranchiseModel) => {
-    if (confirm(`Are you sure you want to delete franchise format "${m.title}"?`)) {
+    if (await showConfirm(`Are you sure you want to delete franchise format "${m.title}"?`)) {
       await deleteFranchiseModel(m.id);
       showNotification(`Franchise format "${m.title}" deleted.`);
     }
@@ -1034,7 +1151,7 @@ export const AdminPage: React.FC = () => {
   const handleSaveStaffForm = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!staffForm.name.trim() || !staffForm.email.trim()) {
-      alert('Please fill in staff name and email address.');
+      await showAlert('Please fill in staff name and email address.');
       return;
     }
 
@@ -1050,16 +1167,16 @@ export const AdminPage: React.FC = () => {
       const allUsers = await dbService.getAllUsers();
       setUsersList(allUsers);
     } catch (err: any) {
-      alert('Error saving staff member: ' + (err?.message || 'Please check input details.'));
+      await showAlert('Error saving staff member: ' + (err?.message || 'Please check input details.'));
     }
   };
 
   const handleDeleteStaff = async (id: string, name: string) => {
     if (id === 'usr-admin') {
-      alert('The Master Administrator account cannot be deleted.');
+      await showAlert('The Master Administrator account cannot be deleted.');
       return;
     }
-    if (confirm(`Are you sure you want to remove staff member "${name}"?`)) {
+    if (await showConfirm(`Are you sure you want to remove staff member "${name}"?`)) {
       await dbService.deleteStaffUser(id);
       showNotification(`Staff member "${name}" removed successfully.`);
       const allUsers = await dbService.getAllUsers();
@@ -1790,21 +1907,31 @@ export const AdminPage: React.FC = () => {
                         <span>Approve Party Booking (Sends Confirmation SMS &amp; Email)</span>
                       </button>
                     ) : (
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-slate-400">Update Booking Status:</span>
-                        {(['confirmed', 'catering_scheduled', 'completed'] as PartyOrderBooking['status'][]).map((st) => (
-                          <button
-                            key={st}
-                            onClick={() => handleUpdatePartyStatus(pt.id, st)}
-                            className={`text-xs font-bold px-3 py-1 rounded-xl uppercase transition ${
-                              pt.status === st
-                                ? 'bg-red-600 text-white shadow-xs'
-                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                            }`}
-                          >
-                            {st.replace(/_/g, ' ')}
-                          </button>
-                        ))}
+                      <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-bold text-slate-400">Update Booking Status:</span>
+                          {(['confirmed', 'catering_scheduled', 'completed'] as PartyOrderBooking['status'][]).map((st) => (
+                            <button
+                              key={st}
+                              onClick={() => handleUpdatePartyStatus(pt.id, st)}
+                              className={`text-xs font-bold px-3 py-1 rounded-xl uppercase transition ${
+                                pt.status === st
+                                  ? 'bg-red-600 text-white shadow-xs'
+                                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                              }`}
+                            >
+                              {st.replace(/_/g, ' ')}
+                            </button>
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDeletePartyOrder(pt.id)}
+                          className="text-xs font-bold px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 transition flex items-center gap-1"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Delete</span>
+                        </button>
                       </div>
                     )}
                   </div>
@@ -2442,6 +2569,15 @@ export const AdminPage: React.FC = () => {
                 </button>
                 <button
                   type="button"
+                  onClick={handleOpenPresetManager}
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-4 py-2.5 rounded-xl text-xs transition shadow flex items-center gap-1.5"
+                  title="Create reusable sub-category customization options (sizes, buns, upgrades)"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  <span>Sub-Category Options</span>
+                </button>
+                <button
+                  type="button"
                   onClick={handleOpenAddCategory}
                   className="bg-amber-500 hover:bg-amber-600 text-white font-extrabold px-4 py-2.5 rounded-xl text-xs transition shadow flex items-center gap-1.5"
                 >
@@ -2466,6 +2602,15 @@ export const AdminPage: React.FC = () => {
                   <Tag className="w-3.5 h-3.5 text-amber-600" />
                   <span>Menu Categories ({categories.length})</span>
                 </span>
+                <button
+                  type="button"
+                  onClick={handleOpenPresetManager}
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-4 py-2.5 rounded-xl text-xs transition shadow flex items-center gap-1.5"
+                  title="Create reusable sub-category customization options (sizes, buns, upgrades)"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  <span>Sub-Category Options</span>
+                </button>
                 <button
                   type="button"
                   onClick={handleOpenAddCategory}
@@ -3448,6 +3593,52 @@ export const AdminPage: React.FC = () => {
                   />
                 </div>
 
+                <div className="sm:col-span-2 bg-amber-50/70 p-3.5 rounded-2xl border border-amber-200 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-xs font-extrabold text-amber-950">
+                      Customization Sub-Category (Popup Options)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleOpenPresetManager}
+                      className="text-[11px] font-bold text-indigo-700 hover:text-indigo-900 underline"
+                    >
+                      + Manage Presets
+                    </button>
+                  </div>
+                  <select
+                    value={selectedPresetId}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSelectedPresetId(val);
+                      if (!val) {
+                        setProductForm(prev => ({ ...prev, options: undefined }));
+                      } else if (val !== 'custom') {
+                        const found = customizationPresets.find(p => p.id === val);
+                        if (found) {
+                          setProductForm(prev => ({ ...prev, options: JSON.parse(JSON.stringify(found.options)) }));
+                        }
+                      }
+                    }}
+                    className="w-full text-xs font-bold px-3.5 py-2.5 rounded-xl border border-amber-300 bg-white"
+                  >
+                    <option value="">None (Direct Add to Cart)</option>
+                    {customizationPresets.map(p => (
+                      <option key={p.id} value={p.id}>{p.name}</option>
+                    ))}
+                    {selectedPresetId === 'custom' && (
+                      <option value="custom">Custom Item Options (Existing)</option>
+                    )}
+                  </select>
+                  {productForm.options && (
+                    <p className="text-[11px] text-emerald-700 font-semibold">
+                      ✓ "Add / Customize" popup enabled: {productForm.options.size?.length || 0} Sizes • {productForm.options.crustOrBun?.length || 0} Buns/Crusts
+                      {productForm.options.addCheeseBurst ? ` • Cheese Burst (+₹${productForm.options.addCheeseBurst})` : ''}
+                      {productForm.options.extraPattyOrTopping ? ` • Extra Topping (+₹${productForm.options.extraPattyOrTopping})` : ''}
+                    </p>
+                  )}
+                </div>
+
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">Tags (Comma-separated)</label>
                   <input 
@@ -3492,6 +3683,220 @@ export const AdminPage: React.FC = () => {
                   className="bg-amber-600 hover:bg-amber-700 text-white font-extrabold px-5 py-2.5 rounded-xl text-xs shadow"
                 >
                   Save Food Item
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* --- CUSTOMIZATION PRESETS (SUB-CATEGORY OPTIONS) MODAL --- */}
+      {isPresetModalOpen && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 animate-in fade-in">
+          <div className="relative bg-white max-w-2xl w-full rounded-3xl p-6 shadow-2xl border border-indigo-200 space-y-5 my-auto max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-lg font-black text-slate-900">Sub-Category Customization Presets</h3>
+                <p className="text-[11px] text-slate-500">Create reusable Portion/Size, Bun/Crust, and Upgrade lists to attach to menu items.</p>
+              </div>
+              <button type="button" onClick={() => setIsPresetModalOpen(false)} className="p-1 text-slate-400 hover:text-slate-700">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Existing Presets List */}
+            {customizationPresets.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-extrabold text-slate-700 uppercase tracking-wider">Saved Presets ({customizationPresets.length})</p>
+                <div className="grid grid-cols-1 gap-2 max-h-44 overflow-y-auto pr-1">
+                  {customizationPresets.map(p => (
+                    <div key={p.id} className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50/70">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 truncate">{p.name}</p>
+                        <p className="text-[10px] text-slate-500">
+                          {p.options.size?.length || 0} Sizes • {p.options.crustOrBun?.length || 0} Buns/Crusts
+                          {p.options.addCheeseBurst ? ` • Cheese Burst (+₹${p.options.addCheeseBurst})` : ''}
+                          {p.options.extraPattyOrTopping ? ` • Extra Topping (+₹${p.options.extraPattyOrTopping})` : ''}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button type="button" onClick={() => handleEditPreset(p)} className="p-1.5 text-amber-700 hover:bg-amber-100 rounded-lg" title="Edit">
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button type="button" onClick={() => handleDeletePreset(p)} className="p-1.5 text-red-600 hover:bg-red-100 rounded-lg" title="Delete">
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Add / Edit Preset Form */}
+            <form onSubmit={handleSavePresetForm} className="space-y-4 pt-3 border-t border-slate-200">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-black text-indigo-900 uppercase tracking-wider">
+                  {editingPreset ? `Editing: ${editingPreset.name}` : 'Create New Sub-Category Preset'}
+                </h4>
+                {editingPreset && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingPreset(null);
+                      setPresetForm({ name: '', size: [{ name: 'Regular', extraPrice: 0 }], crustOrBun: [], addCheeseBurst: '40', extraPattyOrTopping: '50' });
+                    }}
+                    className="text-[11px] font-bold text-slate-500 hover:text-slate-800 underline"
+                  >
+                    + New Instead
+                  </button>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Preset Name</label>
+                <input
+                  type="text"
+                  required
+                  value={presetForm.name}
+                  onChange={e => setPresetForm(prev => ({ ...prev, name: e.target.value }))}
+                  placeholder="e.g. Classic Burger Options"
+                  className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200"
+                />
+              </div>
+
+              {/* Sizes / Portions */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-slate-700">Portion / Size Options (Required group)</label>
+                  <button
+                    type="button"
+                    onClick={() => setPresetForm(prev => ({ ...prev, size: [...prev.size, { name: '', extraPrice: 0 }] }))}
+                    className="text-[11px] font-bold text-indigo-700 hover:underline"
+                  >
+                    + Add Size
+                  </button>
+                </div>
+                {presetForm.size.map((s, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={s.name}
+                      onChange={e => {
+                        const next = [...presetForm.size];
+                        next[idx] = { ...next[idx], name: e.target.value };
+                        setPresetForm(prev => ({ ...prev, size: next }));
+                      }}
+                      placeholder="e.g. Double Patty Deluxe"
+                      className="flex-1 text-xs px-3 py-2 rounded-xl border border-slate-200"
+                    />
+                    <input
+                      type="number"
+                      value={s.extraPrice}
+                      onChange={e => {
+                        const next = [...presetForm.size];
+                        next[idx] = { ...next[idx], extraPrice: Number(e.target.value) };
+                        setPresetForm(prev => ({ ...prev, size: next }));
+                      }}
+                      placeholder="+₹"
+                      className="w-24 text-xs px-3 py-2 rounded-xl border border-slate-200"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setPresetForm(prev => ({ ...prev, size: prev.size.filter((_, i) => i !== idx) }))}
+                      className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              {/* Bun / Crust Options */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-slate-700">Bun / Crust / Base Options</label>
+                  <button
+                    type="button"
+                    onClick={() => setPresetForm(prev => ({ ...prev, crustOrBun: [...prev.crustOrBun, { name: '', extraPrice: 0 }] }))}
+                    className="text-[11px] font-bold text-indigo-700 hover:underline"
+                  >
+                    + Add Bun / Crust
+                  </button>
+                </div>
+                {presetForm.crustOrBun.map((b, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={b.name}
+                      onChange={e => {
+                        const next = [...presetForm.crustOrBun];
+                        next[idx] = { ...next[idx], name: e.target.value };
+                        setPresetForm(prev => ({ ...prev, crustOrBun: next }));
+                      }}
+                      placeholder="e.g. Classic Brioche Bun"
+                      className="flex-1 text-xs px-3 py-2 rounded-xl border border-slate-200"
+                    />
+                    <input
+                      type="number"
+                      value={b.extraPrice}
+                      onChange={e => {
+                        const next = [...presetForm.crustOrBun];
+                        next[idx] = { ...next[idx], extraPrice: Number(e.target.value) };
+                        setPresetForm(prev => ({ ...prev, crustOrBun: next }));
+                      }}
+                      placeholder="+₹"
+                      className="w-24 text-xs px-3 py-2 rounded-xl border border-slate-200"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setPresetForm(prev => ({ ...prev, crustOrBun: prev.crustOrBun.filter((_, i) => i !== idx) }))}
+                      className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              {/* Chef Upgrades */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Molten Cheese Burst Price (₹, 0 = hide)</label>
+                  <input
+                    type="number"
+                    value={presetForm.addCheeseBurst}
+                    onChange={e => setPresetForm(prev => ({ ...prev, addCheeseBurst: e.target.value }))}
+                    placeholder="40"
+                    className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Extra Patty / Topping Price (₹, 0 = hide)</label>
+                  <input
+                    type="number"
+                    value={presetForm.extraPattyOrTopping}
+                    onChange={e => setPresetForm(prev => ({ ...prev, extraPattyOrTopping: e.target.value }))}
+                    placeholder="50"
+                    className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsPresetModalOpen(false)}
+                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl"
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingPreset}
+                  className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-extrabold px-5 py-2 rounded-xl text-xs shadow"
+                >
+                  {isSavingPreset ? 'Saving...' : (editingPreset ? 'Update Preset' : 'Save Preset')}
                 </button>
               </div>
             </form>

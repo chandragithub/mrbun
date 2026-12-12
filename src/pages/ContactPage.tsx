@@ -16,10 +16,12 @@ import {
   ExternalLink
 } from 'lucide-react';
 import { useSettings } from '../context/SettingsContext';
+import { useDialog } from '../context/DialogContext';
 import { dbService } from '../services/db';
 
 export const ContactPage: React.FC = () => {
   const { settings } = useSettings();
+  const { showConfirm, showAlert } = useDialog();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -45,7 +47,7 @@ export const ContactPage: React.FC = () => {
     const trimmedMessage = message.trim();
 
     if (!trimmedName || !trimmedPhone || !trimmedMessage) {
-      alert('Please enter your name, contact phone, and message.');
+      await showAlert('Please enter your name, contact phone, and message.');
       return;
     }
 

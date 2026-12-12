@@ -1344,6 +1344,18 @@ export const dbService = {
     return booking || null;
   },
 
+  deletePartyOrder: async (id: string): Promise<boolean> => {
+    const res = await apiCall<{ success: boolean; error?: string }>(`/api/party/${encodeURIComponent(id)}`, {
+      method: 'DELETE'
+    });
+    if (!res.success || res.data?.success === false) {
+      throw new Error(res.data?.error || res.error || 'Failed to delete party booking.');
+    }
+    const bookings = getStoredData<PartyOrderBooking[]>(PARTY_ORDERS_STORAGE_KEY, INITIAL_PARTY_ORDERS);
+    setStoredData(PARTY_ORDERS_STORAGE_KEY, bookings.filter(b => b.id !== id));
+    return true;
+  },
+
   // 7b. Curated Celebration Packages (Dynamic Admin Package Customization in Cloudflare D1)
   getPartyPackages: async (): Promise<PartyPackage[]> => {
     const res = await apiCall<{ success: boolean; packages: PartyPackage[] }>('/api/packages');

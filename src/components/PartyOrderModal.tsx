@@ -23,6 +23,7 @@ import { PARTY_PACKAGES } from '../data/partyPackages';
 import { dbService } from '../services/db';
 import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
+import { useDialog } from '../context/DialogContext';
 
 interface PartyOrderModalProps {
   isOpen: boolean;
@@ -39,6 +40,7 @@ export const PartyOrderModal: React.FC<PartyOrderModalProps> = ({
 }) => {
   const { user, isAuthenticated, openAuthModal } = useAuth();
   const { packages: dynamicPackages, settings } = useSettings();
+  const { showConfirm, showAlert } = useDialog();
   const availablePackages = dynamicPackages && dynamicPackages.length > 0 ? dynamicPackages : PARTY_PACKAGES;
 
   const [eventType, setEventType] = useState('Birthday Party');
@@ -155,7 +157,7 @@ export const PartyOrderModal: React.FC<PartyOrderModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!fullName || !phone || !venueAddress) {
-      alert('Please fill in your name, contact phone number, and party venue address.');
+      await showAlert('Please fill in your name, contact phone number, and party venue address.');
       return;
     }
 
@@ -182,7 +184,7 @@ export const PartyOrderModal: React.FC<PartyOrderModalProps> = ({
       setConfirmedBookingId(booking.id);
     } catch (err) {
       console.error(err);
-      alert('Failed to submit booking. Please call 9476088111.');
+      await showAlert('Failed to submit booking. Please call 9476088111.');
     } finally {
       setIsSubmitting(false);
     }

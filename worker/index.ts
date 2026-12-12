@@ -2151,6 +2151,25 @@ export default {
           return jsonResponse({ success: false, error: err.message }, 500);
         }
       }
+
+      // DELETE Party Booking: remove party order from D1 (Admin / Manager only)
+      if (request.method === 'DELETE') {
+        const auth = await requireAuth(request, env, ['admin', 'manager']);
+        if (auth.response) return auth.response;
+
+        try {
+          const partyId = url.pathname.replace(/\/+$/, '').split('/').pop();
+          if (!partyId || partyId === 'party') {
+            return jsonResponse({ success: false, error: 'Party booking ID is required' }, 400);
+          }
+          if (env.DB) {
+            await env.DB.prepare('DELETE FROM party_orders WHERE id = ?').bind(partyId).run();
+          }
+          return jsonResponse({ success: true, message: `Party #${partyId} deleted` });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
     }
 
     // 6b. CELEBRATION PACKAGES API (CRUD in Cloudflare D1)

@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import { SettingsProvider } from './context/SettingsContext';
+import { DialogProvider } from './context/DialogContext';
 import { Header } from './components/Header';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { Footer } from './components/Footer';
@@ -185,11 +186,13 @@ export const App: React.FC = () => {
   return (
     <BrowserRouter>
       <SettingsProvider>
+        <DialogProvider>
         <AuthProvider>
           <CartProvider>
             <MainApp />
           </CartProvider>
         </AuthProvider>
+        </DialogProvider>
       </SettingsProvider>
     </BrowserRouter>
   );

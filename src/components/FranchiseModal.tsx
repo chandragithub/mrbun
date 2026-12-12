@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
+import { useDialog } from '../context/DialogContext';
 import { dbService } from '../services/db';
 import { INITIAL_FRANCHISE_MODELS } from '../data/franchiseModels';
 
@@ -27,6 +28,7 @@ export const FranchiseModal: React.FC<FranchiseModalProps> = ({
 }) => {
   const { user } = useAuth();
   const { settings, franchiseModels } = useSettings();
+  const { showConfirm, showAlert } = useDialog();
 
   const activeModels = (franchiseModels && franchiseModels.length > 0 ? franchiseModels : INITIAL_FRANCHISE_MODELS)
     .filter(m => m.isActive !== false)
@@ -65,7 +67,7 @@ export const FranchiseModal: React.FC<FranchiseModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!fullName || !phone || !city) {
-      alert('Please fill in your name, mobile phone number, and target city.');
+      await showAlert('Please fill in your name, mobile phone number, and target city.');
       return;
     }
 
