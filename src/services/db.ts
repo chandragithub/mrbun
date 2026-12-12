@@ -2,6 +2,7 @@ import {
   Order, 
   PartyOrderBooking, 
   Product, 
+  CategoryItem,
   User, 
   NotificationDispatch,
   StoreSettings,
@@ -11,12 +12,13 @@ import {
   FranchiseModel,
   ContactMessage
 } from '../types';
-import { MENU_PRODUCTS } from '../data/menuData';
+import { MENU_PRODUCTS, INITIAL_CATEGORIES } from '../data/menuData';
 import { PARTY_PACKAGES } from '../data/partyPackages';
 import { INITIAL_FRANCHISE_MODELS } from '../data/franchiseModels';
 
 // Local Cache Keys for Instant UI rendering & Offline Resilience
 const SETTINGS_STORAGE_KEY = 'mrbun_settings_v4';
+const CATEGORIES_STORAGE_KEY = 'mrbun_categories_v1';
 const PRODUCTS_STORAGE_KEY = 'mrbun_products_v3';
 const OFFERS_STORAGE_KEY = 'mrbun_offers_v3';
 const OUTLETS_STORAGE_KEY = 'mrbun_outlets_v3';
@@ -68,7 +70,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   paymentOptions: {
     cashEnabled: true,
     cashPolicyNotice: 'Cash payment is accepted strictly BEFORE food preparation begins in kitchen.',
-    upiEnabled: true,
+    upiEnabled: false,
     upiId: 'mrbun@upi',
     upiName: 'Mr Bun & Brew Central',
     cardEnabled: true,
@@ -296,7 +298,7 @@ const getApiEndpoint = (path: string): string => {
 async function apiCall<T>(path: string, options?: RequestInit): Promise<{ success: boolean; data?: T; error?: string }> {
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4500);
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
 
     const fullUrl = getApiEndpoint(path);
     const token = typeof window !== 'undefined' ? localStorage.getItem(AUTH_TOKEN_KEY) : null;
@@ -398,10 +400,12 @@ export const dbService = {
         window.dispatchEvent(new CustomEvent('mrbun-settings-changed', { detail: confirmed }));
         return confirmed;
       } else if (!res.success) {
-        console.warn('Cloudflare D1 settings sync failed, keeping local copy:', res.error);
+        console.warn('Cloudflare D1 settings sync failed:', res.error);
+        throw new Error(res.data?.error || res.error || 'Failed to save settings to database.');
       }
-    } catch (e) {
+    } catch (e: any) {
       console.warn('Network exception while syncing settings to D1:', e);
+      throw e;
     }
 
     return merged;
@@ -409,7 +413,8 @@ export const dbService = {
 
   // 2. Dynamic Menu Management (Full CRUD in Cloudflare D1)
   getCachedProducts: (category?: string): Product[] => {
-    const local = getStoredData<Product[]>(PRODUCTS_STORAGE_KEY, MENU_PRODUCTS);
+    const stored = getStoredData<Product[]>(PRODUCTS_STORAGE_KEY, MENU_PRODUCTS);
+    const local = Array.isArray(stored) && stored.length > 0 ? stored : MENU_PRODUCTS;
     if (!category || category === 'all') {
       return local;
     }
@@ -423,16 +428,55 @@ export const dbService = {
 
     if (res.success && res.data?.products && res.data.products.length > 0) {
       const prods = res.data.products;
-      setStoredData(PRODUCTS_STORAGE_KEY, prods);
+      if (!category || category === 'all') {
+        setStoredData(PRODUCTS_STORAGE_KEY, prods);
+      }
       return prods;
     }
 
-    // Local fallback
-    const local = getStoredData<Product[]>(PRODUCTS_STORAGE_KEY, MENU_PRODUCTS);
+    // Local fallback (guarantee default 20 storefront items if cache was empty)
+    const stored = getStoredData<Product[]>(PRODUCTS_STORAGE_KEY, MENU_PRODUCTS);
+    const local = Array.isArray(stored) && stored.length > 0 ? stored : MENU_PRODUCTS;
+    if (local === MENU_PRODUCTS) {
+      setStoredData(PRODUCTS_STORAGE_KEY, MENU_PRODUCTS);
+    }
     if (!category || category === 'all') {
       return local;
     }
     return local.filter(p => p.category === category);
+  },
+
+  syncDefaultMenuToD1: async (): Promise<Product[]> => {
+    const res = await apiCall<{ success: boolean; products?: Product[]; error?: string }>('/api/products/seed', {
+      method: 'POST'
+    });
+
+    if (!res.success || res.data?.success === false) {
+      const errMsg = res.data?.error || res.error || 'Failed to sync default menu items to D1.';
+      const isAuthOrServerReject = /401|403|400|500|Unauthorized|Forbidden/i.test(errMsg);
+      if (!isLocalEnvironment || isAuthOrServerReject) {
+        throw new Error(
+          /401|Unauthorized/i.test(errMsg)
+            ? 'Admin session expired or missing token. Please Sign Out and Sign In again as Admin.'
+            : errMsg
+        );
+      }
+    }
+
+    const existing = getStoredData<Product[]>(PRODUCTS_STORAGE_KEY, []);
+    const mergedLocal = [...existing];
+    for (const defItem of MENU_PRODUCTS) {
+      if (!mergedLocal.some(p => p.id === defItem.id)) {
+        mergedLocal.push(defItem);
+      }
+    }
+    const finalProducts = (res.success && res.data?.products && res.data.products.length > 0)
+      ? res.data.products
+      : mergedLocal;
+
+    setStoredData(PRODUCTS_STORAGE_KEY, finalProducts);
+    window.dispatchEvent(new CustomEvent('mrbun-products-changed', { detail: finalProducts }));
+    return finalProducts;
   },
 
   getProductById: async (id: string): Promise<Product | undefined> => {
@@ -441,7 +485,26 @@ export const dbService = {
   },
 
   saveProduct: async (product: Product): Promise<Product> => {
-    const products = getStoredData<Product[]>(PRODUCTS_STORAGE_KEY, MENU_PRODUCTS);
+    // Persist to Cloudflare D1 first so local state never diverges silently
+    const res = await apiCall<{ success: boolean; product?: Product; error?: string }>('/api/products', {
+      method: 'POST',
+      body: JSON.stringify(product)
+    });
+
+    if (!res.success || res.data?.success === false) {
+      const errMsg = res.data?.error || res.error || 'Failed to save menu item to Cloudflare D1.';
+      const isAuthOrServerReject = /401|403|400|500|Unauthorized|Forbidden/i.test(errMsg);
+      if (!isLocalEnvironment || isAuthOrServerReject) {
+        throw new Error(
+          /401|Unauthorized/i.test(errMsg)
+            ? 'Admin session expired or missing token. Please Sign Out and Sign In again as Admin.'
+            : errMsg
+        );
+      }
+    }
+
+    const stored = getStoredData<Product[]>(PRODUCTS_STORAGE_KEY, MENU_PRODUCTS);
+    const products = Array.isArray(stored) && stored.length > 0 ? [...stored] : [...MENU_PRODUCTS];
     const existingIndex = products.findIndex(p => p.id === product.id);
 
     if (existingIndex >= 0) {
@@ -453,26 +516,103 @@ export const dbService = {
     setStoredData(PRODUCTS_STORAGE_KEY, products);
     window.dispatchEvent(new CustomEvent('mrbun-products-changed', { detail: products }));
 
-    // Persist to Cloudflare D1
-    await apiCall('/api/products', {
-      method: 'POST',
-      body: JSON.stringify(product)
-    });
-
-    return product;
+    return res.data?.product || product;
   },
 
   deleteProduct: async (id: string): Promise<boolean> => {
-    const products = getStoredData<Product[]>(PRODUCTS_STORAGE_KEY, MENU_PRODUCTS);
+    const res = await apiCall<{ success: boolean; error?: string }>(`/api/products/${encodeURIComponent(id)}`, {
+      method: 'DELETE'
+    });
+
+    if (!res.success || res.data?.success === false) {
+      const errMsg = res.data?.error || res.error || 'Failed to delete menu item from Cloudflare D1.';
+      const isAuthOrServerReject = /401|403|400|500|Unauthorized|Forbidden/i.test(errMsg);
+      if (!isLocalEnvironment || isAuthOrServerReject) {
+        throw new Error(
+          /401|Unauthorized/i.test(errMsg)
+            ? 'Admin session expired or missing token. Please Sign Out and Sign In again as Admin.'
+            : errMsg
+        );
+      }
+    }
+
+    const stored = getStoredData<Product[]>(PRODUCTS_STORAGE_KEY, MENU_PRODUCTS);
+    const products = Array.isArray(stored) && stored.length > 0 ? stored : MENU_PRODUCTS;
     const filtered = products.filter(p => p.id !== id);
     setStoredData(PRODUCTS_STORAGE_KEY, filtered);
     window.dispatchEvent(new CustomEvent('mrbun-products-changed', { detail: filtered }));
 
-    // Delete from Cloudflare D1
-    await apiCall(`/api/products/${id}`, {
+    return true;
+  },
+
+  // 2b. Dynamic Menu Categories (Full CRUD in Cloudflare D1)
+  getCachedCategories: (): CategoryItem[] => {
+    return getStoredData<CategoryItem[]>(CATEGORIES_STORAGE_KEY, INITIAL_CATEGORIES);
+  },
+
+  getCategories: async (): Promise<CategoryItem[]> => {
+    const res = await apiCall<{ success: boolean; categories: CategoryItem[] }>('/api/categories');
+    if (res.success && res.data?.categories && res.data.categories.length > 0) {
+      const cats = res.data.categories;
+      setStoredData(CATEGORIES_STORAGE_KEY, cats);
+      return cats;
+    }
+    return getStoredData<CategoryItem[]>(CATEGORIES_STORAGE_KEY, INITIAL_CATEGORIES);
+  },
+
+  saveCategory: async (cat: CategoryItem): Promise<CategoryItem> => {
+    const res = await apiCall<{ success: boolean; category?: CategoryItem; error?: string }>('/api/categories', {
+      method: 'POST',
+      body: JSON.stringify(cat)
+    });
+
+    if (!res.success || res.data?.success === false) {
+      const errMsg = res.data?.error || res.error || 'Failed to save category to Cloudflare D1.';
+      const isAuthOrServerReject = /401|403|400|500|Unauthorized|Forbidden/i.test(errMsg);
+      if (!isLocalEnvironment || isAuthOrServerReject) {
+        throw new Error(
+          /401|Unauthorized/i.test(errMsg)
+            ? 'Admin session expired or missing token. Please Sign Out and Sign In again as Admin.'
+            : errMsg
+        );
+      }
+    }
+
+    const confirmedCat = res.data?.category || cat;
+    const cats = getStoredData<CategoryItem[]>(CATEGORIES_STORAGE_KEY, INITIAL_CATEGORIES);
+    const idx = cats.findIndex(c => c.id === confirmedCat.id);
+    if (idx >= 0) {
+      cats[idx] = confirmedCat;
+    } else {
+      cats.push(confirmedCat);
+    }
+
+    setStoredData(CATEGORIES_STORAGE_KEY, cats);
+    window.dispatchEvent(new CustomEvent('mrbun-categories-changed', { detail: cats }));
+    return confirmedCat;
+  },
+
+  deleteCategory: async (id: string): Promise<boolean> => {
+    const res = await apiCall<{ success: boolean; error?: string }>(`/api/categories/${encodeURIComponent(id)}`, {
       method: 'DELETE'
     });
 
+    if (!res.success || res.data?.success === false) {
+      const errMsg = res.data?.error || res.error || 'Failed to delete category from Cloudflare D1.';
+      const isAuthOrServerReject = /401|403|400|500|Unauthorized|Forbidden/i.test(errMsg);
+      if (!isLocalEnvironment || isAuthOrServerReject) {
+        throw new Error(
+          /401|Unauthorized/i.test(errMsg)
+            ? 'Admin session expired or missing token. Please Sign Out and Sign In again as Admin.'
+            : errMsg
+        );
+      }
+    }
+
+    const cats = getStoredData<CategoryItem[]>(CATEGORIES_STORAGE_KEY, INITIAL_CATEGORIES);
+    const filtered = cats.filter(c => c.id !== id);
+    setStoredData(CATEGORIES_STORAGE_KEY, filtered);
+    window.dispatchEvent(new CustomEvent('mrbun-categories-changed', { detail: filtered }));
     return true;
   },
 
@@ -588,7 +728,7 @@ export const dbService = {
   // 4. Multiple Outlets Management in Cloudflare D1
   getOutlets: async (): Promise<Outlet[]> => {
     const res = await apiCall<{ success: boolean; outlets: Outlet[] }>('/api/outlets');
-    if (res.success && res.data?.outlets && res.data.outlets.length > 0) {
+    if (res.success && res.data?.outlets) {
       const outs = res.data.outlets;
       setStoredData(OUTLETS_STORAGE_KEY, outs);
       return outs;
@@ -597,37 +737,61 @@ export const dbService = {
   },
 
   saveOutlet: async (outlet: Outlet): Promise<Outlet> => {
+    // Persist to Cloudflare D1 first so local cache never diverges silently
+    const res = await apiCall<{ success: boolean; outlet?: Outlet; error?: string }>('/api/outlets', {
+      method: 'POST',
+      body: JSON.stringify(outlet)
+    });
+
+    if (!res.success || res.data?.success === false) {
+      const errMsg = res.data?.error || res.error || 'Failed to save outlet to Cloudflare D1.';
+      const isAuthOrServerReject = /401|403|400|500|Unauthorized|Forbidden/i.test(errMsg);
+      if (!isLocalEnvironment || isAuthOrServerReject) {
+        throw new Error(
+          /401|Unauthorized/i.test(errMsg)
+            ? 'Admin session expired or missing token. Please Sign Out and Sign In again as Admin.'
+            : errMsg
+        );
+      }
+    }
+
+    const confirmedOutlet = res.data?.outlet || outlet;
     const outlets = getStoredData<Outlet[]>(OUTLETS_STORAGE_KEY, INITIAL_OUTLETS);
-    const idx = outlets.findIndex(o => o.id === outlet.id);
+    const idx = outlets.findIndex(o => o.id === confirmedOutlet.id);
 
     if (idx >= 0) {
-      outlets[idx] = outlet;
+      outlets[idx] = confirmedOutlet;
     } else {
-      outlets.push(outlet);
+      outlets.push(confirmedOutlet);
     }
 
     setStoredData(OUTLETS_STORAGE_KEY, outlets);
     window.dispatchEvent(new CustomEvent('mrbun-outlets-changed', { detail: outlets }));
 
-    // Persist to Cloudflare D1
-    await apiCall('/api/outlets', {
-      method: 'POST',
-      body: JSON.stringify(outlet)
-    });
-
-    return outlet;
+    return confirmedOutlet;
   },
 
   deleteOutlet: async (id: string): Promise<boolean> => {
+    const res = await apiCall<{ success: boolean; error?: string }>(`/api/outlets/${encodeURIComponent(id)}`, {
+      method: 'DELETE'
+    });
+
+    if (!res.success || res.data?.success === false) {
+      const errMsg = res.data?.error || res.error || 'Failed to delete outlet from Cloudflare D1.';
+      const isAuthOrServerReject = /401|403|400|500|Unauthorized|Forbidden/i.test(errMsg);
+      if (!isLocalEnvironment || isAuthOrServerReject) {
+        throw new Error(
+          /401|Unauthorized/i.test(errMsg)
+            ? 'Admin session expired or missing token. Please Sign Out and Sign In again as Admin.'
+            : errMsg
+        );
+      }
+    }
+
     const outlets = getStoredData<Outlet[]>(OUTLETS_STORAGE_KEY, INITIAL_OUTLETS);
     const filtered = outlets.filter(o => o.id !== id);
     setStoredData(OUTLETS_STORAGE_KEY, filtered);
     window.dispatchEvent(new CustomEvent('mrbun-outlets-changed', { detail: filtered }));
-
-    // Delete from Cloudflare D1
-    await apiCall(`/api/outlets/${id}`, {
-      method: 'DELETE'
-    });
 
     return true;
   },
@@ -1012,6 +1176,29 @@ export const dbService = {
     return order || null;
   },
 
+  deleteOrder: async (orderId: string): Promise<boolean> => {
+    const res = await apiCall<{ success: boolean; error?: string }>(`/api/orders/${encodeURIComponent(orderId)}`, {
+      method: 'DELETE'
+    });
+
+    if (!res.success || res.data?.success === false) {
+      const errMsg = res.data?.error || res.error || 'Failed to delete order from Cloudflare D1.';
+      const isAuthOrServerReject = /401|403|400|500|Unauthorized|Forbidden/i.test(errMsg);
+      if (!isLocalEnvironment || isAuthOrServerReject) {
+        throw new Error(
+          /401|Unauthorized/i.test(errMsg)
+            ? 'Admin session expired or missing token. Please Sign Out and Sign In again as Admin.'
+            : errMsg
+        );
+      }
+    }
+
+    const orders = getStoredData<Order[]>(ORDERS_STORAGE_KEY, INITIAL_ORDERS);
+    const filtered = orders.filter(o => o.id !== orderId);
+    setStoredData(ORDERS_STORAGE_KEY, filtered);
+    return true;
+  },
+
   getAllOrders: async (): Promise<Order[]> => {
     const res = await apiCall<{ success: boolean; orders: Order[] }>('/api/orders');
     if (res.success && res.data?.orders && res.data.orders.length > 0) {
@@ -1130,7 +1317,17 @@ export const dbService = {
   getPartyPackages: async (): Promise<PartyPackage[]> => {
     const res = await apiCall<{ success: boolean; packages: PartyPackage[] }>('/api/packages');
     if (res.success && res.data?.packages && res.data.packages.length > 0) {
-      const pkgs = res.data.packages;
+      const pkgs = res.data.packages.map((p) => {
+        const numericPrice = Number(p.price ?? p.pricePerGuest) || 299;
+        return {
+          ...p,
+          price: numericPrice,
+          pricePerGuest: numericPrice,
+          minGuests: Number(p.minGuests) || 10,
+          priceType: (p.priceType || 'per_plate') as 'per_plate' | 'fixed',
+          includes: Array.isArray(p.includes) ? p.includes : []
+        };
+      });
       setStoredData(PACKAGES_STORAGE_KEY, pkgs);
       return pkgs;
     }
@@ -1142,37 +1339,82 @@ export const dbService = {
   },
 
   savePartyPackage: async (pkg: PartyPackage): Promise<PartyPackage> => {
+    const numericPrice = Number(pkg.price ?? pkg.pricePerGuest) || 299;
+    const normalizedPkg: PartyPackage = {
+      ...pkg,
+      price: numericPrice,
+      pricePerGuest: numericPrice,
+      minGuests: Math.max(1, Number(pkg.minGuests) || 10),
+      priceType: (pkg.priceType || 'per_plate') as 'per_plate' | 'fixed',
+      includes: Array.isArray(pkg.includes)
+        ? pkg.includes.map((s) => String(s).trim()).filter(Boolean)
+        : []
+    };
+
+    // Persist to Cloudflare D1 first so local state never diverges silently
+    const res = await apiCall<{ success: boolean; package?: PartyPackage; error?: string }>('/api/packages', {
+      method: 'POST',
+      body: JSON.stringify(normalizedPkg)
+    });
+
+    if (!res.success || res.data?.success === false) {
+      const errMsg = res.data?.error || res.error || 'Failed to save package to Cloudflare D1.';
+      // Allow offline local Vite dev preview without backend unless it's an explicit auth/validation error
+      const isAuthOrServerReject = /401|403|400|500|Unauthorized|Forbidden/i.test(errMsg);
+      if (!isLocalEnvironment || isAuthOrServerReject) {
+        throw new Error(
+          /401|Unauthorized/i.test(errMsg)
+            ? 'Admin session expired or missing token. Please Sign Out and Sign In again as Admin to save changes.'
+            : errMsg
+        );
+      }
+    }
+
+    const confirmedPkg: PartyPackage = res.data?.package
+      ? {
+          ...normalizedPkg,
+          ...res.data.package,
+          price: Number(res.data.package.price ?? numericPrice) || numericPrice,
+          pricePerGuest: Number(res.data.package.price ?? numericPrice) || numericPrice
+        }
+      : normalizedPkg;
+
     const pkgs = getStoredData<PartyPackage[]>(PACKAGES_STORAGE_KEY, PARTY_PACKAGES);
-    const idx = pkgs.findIndex(p => p.id === pkg.id);
+    const idx = pkgs.findIndex(p => p.id === confirmedPkg.id);
 
     if (idx >= 0) {
-      pkgs[idx] = pkg;
+      pkgs[idx] = confirmedPkg;
     } else {
-      pkgs.push(pkg);
+      pkgs.push(confirmedPkg);
     }
 
     setStoredData(PACKAGES_STORAGE_KEY, pkgs);
     window.dispatchEvent(new CustomEvent('mrbun-packages-changed', { detail: pkgs }));
 
-    // Persist to Cloudflare D1
-    await apiCall('/api/packages', {
-      method: 'POST',
-      body: JSON.stringify(pkg)
-    });
-
-    return pkg;
+    return confirmedPkg;
   },
 
   deletePartyPackage: async (id: string): Promise<boolean> => {
+    const res = await apiCall<{ success: boolean; error?: string }>(`/api/packages/${id}`, {
+      method: 'DELETE'
+    });
+
+    if (!res.success || res.data?.success === false) {
+      const errMsg = res.data?.error || res.error || 'Failed to delete package from Cloudflare D1.';
+      const isAuthOrServerReject = /401|403|400|500|Unauthorized|Forbidden/i.test(errMsg);
+      if (!isLocalEnvironment || isAuthOrServerReject) {
+        throw new Error(
+          /401|Unauthorized/i.test(errMsg)
+            ? 'Admin session expired or missing token. Please Sign Out and Sign In again as Admin.'
+            : errMsg
+        );
+      }
+    }
+
     const pkgs = getStoredData<PartyPackage[]>(PACKAGES_STORAGE_KEY, PARTY_PACKAGES);
     const filtered = pkgs.filter(p => p.id !== id);
     setStoredData(PACKAGES_STORAGE_KEY, filtered);
     window.dispatchEvent(new CustomEvent('mrbun-packages-changed', { detail: filtered }));
-
-    // Delete from Cloudflare D1
-    await apiCall(`/api/packages/${id}`, {
-      method: 'DELETE'
-    });
 
     return true;
   },

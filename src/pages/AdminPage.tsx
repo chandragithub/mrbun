@@ -57,6 +57,7 @@ import {
   PartyOrderBooking, 
   OrderStatus, 
   Product, 
+  CategoryItem,
   CategoryType, 
   StoreOffer, 
   Outlet, 
@@ -73,9 +74,13 @@ export const AdminPage: React.FC = () => {
   const { 
     settings, 
     updateSettings, 
+    categories,
+    saveCategory,
+    deleteCategory,
     products, 
     saveProduct, 
     deleteProduct, 
+    syncDefaultMenu,
     offers, 
     saveOffer, 
     deleteOffer, 
@@ -154,6 +159,22 @@ export const AdminPage: React.FC = () => {
   const [brandForm, setBrandForm] = useState<StoreSettings>(settings);
   const [isSavingBrand, setIsSavingBrand] = useState(false);
   const [isSavingPayment, setIsSavingPayment] = useState(false);
+  const [isSyncingMenu, setIsSyncingMenu] = useState(false);
+  const [deletingOrderId, setDeletingOrderId] = useState<string | null>(null);
+
+  // Category Form Modal State
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [editingCategory, setEditingCategory] = useState<CategoryItem | null>(null);
+  const [categoryForm, setCategoryForm] = useState<Partial<CategoryItem>>({
+    name: '',
+    icon: '🍔',
+    tag: '',
+    description: '',
+    orderIndex: 1,
+    isActive: true
+  });
+  const [isSavingCategory, setIsSavingCategory] = useState(false);
+  const [categoryError, setCategoryError] = useState<string | null>(null);
 
   // Product Form Modal State
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
@@ -206,6 +227,8 @@ export const AdminPage: React.FC = () => {
     isFlagship: false
   });
   const [outletFeaturesInput, setOutletFeaturesInput] = useState('');
+  const [isSavingOutlet, setIsSavingOutlet] = useState(false);
+  const [outletError, setOutletError] = useState<string | null>(null);
 
   // Celebration Package Modal State
   const [isPackageModalOpen, setIsPackageModalOpen] = useState(false);
@@ -224,6 +247,8 @@ export const AdminPage: React.FC = () => {
   const [newIncludeItem, setNewIncludeItem] = useState('');
   const [editingIncludeIndex, setEditingIncludeIndex] = useState<number | null>(null);
   const [editingIncludeText, setEditingIncludeText] = useState('');
+  const [isSavingPackage, setIsSavingPackage] = useState(false);
+  const [packageError, setPackageError] = useState<string | null>(null);
 
   // Franchise Models Form State
   const [isFranchiseModalOpen, setIsFranchiseModalOpen] = useState(false);
@@ -300,6 +325,23 @@ export const AdminPage: React.FC = () => {
     loadData();
   };
 
+  const handleDeleteOrder = async (orderId: string) => {
+    if (!confirm(`Are you sure you want to permanently delete order #${orderId}?`)) {
+      return;
+    }
+    setDeletingOrderId(orderId);
+    try {
+      await dbService.deleteOrder(orderId);
+      setOrders(prev => prev.filter(o => o.id !== orderId));
+      showNotification(`🗑️ Order #${orderId} deleted from database.`);
+    } catch (err: any) {
+      console.error('Failed to delete order:', err);
+      alert(err?.message || `Failed to delete order #${orderId}.`);
+    } finally {
+      setDeletingOrderId(null);
+    }
+  };
+
   const handleUpdatePartyStatus = async (partyId: string, status: PartyOrderBooking['status']) => {
     await dbService.updatePartyOrderStatus(partyId, status);
     loadData();
@@ -363,12 +405,89 @@ export const AdminPage: React.FC = () => {
     setBrandForm(prev => ({ ...prev, logoUrl: '/logo.png' }));
   };
 
+  // --- CATEGORY CRUD HANDLERS ---
+  const handleOpenAddCategory = () => {
+    setEditingCategory(null);
+    setCategoryForm({
+      name: '',
+      icon: '🍽️',
+      tag: '',
+      description: '',
+      orderIndex: (categories?.length || 0) + 1,
+      isActive: true
+    });
+    setCategoryError(null);
+    setIsCategoryModalOpen(true);
+  };
+
+  const handleOpenEditCategory = (cat: CategoryItem) => {
+    setEditingCategory(cat);
+    setCategoryForm({ ...cat });
+    setCategoryError(null);
+    setIsCategoryModalOpen(true);
+  };
+
+  const handleSaveCategoryForm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCategoryError(null);
+    const trimmedName = (categoryForm.name || '').trim();
+    if (!trimmedName) {
+      setCategoryError('Please enter a category name.');
+      return;
+    }
+
+    const generatedSlug = trimmedName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || `cat-${Date.now()}`;
+
+    const categoryToSave: CategoryItem = {
+      id: editingCategory ? editingCategory.id : generatedSlug,
+      name: trimmedName,
+      icon: (categoryForm.icon || '🍽️').trim(),
+      tag: (categoryForm.tag || '').trim(),
+      description: (categoryForm.description || '').trim(),
+      orderIndex: Number(categoryForm.orderIndex) || (categories?.length || 0) + 1,
+      isActive: categoryForm.isActive !== false
+    };
+
+    setIsSavingCategory(true);
+    try {
+      await saveCategory(categoryToSave);
+      setIsCategoryModalOpen(false);
+      showNotification(`📂 Category "${categoryToSave.icon} ${categoryToSave.name}" ${editingCategory ? 'updated' : 'added'} successfully!`);
+    } catch (err: any) {
+      console.error('Failed to save category:', err);
+      setCategoryError(err?.message || 'Failed to save category. Please try again.');
+    } finally {
+      setIsSavingCategory(false);
+    }
+  };
+
+  const handleDeleteCategoryItem = async (cat: CategoryItem) => {
+    const itemsInCat = products.filter(p => p.category === cat.id).length;
+    const warning = itemsInCat > 0
+      ? `There are ${itemsInCat} menu item(s) under "${cat.name}". Are you sure you want to delete this category?`
+      : `Are you sure you want to delete category "${cat.name}"?`;
+    if (confirm(warning)) {
+      try {
+        await deleteCategory(cat.id);
+        if (productCategoryFilter === cat.id) {
+          setProductCategoryFilter('all');
+        }
+        showNotification(`🗑️ Category "${cat.name}" removed.`);
+      } catch (err: any) {
+        alert(err?.message || 'Failed to delete category.');
+      }
+    }
+  };
+
   // --- MENU CRUD HANDLERS ---
   const handleOpenAddProduct = () => {
     setEditingProduct(null);
     setProductForm({
       name: '',
-      category: 'burgers',
+      category: categories[0]?.id || 'burgers',
       price: 199,
       originalPrice: 249,
       isVeg: true,
@@ -432,15 +551,36 @@ export const AdminPage: React.FC = () => {
       tags: tagsArray
     };
 
-    await saveProduct(productToSave);
-    setIsProductModalOpen(false);
-    showNotification(`🍔 Menu item "${productToSave.name}" ${editingProduct ? 'updated' : 'added'} successfully!`);
+    try {
+      await saveProduct(productToSave);
+      setIsProductModalOpen(false);
+      showNotification(`🍔 Menu item "${productToSave.name}" ${editingProduct ? 'updated' : 'added'} successfully!`);
+    } catch (err: any) {
+      alert(err?.message || 'Failed to save menu item.');
+    }
   };
 
   const handleDeleteProductItem = async (prod: Product) => {
     if (confirm(`Are you sure you want to delete "${prod.name}" from the menu?`)) {
-      await deleteProduct(prod.id);
-      showNotification(`🗑️ Menu item "${prod.name}" removed.`);
+      try {
+        await deleteProduct(prod.id);
+        showNotification(`🗑️ Menu item "${prod.name}" removed.`);
+      } catch (err: any) {
+        alert(err?.message || 'Failed to delete menu item.');
+      }
+    }
+  };
+
+  const handleSyncDefaultMenu = async () => {
+    setIsSyncingMenu(true);
+    try {
+      const synced = await syncDefaultMenu();
+      showNotification(`🔄 Synced ${synced.length} menu items with Cloudflare D1!`);
+    } catch (err: any) {
+      console.error('Failed to sync menu:', err);
+      alert(err?.message || 'Failed to sync menu items to database.');
+    } finally {
+      setIsSyncingMenu(false);
     }
   };
 
@@ -520,6 +660,7 @@ export const AdminPage: React.FC = () => {
       isFlagship: false
     });
     setOutletFeaturesInput('Air Conditioned, Free Wi-Fi, Contactless UPI');
+    setOutletError(null);
     setIsOutletModalOpen(true);
   };
 
@@ -527,13 +668,15 @@ export const AdminPage: React.FC = () => {
     setEditingOutlet(outlet);
     setOutletForm({ ...outlet });
     setOutletFeaturesInput(outlet.features ? outlet.features.join(', ') : '');
+    setOutletError(null);
     setIsOutletModalOpen(true);
   };
 
   const handleSaveOutletForm = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!outletForm.name || !outletForm.address) {
-      alert('Please fill outlet name and address.');
+    setOutletError(null);
+    if (!outletForm.name?.trim() || !outletForm.address?.trim()) {
+      setOutletError('Please fill outlet name and address.');
       return;
     }
 
@@ -544,28 +687,41 @@ export const AdminPage: React.FC = () => {
 
     const outletToSave: Outlet = {
       id: editingOutlet ? editingOutlet.id : `outlet-${Date.now()}`,
-      name: outletForm.name || '',
-      type: outletForm.type || 'Dine-In • Takeaway',
-      address: outletForm.address || '',
-      landmark: outletForm.landmark || '',
-      phone: outletForm.phone || settings.phone || '9476088111',
-      timings: outletForm.timings || '11:00 AM – 11:00 PM',
+      name: outletForm.name.trim(),
+      type: (outletForm.type || 'Dine-In • Takeaway').trim(),
+      address: outletForm.address.trim(),
+      landmark: (outletForm.landmark || '').trim(),
+      phone: (outletForm.phone || settings.phone || '9476088111').trim(),
+      timings: (outletForm.timings || '11:00 AM – 11:00 PM').trim(),
       status: (outletForm.status || 'Open Now') as Outlet['status'],
       image: outletForm.image || 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=800&q=80',
       features: featuresArray,
-      seatingCapacity: outletForm.seatingCapacity || '30 Guests',
+      seatingCapacity: (outletForm.seatingCapacity || '30 Guests').trim(),
       isFlagship: !!outletForm.isFlagship
     };
 
-    await saveOutlet(outletToSave);
-    setIsOutletModalOpen(false);
-    showNotification(`📍 Outlet "${outletToSave.name}" saved successfully!`);
+    setIsSavingOutlet(true);
+    try {
+      await saveOutlet(outletToSave);
+      setIsOutletModalOpen(false);
+      showNotification(`📍 Outlet "${outletToSave.name}" saved to database successfully!`);
+    } catch (err: any) {
+      console.error('Failed to save outlet:', err);
+      setOutletError(err?.message || 'Failed to save outlet to database. Please try again.');
+    } finally {
+      setIsSavingOutlet(false);
+    }
   };
 
   const handleDeleteOutletItem = async (outlet: Outlet) => {
     if (confirm(`Delete outlet "${outlet.name}"?`)) {
-      await deleteOutlet(outlet.id);
-      showNotification(`Outlet "${outlet.name}" removed.`);
+      try {
+        await deleteOutlet(outlet.id);
+        showNotification(`🗑️ Outlet "${outlet.name}" removed from database.`);
+      } catch (err: any) {
+        console.error('Failed to delete outlet:', err);
+        alert(err?.message || `Failed to delete outlet "${outlet.name}".`);
+      }
     }
   };
 
@@ -590,6 +746,7 @@ export const AdminPage: React.FC = () => {
     });
     setNewIncludeItem('');
     setEditingIncludeIndex(null);
+    setPackageError(null);
     setIsPackageModalOpen(true);
   };
 
@@ -599,10 +756,11 @@ export const AdminPage: React.FC = () => {
       ...pkg,
       price: pkg.price ?? pkg.pricePerGuest ?? 299,
       priceType: pkg.priceType || 'per_plate',
-      includes: [...(pkg.includes || [])]
+      includes: Array.isArray(pkg.includes) ? [...pkg.includes] : []
     });
     setNewIncludeItem('');
     setEditingIncludeIndex(null);
+    setPackageError(null);
     setIsPackageModalOpen(true);
   };
 
@@ -632,6 +790,14 @@ export const AdminPage: React.FC = () => {
     setNewIncludeItem('');
   };
 
+  const handleUpdateIncludeItem = (index: number, value: string) => {
+    setPackageForm(prev => {
+      const updated = [...(prev.includes || [])];
+      updated[index] = value;
+      return { ...prev, includes: updated };
+    });
+  };
+
   const handleDeleteIncludeItem = (index: number) => {
     setPackageForm(prev => ({
       ...prev,
@@ -642,60 +808,73 @@ export const AdminPage: React.FC = () => {
     }
   };
 
-  const handleStartEditInclude = (index: number) => {
-    setEditingIncludeIndex(index);
-    setEditingIncludeText(packageForm.includes?.[index] || '');
-  };
-
-  const handleSaveEditInclude = (index: number) => {
-    if (!editingIncludeText.trim()) return;
-    setPackageForm(prev => {
-      const updated = [...(prev.includes || [])];
-      updated[index] = editingIncludeText.trim();
-      return { ...prev, includes: updated };
-    });
-    setEditingIncludeIndex(null);
-    setEditingIncludeText('');
-  };
-
-  const handleCancelEditInclude = () => {
-    setEditingIncludeIndex(null);
-    setEditingIncludeText('');
-  };
-
   const handleSavePackageForm = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!packageForm.title || !packageForm.price) {
-      alert('Please fill in package title and price.');
+    setPackageError(null);
+
+    const trimmedTitle = (packageForm.title || '').trim();
+    const parsedPrice = Number(packageForm.price);
+
+    if (!trimmedTitle) {
+      setPackageError('Please enter a package title.');
+      return;
+    }
+    if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+      setPackageError('Please enter a valid package rate greater than ₹0.');
       return;
     }
 
+    // Commit any active inline edit or typed new bullet item automatically
+    let mergedIncludes = [...(packageForm.includes || [])];
+    if (editingIncludeIndex !== null && editingIncludeText.trim()) {
+      mergedIncludes[editingIncludeIndex] = editingIncludeText.trim();
+    }
+    if (newIncludeItem.trim()) {
+      mergedIncludes.push(newIncludeItem.trim());
+    }
+    const cleanedIncludes = mergedIncludes.map(item => item.trim()).filter(Boolean);
+
     const pkgToSave: PartyPackage = {
       id: editingPackage ? editingPackage.id : `pkg-${Date.now()}`,
-      title: packageForm.title || 'Celebration Feast',
-      tagline: packageForm.tagline || '',
-      minGuests: Number(packageForm.minGuests) || 10,
-      price: Number(packageForm.price) || 299,
+      title: trimmedTitle,
+      tagline: (packageForm.tagline || '').trim(),
+      minGuests: Math.max(1, Number(packageForm.minGuests) || 10),
+      price: parsedPrice,
       priceType: (packageForm.priceType || 'per_plate') as 'per_plate' | 'fixed',
-      pricePerGuest: Number(packageForm.price) || 299,
-      badge: packageForm.badge || '',
+      pricePerGuest: parsedPrice,
+      badge: (packageForm.badge || '').trim(),
       image: packageForm.image || 'https://images.unsplash.com/photo-1530103862676-de8c9debad1d?auto=format&fit=crop&w=800&q=80',
-      includes: (packageForm.includes && packageForm.includes.length > 0)
-        ? packageForm.includes
+      includes: cleanedIncludes.length > 0
+        ? cleanedIncludes
         : ['Signature Food Items', 'Crispy Golden Fries', 'Chilled Beverages'],
-      recommendedFor: packageForm.recommendedFor || 'Celebrations',
+      recommendedFor: (packageForm.recommendedFor || 'Celebrations').trim(),
       popularItems: editingPackage?.popularItems || ['Burger', 'Pizza', 'Mocktail']
     };
 
-    await savePackage(pkgToSave);
-    setIsPackageModalOpen(false);
-    showNotification(`🎉 Package "${pkgToSave.title}" saved to Cloudflare D1!`);
+    setIsSavingPackage(true);
+    try {
+      await savePackage(pkgToSave);
+      setNewIncludeItem('');
+      setEditingIncludeIndex(null);
+      setEditingIncludeText('');
+      setIsPackageModalOpen(false);
+      showNotification(`🎉 Package "${pkgToSave.title}" (₹${pkgToSave.price}) saved successfully!`);
+    } catch (err: any) {
+      console.error('Failed to save package:', err);
+      setPackageError(err?.message || 'Failed to save package to database. Please try again.');
+    } finally {
+      setIsSavingPackage(false);
+    }
   };
 
   const handleDeletePackageItem = async (pkg: PartyPackage) => {
     if (confirm(`Are you sure you want to delete package "${pkg.title}"?`)) {
-      await deletePackage(pkg.id);
-      showNotification(`Package "${pkg.title}" removed.`);
+      try {
+        await deletePackage(pkg.id);
+        showNotification(`Package "${pkg.title}" removed.`);
+      } catch (err: any) {
+        alert(err?.message || 'Failed to delete package.');
+      }
     }
   };
 
@@ -802,8 +981,15 @@ export const AdminPage: React.FC = () => {
     e.preventDefault();
     setIsSavingPayment(true);
     try {
+      const cleanedPaymentOptions = {
+        ...paymentForm,
+        upiEnabled: false,
+        cashfreeAppId: (paymentForm.cashfreeAppId || '').trim(),
+        cashfreeSecretKey: (paymentForm.cashfreeSecretKey || '').trim()
+      };
+      setPaymentForm(cleanedPaymentOptions);
       await updateSettings({
-        paymentOptions: paymentForm
+        paymentOptions: cleanedPaymentOptions
       });
       showNotification('💳 Payment gateway settings & cash policies saved to database and active!');
     } catch (err: any) {
@@ -1522,6 +1708,17 @@ export const AdminPage: React.FC = () => {
                           </button>
                         </div>
                       )}
+
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteOrder(ord.id)}
+                        disabled={deletingOrderId === ord.id}
+                        className="ml-auto px-3 py-1.5 text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-xl transition flex items-center gap-1.5 disabled:opacity-50"
+                        title="Delete order"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>{deletingOrderId === ord.id ? 'Deleting...' : 'Delete Order'}</span>
+                      </button>
                     </div>
 
                   </div>
@@ -2228,17 +2425,109 @@ export const AdminPage: React.FC = () => {
                   3. Dynamic Menu Management
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Upload food items dynamically, update prices, veg/nonveg markings, and bestsellers.
+                  Add &amp; manage menu categories, upload food items dynamically, update prices, veg/nonveg markings, and bestsellers.
                 </p>
               </div>
 
-              <button
-                onClick={handleOpenAddProduct}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-4 py-2.5 rounded-xl text-xs transition shadow flex items-center gap-1.5"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Add New Food Item</span>
-              </button>
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={handleSyncDefaultMenu}
+                  disabled={isSyncingMenu}
+                  className="bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-amber-300 font-extrabold px-4 py-2.5 rounded-xl text-xs transition shadow flex items-center gap-1.5"
+                  title="Sync all 20 storefront menu items into Cloudflare D1"
+                >
+                  <RefreshCw className={`w-4 h-4 ${isSyncingMenu ? 'animate-spin' : ''}`} />
+                  <span>{isSyncingMenu ? 'Syncing Menu...' : 'Sync Menu Data'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenAddCategory}
+                  className="bg-amber-500 hover:bg-amber-600 text-white font-extrabold px-4 py-2.5 rounded-xl text-xs transition shadow flex items-center gap-1.5"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Add Category</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenAddProduct}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-4 py-2.5 rounded-xl text-xs transition shadow flex items-center gap-1.5"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Add New Food Item</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Dynamic Categories Manager Strip */}
+            <div className="bg-amber-50/50 p-4 rounded-2xl border border-amber-200/80 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
+                  <Tag className="w-3.5 h-3.5 text-amber-600" />
+                  <span>Menu Categories ({categories.length})</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={handleOpenAddCategory}
+                  className="text-[11px] font-bold text-amber-800 hover:text-amber-950 underline flex items-center gap-1"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>New Category</span>
+                </button>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {categories.map((cat) => {
+                  const count = products.filter(p => p.category === cat.id).length;
+                  const isSelected = productCategoryFilter === cat.id;
+                  return (
+                    <div
+                      key={cat.id}
+                      className={`inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 rounded-xl border text-xs transition ${
+                        isSelected
+                          ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
+                          : 'bg-white text-slate-800 border-amber-200 hover:border-amber-400'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setProductCategoryFilter(isSelected ? 'all' : cat.id)}
+                        className="flex items-center gap-1.5 font-bold"
+                        title={`Filter menu items by ${cat.name}`}
+                      >
+                        <span>{cat.icon}</span>
+                        <span>{cat.name}</span>
+                        <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+                          isSelected ? 'bg-white/25 text-white' : 'bg-slate-100 text-slate-600'
+                        }`}>
+                          {count}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEditCategory(cat)}
+                        className={`p-1 rounded-lg transition ${
+                          isSelected ? 'hover:bg-white/20 text-white' : 'text-slate-400 hover:text-amber-700 hover:bg-amber-50'
+                        }`}
+                        title={`Edit category ${cat.name}`}
+                      >
+                        <Edit3 className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteCategoryItem(cat)}
+                        className={`p-1 rounded-lg transition ${
+                          isSelected ? 'hover:bg-white/20 text-white' : 'text-slate-400 hover:text-red-600 hover:bg-red-50'
+                        }`}
+                        title={`Delete category ${cat.name}`}
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
 
             {/* Menu Filters */}
@@ -2262,12 +2551,11 @@ export const AdminPage: React.FC = () => {
                   className="text-xs px-3 py-1.5 rounded-xl border border-slate-200 bg-white font-bold"
                 >
                   <option value="all">All Categories ({products.length})</option>
-                  <option value="burgers">🍔 Burgers</option>
-                  <option value="pizzas">🍕 Pizzas</option>
-                  <option value="sandwiches">🥪 Sandwiches</option>
-                  <option value="mocktails">🍹 Mocktails</option>
-                  <option value="sides">🍟 Sides</option>
-                  <option value="combos">🎉 Combos</option>
+                  {categories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.icon} {cat.name}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -2574,68 +2862,14 @@ export const AdminPage: React.FC = () => {
                 )}
               </div>
 
-              {/* Option B: UPI Online Payment */}
-              <div className="p-5 rounded-3xl border border-slate-200 bg-slate-50/50 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <QrCode className="w-5 h-5 text-amber-600" />
-                    <div>
-                      <h4 className="text-sm font-bold text-slate-900">Instant UPI Payments</h4>
-                      <p className="text-[11px] text-slate-500">GPay, PhonePe, Paytm, BHIM</p>
-                    </div>
-                  </div>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input 
-                      type="checkbox" 
-                      checked={paymentForm.upiEnabled}
-                      onChange={(e) => setPaymentForm(prev => ({ ...prev, upiEnabled: e.target.checked }))}
-                      className="sr-only peer"
-                    />
-                    <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
-                  </label>
-                </div>
-
-                {paymentForm.upiEnabled && (
-                  <div className="pt-2 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">
-                        Merchant UPI ID
-                      </label>
-                      <input 
-                        type="text"
-                        value={paymentForm.upiId}
-                        onChange={(e) => setPaymentForm(prev => ({ ...prev, upiId: e.target.value }))}
-                        placeholder="e.g. mrbun@upi"
-                        className="w-full text-xs font-mono font-bold px-3.5 py-2 rounded-xl border border-slate-200 bg-white"
-                        required
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">
-                        Merchant Display Name
-                      </label>
-                      <input 
-                        type="text"
-                        value={paymentForm.upiName}
-                        onChange={(e) => setPaymentForm(prev => ({ ...prev, upiName: e.target.value }))}
-                        placeholder="e.g. Mr Bun Central Kitchen"
-                        className="w-full text-xs font-bold px-3.5 py-2 rounded-xl border border-slate-200 bg-white"
-                        required
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Option C: Card & Online Gateway (Cashfree) */}
+              {/* Option B: Card & Online Gateway (Cashfree: Cards, UPI, NetBanking & Wallets) */}
               <div className="p-5 rounded-3xl border border-slate-200 bg-slate-50/50 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
                     <CreditCard className="w-5 h-5 text-blue-600" />
                     <div>
-                      <h4 className="text-sm font-bold text-slate-900">Credit / Debit Card &amp; Online Gateway</h4>
-                      <p className="text-[11px] text-slate-500">Supports Visa, Mastercard, RuPay, NetBanking &amp; Wallets.</p>
+                      <h4 className="text-sm font-bold text-slate-900">Cashfree Online Gateway (UPI, Cards &amp; NetBanking)</h4>
+                      <p className="text-[11px] text-slate-500">Supports UPI, Visa, Mastercard, RuPay, NetBanking &amp; Wallets.</p>
                     </div>
                   </div>
                   <label className="relative inline-flex items-center cursor-pointer">
@@ -3118,18 +3352,26 @@ export const AdminPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Category</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-bold text-slate-700">Category</label>
+                    <button
+                      type="button"
+                      onClick={handleOpenAddCategory}
+                      className="text-[10px] font-bold text-amber-700 hover:text-amber-900 underline"
+                    >
+                      + New Category
+                    </button>
+                  </div>
                   <select
-                    value={productForm.category || 'burgers'}
+                    value={productForm.category || categories[0]?.id || 'burgers'}
                     onChange={(e) => setProductForm(prev => ({ ...prev, category: e.target.value as Product['category'] }))}
                     className="w-full text-xs font-bold px-3.5 py-2.5 rounded-xl border border-slate-200"
                   >
-                    <option value="burgers">🍔 Burgers</option>
-                    <option value="pizzas">🍕 Pizzas</option>
-                    <option value="sandwiches">🥪 Sandwiches</option>
-                    <option value="mocktails">🍹 Mocktails</option>
-                    <option value="sides">🍟 Sides</option>
-                    <option value="combos">🎉 Combos</option>
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.icon} {cat.name}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
@@ -3250,6 +3492,135 @@ export const AdminPage: React.FC = () => {
                   className="bg-amber-600 hover:bg-amber-700 text-white font-extrabold px-5 py-2.5 rounded-xl text-xs shadow"
                 >
                   Save Food Item
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* --- ADD / EDIT CATEGORY MODAL --- */}
+      {isCategoryModalOpen && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 animate-in fade-in">
+          <div className="bg-white max-w-md w-full rounded-3xl p-6 shadow-2xl border border-amber-200 space-y-4 my-auto">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-lg font-black text-slate-900 font-display flex items-center gap-2">
+                <Tag className="w-5 h-5 text-amber-600" />
+                <span>{editingCategory ? 'Edit Menu Category' : 'Add New Menu Category'}</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsCategoryModalOpen(false)}
+                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveCategoryForm} className="space-y-4">
+              {categoryError && (
+                <div className="bg-red-50 border border-red-300 text-red-800 rounded-xl px-3.5 py-2.5 text-xs font-bold">
+                  ⚠️ {categoryError}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Category Name <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={categoryForm.name || ''}
+                    onChange={(e) => setCategoryForm(prev => ({ ...prev, name: e.target.value }))}
+                    placeholder="e.g. Cold Brews, Desserts, Momos"
+                    className="w-full text-xs font-bold px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-amber-500"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Icon / Emoji</label>
+                  <input
+                    type="text"
+                    value={categoryForm.icon || ''}
+                    onChange={(e) => setCategoryForm(prev => ({ ...prev, icon: e.target.value }))}
+                    placeholder="☕"
+                    className="w-full text-center text-base px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+              </div>
+
+              {/* Quick Emoji Picker */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] font-bold text-slate-400 uppercase mr-1">Quick Icons:</span>
+                {['🍔', '🍕', '🥪', '🍹', '☕', '🍟', '🎉', '🧁', '🌮', '🥗', '🍗', '🥤', '🍝', '🍰'].map((em) => (
+                  <button
+                    key={em}
+                    type="button"
+                    onClick={() => setCategoryForm(prev => ({ ...prev, icon: em }))}
+                    className={`w-7 h-7 rounded-lg flex items-center justify-center text-sm border transition ${
+                      categoryForm.icon === em
+                        ? 'bg-amber-100 border-amber-500 scale-105'
+                        : 'bg-slate-50 border-slate-200 hover:bg-amber-50'
+                    }`}
+                  >
+                    {em}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Badge Tag (Optional)</label>
+                  <input
+                    type="text"
+                    value={categoryForm.tag || ''}
+                    onChange={(e) => setCategoryForm(prev => ({ ...prev, tag: e.target.value }))}
+                    placeholder="e.g. Iced Specials"
+                    className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Display Order</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={categoryForm.orderIndex ?? 1}
+                    onChange={(e) => setCategoryForm(prev => ({ ...prev, orderIndex: Number(e.target.value) }))}
+                    className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-amber-500 font-bold"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Short Description (Optional)</label>
+                <textarea
+                  value={categoryForm.description || ''}
+                  onChange={(e) => setCategoryForm(prev => ({ ...prev, description: e.target.value }))}
+                  rows={2}
+                  placeholder="Displayed on Home page category card..."
+                  className="w-full text-xs px-3.5 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsCategoryModalOpen(false)}
+                  disabled={isSavingCategory}
+                  className="px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingCategory}
+                  className="bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-white font-extrabold px-5 py-2.5 rounded-xl text-xs shadow flex items-center gap-1.5"
+                >
+                  <Save className={`w-4 h-4 ${isSavingCategory ? 'animate-spin' : ''}`} />
+                  <span>{isSavingCategory ? 'Saving...' : 'Save Category'}</span>
                 </button>
               </div>
             </form>
@@ -3411,6 +3782,20 @@ export const AdminPage: React.FC = () => {
             </div>
 
             <form onSubmit={handleSaveOutletForm} className="space-y-4">
+              {outletError && (
+                <div className="bg-red-50 border border-red-300 text-red-800 rounded-xl px-3.5 py-2.5 text-xs font-bold flex items-center justify-between gap-2">
+                  <span>⚠️ {outletError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setOutletError(null)}
+                    className="text-red-500 hover:text-red-800 p-0.5"
+                    aria-label="Dismiss error"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-bold text-slate-700 mb-1">Outlet Name</label>
@@ -3547,15 +3932,18 @@ export const AdminPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setIsOutletModalOpen(false)}
-                  className="px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl"
+                  disabled={isSavingOutlet}
+                  className="px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="bg-amber-600 hover:bg-amber-700 text-white font-extrabold px-5 py-2.5 rounded-xl text-xs shadow"
+                  disabled={isSavingOutlet}
+                  className="bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-extrabold px-5 py-2.5 rounded-xl text-xs shadow flex items-center gap-1.5"
                 >
-                  Save Outlet
+                  <Save className={`w-4 h-4 ${isSavingOutlet ? 'animate-spin' : ''}`} />
+                  <span>{isSavingOutlet ? 'Saving...' : 'Save Outlet'}</span>
                 </button>
               </div>
             </form>
@@ -3594,6 +3982,20 @@ export const AdminPage: React.FC = () => {
 
             {/* Modal Body */}
             <form onSubmit={handleSavePackageForm} className="p-6 overflow-y-auto flex-1 space-y-5">
+
+              {packageError && (
+                <div className="bg-red-50 border border-red-300 text-red-800 rounded-xl px-4 py-3 text-xs font-bold flex items-center justify-between gap-2">
+                  <span>⚠️ {packageError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setPackageError(null)}
+                    className="text-red-500 hover:text-red-800 p-0.5"
+                    aria-label="Dismiss error"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
               
               {/* Package Title & Ribbon Badge */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -3700,8 +4102,12 @@ export const AdminPage: React.FC = () => {
                       <input
                         type="number"
                         min="1"
-                        value={packageForm.price || ''}
-                        onChange={(e) => setPackageForm(prev => ({ ...prev, price: Number(e.target.value) }))}
+                        step="any"
+                        value={packageForm.price === undefined || packageForm.price === null || packageForm.price === 0 ? '' : packageForm.price}
+                        onChange={(e) => {
+                          const val = e.target.value === '' ? 0 : Number(e.target.value);
+                          setPackageForm(prev => ({ ...prev, price: val, pricePerGuest: val }));
+                        }}
                         placeholder={packageForm.priceType === 'fixed' ? '4999' : '299'}
                         className="w-full text-xs pl-7 pr-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-amber-500 bg-white font-bold"
                         required
@@ -3716,8 +4122,8 @@ export const AdminPage: React.FC = () => {
                     <input
                       type="number"
                       min="1"
-                      value={packageForm.minGuests || 10}
-                      onChange={(e) => setPackageForm(prev => ({ ...prev, minGuests: Number(e.target.value) }))}
+                      value={packageForm.minGuests === undefined || packageForm.minGuests === null || packageForm.minGuests === 0 ? '' : packageForm.minGuests}
+                      onChange={(e) => setPackageForm(prev => ({ ...prev, minGuests: e.target.value === '' ? 0 : Number(e.target.value) }))}
                       placeholder="15"
                       className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-amber-500 bg-white font-bold"
                     />
@@ -3837,79 +4243,32 @@ export const AdminPage: React.FC = () => {
                   </button>
                 </div>
 
-                {/* Render List Items with Inline Edit and Delete controls */}
+                {/* Render List Items with Direct Inline Editing & Delete */}
                 <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
                   {(packageForm.includes && packageForm.includes.length > 0) ? (
                     packageForm.includes.map((item, index) => (
                       <div
                         key={index}
-                        className="bg-white p-2.5 rounded-xl border border-slate-200 shadow-2xs flex items-center justify-between gap-2 text-xs"
+                        className="bg-white p-2 rounded-xl border border-slate-200 shadow-2xs flex items-center gap-2 text-xs"
                       >
-                        {editingIncludeIndex === index ? (
-                          /* Inline Editing Mode */
-                          <div className="flex items-center gap-2 flex-1">
-                            <input
-                              type="text"
-                              value={editingIncludeText}
-                              onChange={(e) => setEditingIncludeText(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  e.preventDefault();
-                                  handleSaveEditInclude(index);
-                                } else if (e.key === 'Escape') {
-                                  handleCancelEditInclude();
-                                }
-                              }}
-                              className="flex-1 text-xs px-2.5 py-1.5 rounded-lg border border-amber-400 focus:outline-none bg-amber-50/40"
-                              autoFocus
-                            />
-                            <button
-                              type="button"
-                              onClick={() => handleSaveEditInclude(index)}
-                              className="bg-emerald-600 text-white px-2.5 py-1.5 rounded-lg font-bold text-[11px] hover:bg-emerald-700 transition"
-                            >
-                              Save
-                            </button>
-                            <button
-                              type="button"
-                              onClick={handleCancelEditInclude}
-                              className="bg-slate-100 text-slate-600 px-2 py-1.5 rounded-lg font-bold text-[11px] hover:bg-slate-200 transition"
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        ) : (
-                          /* View Mode with Edit & Delete icons */
-                          <>
-                            <div className="flex items-start gap-2 flex-1">
-                              <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
-                                {index + 1}
-                              </span>
-                              <span className="text-slate-800 font-medium leading-relaxed">
-                                {item}
-                              </span>
-                            </div>
-
-                            <div className="flex items-center gap-1 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => handleStartEditInclude(index)}
-                                className="p-1.5 text-slate-500 hover:text-amber-700 hover:bg-amber-50 rounded-lg transition"
-                                title="Edit this item"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteIncludeItem(index)}
-                                className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition"
-                                title="Delete this item"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </>
-                        )}
+                        <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold flex items-center justify-center shrink-0">
+                          {index + 1}
+                        </span>
+                        <input
+                          type="text"
+                          value={item}
+                          onChange={(e) => handleUpdateIncludeItem(index, e.target.value)}
+                          placeholder="Enter item description..."
+                          className="flex-1 text-xs px-2.5 py-1.5 rounded-lg border border-transparent hover:border-slate-200 focus:border-amber-400 focus:bg-amber-50/30 focus:outline-none text-slate-800 font-medium"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteIncludeItem(index)}
+                          className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition shrink-0"
+                          title="Delete this item"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     ))
                   ) : (
@@ -3939,16 +4298,18 @@ export const AdminPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setIsPackageModalOpen(false)}
-                  className="px-5 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition"
+                  disabled={isSavingPackage}
+                  className="px-5 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="bg-amber-500 hover:bg-amber-600 text-white font-extrabold px-6 py-2.5 rounded-xl text-xs transition shadow-md flex items-center gap-1.5"
+                  disabled={isSavingPackage}
+                  className="bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-white font-extrabold px-6 py-2.5 rounded-xl text-xs transition shadow-md flex items-center gap-1.5"
                 >
-                  <Save className="w-4 h-4" />
-                  <span>Save</span>
+                  <Save className={`w-4 h-4 ${isSavingPackage ? 'animate-spin' : ''}`} />
+                  <span>{isSavingPackage ? 'Saving...' : 'Save Package'}</span>
                 </button>
               </div>
 

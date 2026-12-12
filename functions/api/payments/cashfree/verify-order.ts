@@ -53,9 +53,17 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       }
     }
 
-    const appId = env.CASHFREE_APP_ID || paymentOptions.cashfreeAppId || '';
-    const secretKey = env.CASHFREE_SECRET_KEY || paymentOptions.cashfreeSecretKey || '';
-    const isTestMode = paymentOptions.isTestMode === true;
+    const appId = String(paymentOptions.cashfreeAppId || env.CASHFREE_APP_ID || '').trim();
+    const secretKey = String(paymentOptions.cashfreeSecretKey || env.CASHFREE_SECRET_KEY || '').trim();
+    const isTestMode = secretKey.includes('_test_')
+      ? true
+      : secretKey.includes('_prod_')
+        ? false
+        : paymentOptions.isTestMode === true;
+
+    if (!appId || !secretKey) {
+      return jsonResponse({ success: false, error: 'Cashfree credentials not configured.' }, 400);
+    }
 
     const cfBaseUrl = isTestMode 
       ? `https://sandbox.cashfree.com/pg/orders/${orderId}` 

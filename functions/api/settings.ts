@@ -23,7 +23,7 @@ const DEFAULT_SETTINGS = {
   paymentOptions: {
     cashEnabled: true,
     cashPolicyNotice: 'Cash payment is accepted strictly BEFORE food preparation begins in kitchen.',
-    upiEnabled: true,
+    upiEnabled: false,
     upiId: 'mrbun@upi',
     upiName: 'Mr Bun & Brew Central',
     cardEnabled: true,

@@ -47,7 +47,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const paymentOpts = settings.paymentOptions || {
     cashEnabled: true,
     cashPolicyNotice: 'Cash payment is accepted strictly BEFORE food preparation begins in kitchen.',
-    upiEnabled: true,
+    upiEnabled: false,
     upiId: '9552030559@ybl',
     upiName: 'Mr Bun & Brew Central',
     cardEnabled: true,
@@ -56,7 +56,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     isTestMode: false
   };
 
-  const defaultMethod = paymentOpts.upiEnabled ? 'upi' : (paymentOpts.cardEnabled ? 'card' : 'cod');
+  const defaultMethod: 'card' | 'cod' = paymentOpts.cardEnabled ? 'card' : 'cod';
 
   const [name, setName] = useState(user?.name || '');
   const [phone, setPhone] = useState(user?.phone || '');
@@ -64,7 +64,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [address, setAddress] = useState(user?.address || '');
   const [landmark, setLandmark] = useState('');
   const [orderNotes, setOrderNotes] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<'upi' | 'card' | 'cod'>(defaultMethod);
+  const [paymentMethod, setPaymentMethod] = useState<'card' | 'cod'>(defaultMethod);
   const [isPlacing, setIsPlacing] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [placedOrder, setPlacedOrder] = useState<Order | null>(null);
@@ -89,6 +89,15 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       document.head.appendChild(script);
     });
   };
+
+  // Keep paymentMethod aligned with enabled options
+  React.useEffect(() => {
+    if (paymentMethod === 'card' && !paymentOpts.cardEnabled && paymentOpts.cashEnabled) {
+      setPaymentMethod('cod');
+    } else if (paymentMethod === 'cod' && !paymentOpts.cashEnabled && paymentOpts.cardEnabled) {
+      setPaymentMethod('card');
+    }
+  }, [paymentMethod, paymentOpts.cardEnabled, paymentOpts.cashEnabled]);
 
   // Sync with user profile whenever user details update
   React.useEffect(() => {
@@ -240,7 +249,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           const failureMsg = 
             checkoutResult?.error?.message || 
             (verifyRes && verifyRes.orderStatus ? `Cashfree payment status: ${verifyRes.orderStatus}` : null) ||
-            'Payment was not completed. You can retry or choose an alternate payment option below (UPI or Cash on Delivery).';
+            'Payment was not completed. You can retry Cashfree or choose Cash Payment below.';
           setPaymentError(failureMsg);
           return;
         }
@@ -537,40 +546,15 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   <div className="bg-white/90 rounded-xl p-2.5 border border-red-200 text-[11px] text-red-800 flex items-center gap-2">
                     <span className="text-base shrink-0">💡</span>
                     <span>
-                      Don't worry, your cart is intact! You can <strong>retry Cashfree</strong> or choose an alternate option below like <strong>UPI Online Pay</strong> or <strong>Cash Payment</strong>.
+                      Don't worry, your cart is intact! You can <strong>retry Cashfree</strong>{paymentOpts.cashEnabled ? <> or choose <strong>Cash Payment</strong> below</> : null}.
                     </span>
                   </div>
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 
-                {/* UPI Option */}
-                {paymentOpts.upiEnabled && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPaymentMethod('upi');
-                      setPaymentError(null);
-                    }}
-                    className={`p-3 rounded-2xl border text-left transition flex flex-col justify-between ${
-                      paymentMethod === 'upi'
-                        ? 'border-amber-500 bg-amber-50/90 ring-2 ring-amber-500/20'
-                        : 'border-slate-200 hover:border-amber-200'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <QrCode className="w-5 h-5 text-amber-600" />
-                      <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.2 rounded">Instant</span>
-                    </div>
-                    <div className="mt-2">
-                      <p className="text-xs font-bold text-slate-900">UPI Online Pay</p>
-                      <p className="text-[10px] text-slate-500">GPay, PhonePe, Paytm</p>
-                    </div>
-                  </button>
-                )}
-
-                {/* Card Option (Cashfree) */}
+                {/* Card / Online Option (Cashfree: Cards, UPI, NetBanking, Wallets) */}
                 {paymentOpts.cardEnabled && (
                   <button
                     type="button"
@@ -594,7 +578,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       <p className="text-xs font-bold text-slate-900">
                         {paymentOpts.cardGateway === 'cashfree' ? 'Cashfree Payments' : 'Card / NetBanking'}
                       </p>
-                      <p className="text-[10px] text-slate-500">Cards, NetBanking, UPI</p>
+                      <p className="text-[10px] text-slate-500">Cards, UPI, NetBanking, Wallets</p>
                     </div>
                   </button>
                 )}
@@ -626,20 +610,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
               </div>
 
-              {/* UPI Simulated QR Code preview if UPI selected */}
-              {paymentMethod === 'upi' && paymentOpts.upiEnabled && (
-                <div className="mt-3 bg-amber-50/80 p-3.5 rounded-2xl border border-amber-200 flex items-center gap-3">
-                  <div className="w-14 h-14 bg-white p-1 rounded-xl shadow-xs border border-amber-200 flex items-center justify-center shrink-0">
-                    <QrCode className="w-10 h-10 text-amber-800" />
-                  </div>
-                  <div className="text-xs">
-                    <p className="font-bold text-slate-800">{paymentOpts.upiName || `${settings.brandName} Instant Online UPI`}</p>
-                    <p className="text-slate-500 text-[11px]">UPI ID: <span className="font-mono font-bold text-amber-900">{paymentOpts.upiId || 'mrbun@upi'}</span></p>
-                    <p className="text-[10px] text-emerald-700 font-semibold mt-0.5">✓ Instant owner alert upon payment confirmation</p>
-                  </div>
-                </div>
-              )}
-
               {/* Online Card preview */}
               {paymentMethod === 'card' && paymentOpts.cardEnabled && (
                 <div className="mt-3 bg-blue-50/80 p-3.5 rounded-2xl border border-blue-200 flex items-center gap-3">
@@ -649,7 +619,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       {paymentOpts.cardGateway === 'cashfree' ? 'Secured by Cashfree Payments Gateway' : 'Secure Online 256-Bit SSL Payment'}
                     </p>
                     <p className="text-[11px] text-slate-500">
-                      Opens official Cashfree payment modal. Supports all Debit &amp; Credit Cards, NetBanking, and Wallets{paymentOpts.isTestMode ? ' [Sandbox Active]' : ''}.
+                      Opens official Cashfree payment modal. Supports UPI, Debit &amp; Credit Cards, NetBanking, and Wallets{paymentOpts.isTestMode ? ' [Sandbox Active]' : ''}.
                     </p>
                   </div>
                 </div>

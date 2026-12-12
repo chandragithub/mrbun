@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search, Flame, Sparkles, Filter, SlidersHorizontal, MoreVertical, Check } from 'lucide-react';
 import { CategoryType, Product } from '../types';
-import { MENU_PRODUCTS } from '../data/menuData';
+import { MENU_PRODUCTS, INITIAL_CATEGORIES } from '../data/menuData';
 import { FoodCard } from '../components/FoodCard';
 import { useSettings } from '../context/SettingsContext';
 
@@ -10,19 +10,17 @@ interface MenuPageProps {
   onCustomizeProduct: (product: Product) => void;
 }
 
-const CATEGORIES: { id: CategoryType; name: string; icon: string }[] = [
-  { id: 'all', name: 'All Menu', icon: '✨' },
-  { id: 'burgers', name: 'Smash Burgers', icon: '🍔' },
-  { id: 'pizzas', name: 'Cheesy Pizzas', icon: '🍕' },
-  { id: 'sandwiches', name: 'Sandwiches & Wraps', icon: '🥪' },
-  { id: 'mocktails', name: 'Mocktails & Shakes', icon: '🍹' },
-  { id: 'sides', name: 'Fries & Sides', icon: '🍟' },
-  { id: 'combos', name: 'Feast Combos', icon: '🎉' },
-];
-
 export const MenuPage: React.FC<MenuPageProps> = ({ onCustomizeProduct }) => {
-  const { products: contextProducts } = useSettings();
+  const { products: contextProducts, categories: contextCategories } = useSettings();
   const availableProducts = contextProducts && contextProducts.length > 0 ? contextProducts : MENU_PRODUCTS;
+
+  const displayCategories = useMemo(() => {
+    const baseCats = contextCategories && contextCategories.length > 0 ? contextCategories : INITIAL_CATEGORIES;
+    return [
+      { id: 'all', name: 'All Menu', icon: '✨' },
+      ...baseCats.filter(c => c.isActive !== false).map(c => ({ id: c.id, name: c.name, icon: c.icon || '🍽️' }))
+    ];
+  }, [contextCategories]);
 
   const [searchParams, setSearchParams] = useSearchParams();
   const categoryParam = (searchParams.get('category') as CategoryType) || 'all';
@@ -96,7 +94,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onCustomizeProduct }) => {
 
       return true;
     });
-  }, [selectedCategory, vegOnly, nonVegOnly, searchQuery]);
+  }, [availableProducts, selectedCategory, vegOnly, nonVegOnly, searchQuery]);
 
   return (
     <div className="py-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -117,7 +115,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onCustomizeProduct }) => {
       {/* Category Filter Pills & Kebab Menu */}
       <div className="relative flex items-center gap-2">
         <div className="flex items-center gap-2 overflow-x-auto py-2 no-scrollbar scroll-smooth flex-1">
-          {CATEGORIES.map((cat) => {
+          {displayCategories.map((cat) => {
             const isActive = selectedCategory === cat.id;
             return (
               <button
@@ -162,11 +160,11 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onCustomizeProduct }) => {
               <div className="px-3 py-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-400 border-b border-amber-50 flex items-center justify-between">
                 <span>All Categories</span>
                 <span className="text-[10px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full font-bold">
-                  {CATEGORIES.length}
+                  {displayCategories.length}
                 </span>
               </div>
               <div className="mt-1 space-y-1 max-h-72 overflow-y-auto no-scrollbar">
-                {CATEGORIES.map((cat) => {
+                {displayCategories.map((cat) => {
                   const isActive = selectedCategory === cat.id;
                   return (
                     <button

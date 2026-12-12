@@ -2,6 +2,8 @@
 // Target: mrbun.ceansystech.workers.dev
 // Database: Cloudflare D1 SQLite (DB: 0b367436-034c-462f-8811-c1ac76ea2023)
 
+import { MENU_PRODUCTS } from '../src/data/menuData';
+
 export interface Env {
   DB: any;
   ASSETS?: any;
@@ -253,7 +255,7 @@ const DEFAULT_SETTINGS = {
   paymentOptions: {
     cashEnabled: true,
     cashPolicyNotice: 'Cash payment is accepted strictly BEFORE food preparation begins in kitchen.',
-    upiEnabled: true,
+    upiEnabled: false,
     upiId: 'mrbun@upi',
     upiName: 'Mr Bun & Brew Central',
     cardEnabled: true,
@@ -478,6 +480,15 @@ const DEFAULT_FRANCHISE_MODELS = [
   }
 ];
 
+const DEFAULT_CATEGORIES = [
+  { id: 'burgers', name: 'Smash Burgers', icon: '🍔', tag: 'Brioche Buns', description: 'Smashed patties with melted cheddar & smoky sauce', orderIndex: 1, isActive: true },
+  { id: 'pizzas', name: 'Cheesy Pizzas', icon: '🍕', tag: 'Cheese Burst', description: 'Hand-stretched sourdough with overflowing mozzarella', orderIndex: 2, isActive: true },
+  { id: 'sandwiches', name: 'Sandwiches & Wraps', icon: '🥪', tag: 'Toasted Grill', description: 'Multigrain triple deckers & Bombay street masala', orderIndex: 3, isActive: true },
+  { id: 'mocktails', name: 'Mocktails & Shakes', icon: '🍹', tag: 'Fizzy Sips', description: 'Electric blue lagoon, virgin mojitos & thick shakes', orderIndex: 4, isActive: true },
+  { id: 'sides', name: 'Fries & Sides', icon: '🍟', tag: 'Crispy Bites', description: 'Golden salted fries, peri peri & loaded nachos', orderIndex: 5, isActive: true },
+  { id: 'combos', name: 'Feast Combos', icon: '🎉', tag: 'Save up to ₹150', description: 'Party boxes for gamers, friends & family get-togethers', orderIndex: 6, isActive: true }
+];
+
 // Helper to ensure D1 tables exist
 async function ensureTables(db: any) {
   if (!db) return;
@@ -507,6 +518,16 @@ async function ensureTables(db: any) {
         roi TEXT NOT NULL,
         description TEXT NOT NULL,
         highlights_json TEXT NOT NULL,
+        order_index INTEGER DEFAULT 0,
+        is_active INTEGER DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE TABLE IF NOT EXISTS categories (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        icon TEXT DEFAULT '🍽️',
+        tag TEXT,
+        description TEXT,
         order_index INTEGER DEFAULT 0,
         is_active INTEGER DEFAULT 1,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -799,7 +820,20 @@ export default {
             try { paymentOptions = JSON.parse(current.payment_options_json); } catch {}
           }
           if (body.paymentOptions) {
-            paymentOptions = { ...paymentOptions, ...body.paymentOptions };
+            const incomingPayment = { ...body.paymentOptions };
+            if (typeof incomingPayment.cashfreeAppId === 'string') {
+              incomingPayment.cashfreeAppId = incomingPayment.cashfreeAppId.trim();
+            }
+            if (typeof incomingPayment.cashfreeSecretKey === 'string') {
+              const trimmedSecret = incomingPayment.cashfreeSecretKey.trim();
+              if (trimmedSecret) {
+                incomingPayment.cashfreeSecretKey = trimmedSecret;
+              } else {
+                // Preserve existing stored secret if client sent an empty string
+                incomingPayment.cashfreeSecretKey = paymentOptions.cashfreeSecretKey || '';
+              }
+            }
+            paymentOptions = { ...paymentOptions, ...incomingPayment };
           }
 
           if (env.DB) {
@@ -877,10 +911,62 @@ export default {
     if (url.pathname === '/api/products' || url.pathname.startsWith('/api/products/')) {
       await ensureTables(env.DB);
 
+      const seedDefaultProducts = async (onlyIfEmpty = true) => {
+        if (!env.DB) return;
+        if (onlyIfEmpty) {
+          const countRow: any = await env.DB.prepare('SELECT COUNT(*) as cnt FROM products').first();
+          if (countRow && Number(countRow.cnt) > 0) return;
+        }
+        for (const p of MENU_PRODUCTS) {
+          await env.DB.prepare(`
+            INSERT OR IGNORE INTO products (
+              id, name, category, description, price, original_price,
+              is_veg, spicy_level, rating, reviews_count, image,
+              is_popular, is_new, tags, options_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `).bind(
+            p.id,
+            p.name,
+            p.category || 'burgers',
+            p.description || '',
+            Number(p.price) || 0,
+            p.originalPrice ? Number(p.originalPrice) : null,
+            p.isVeg ? 1 : 0,
+            p.spicyLevel ?? 1,
+            p.rating || 4.8,
+            p.reviewsCount || 12,
+            p.image || '/logo.png',
+            p.isPopular ? 1 : 0,
+            p.isNew ? 1 : 0,
+            Array.isArray(p.tags) ? p.tags.join(',') : '',
+            p.options ? JSON.stringify(p.options) : null
+          ).run();
+        }
+      };
+
+      const mapProductRow = (r: any) => ({
+        id: r.id,
+        name: r.name,
+        category: r.category,
+        description: r.description || '',
+        price: Number(r.price) || 0,
+        originalPrice: r.original_price ? Number(r.original_price) : undefined,
+        isVeg: r.is_veg === 1,
+        spicyLevel: r.spicy_level,
+        rating: Number(r.rating) || 4.8,
+        reviewsCount: Number(r.reviews_count) || 12,
+        image: r.image,
+        isPopular: r.is_popular === 1,
+        isNew: r.is_new === 1,
+        tags: r.tags ? r.tags.split(',').map((t: string) => t.trim()).filter(Boolean) : [],
+        options: r.options_json ? JSON.parse(r.options_json) : undefined
+      });
+
       if (request.method === 'GET') {
         try {
           const category = url.searchParams.get('category');
           if (env.DB) {
+            await seedDefaultProducts(true);
             let query = 'SELECT * FROM products ORDER BY created_at DESC';
             let stmt = env.DB.prepare(query);
             if (category && category !== 'all') {
@@ -888,34 +974,39 @@ export default {
               stmt = env.DB.prepare(query).bind(category);
             }
             const { results } = await stmt.all();
-            
-            const mapped = (results || []).map((r: any) => ({
-              id: r.id,
-              name: r.name,
-              category: r.category,
-              description: r.description || '',
-              price: r.price,
-              originalPrice: r.original_price,
-              isVeg: r.is_veg === 1,
-              spicyLevel: r.spicy_level,
-              rating: r.rating,
-              reviewsCount: r.reviews_count,
-              image: r.image,
-              isPopular: r.is_popular === 1,
-              isNew: r.is_new === 1,
-              tags: r.tags ? r.tags.split(',').map((t: string) => t.trim()) : [],
-              options: r.options_json ? JSON.parse(r.options_json) : undefined
-            }));
-
-            return jsonResponse({ success: true, products: mapped });
+            const mapped = (results || []).map(mapProductRow);
+            return jsonResponse({ success: true, products: mapped.length > 0 ? mapped : MENU_PRODUCTS });
           }
-          return jsonResponse({ success: true, products: [] });
+          const fallbackList = category && category !== 'all'
+            ? MENU_PRODUCTS.filter(p => p.category === category)
+            : MENU_PRODUCTS;
+          return jsonResponse({ success: true, products: fallbackList });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message, products: MENU_PRODUCTS }, 200);
+        }
+      }
+
+      // POST /api/products/seed - Backfill all 20 default menu items into D1 without overwriting edited items
+      if (url.pathname === '/api/products/seed' && request.method === 'POST') {
+        const auth = await requireAuth(request, env, ['admin', 'manager']);
+        if (auth.response) return auth.response;
+
+        try {
+          await seedDefaultProducts(false);
+          let mapped = MENU_PRODUCTS;
+          if (env.DB) {
+            const { results } = await env.DB.prepare('SELECT * FROM products ORDER BY created_at DESC').all();
+            if (results && results.length > 0) {
+              mapped = results.map(mapProductRow);
+            }
+          }
+          return jsonResponse({ success: true, products: mapped, message: `Synced ${mapped.length} menu items with D1.` });
         } catch (err: any) {
           return jsonResponse({ success: false, error: err.message }, 500);
         }
       }
 
-      if (request.method === 'POST') {
+      if (request.method === 'POST' || request.method === 'PUT') {
         const auth = await requireAuth(request, env, ['admin', 'manager']);
         if (auth.response) return auth.response;
 
@@ -925,6 +1016,7 @@ export default {
           const tagsStr = Array.isArray(p.tags) ? p.tags.join(',') : (p.tags || '');
 
           if (env.DB) {
+            await seedDefaultProducts(true);
             await env.DB.prepare(`
               INSERT INTO products (
                 id, name, category, description, price, original_price,
@@ -951,8 +1043,8 @@ export default {
               p.name,
               p.category || 'burgers',
               p.description || '',
-              p.price || 0,
-              p.originalPrice || null,
+              Number(p.price) || 0,
+              p.originalPrice ? Number(p.originalPrice) : null,
               p.isVeg ? 1 : 0,
               p.spicyLevel ?? 1,
               p.rating || 4.8,
@@ -981,6 +1073,137 @@ export default {
             await env.DB.prepare('DELETE FROM products WHERE id = ?').bind(id).run();
           }
           return jsonResponse({ success: true, message: `Product ${id} deleted from D1.` });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+    }
+
+    // 2b. DYNAMIC MENU CATEGORIES (CRUD in Cloudflare D1)
+    if (url.pathname === '/api/categories' || url.pathname.startsWith('/api/categories/')) {
+      await ensureTables(env.DB);
+
+      const seedDefaultCategoriesIfEmpty = async () => {
+        if (!env.DB) return;
+        const countRow: any = await env.DB.prepare('SELECT COUNT(*) as cnt FROM categories').first();
+        if (!countRow || Number(countRow.cnt) === 0) {
+          for (const cat of DEFAULT_CATEGORIES) {
+            await env.DB.prepare(`
+              INSERT OR IGNORE INTO categories (id, name, icon, tag, description, order_index, is_active)
+              VALUES (?, ?, ?, ?, ?, ?, ?)
+            `).bind(
+              cat.id,
+              cat.name,
+              cat.icon,
+              cat.tag || '',
+              cat.description || '',
+              cat.orderIndex || 0,
+              cat.isActive !== false ? 1 : 0
+            ).run();
+          }
+        }
+      };
+
+      if (request.method === 'GET') {
+        try {
+          if (env.DB) {
+            await seedDefaultCategoriesIfEmpty();
+            const { results } = await env.DB.prepare('SELECT * FROM categories ORDER BY order_index ASC, created_at ASC').all();
+            if (results && results.length > 0) {
+              const mapped = results.map((r: any) => ({
+                id: r.id,
+                name: r.name,
+                icon: r.icon || '🍽️',
+                tag: r.tag || '',
+                description: r.description || '',
+                orderIndex: Number(r.order_index) || 0,
+                isActive: r.is_active !== 0
+              }));
+              return jsonResponse({ success: true, categories: mapped });
+            }
+          }
+          return jsonResponse({ success: true, categories: DEFAULT_CATEGORIES });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message, categories: DEFAULT_CATEGORIES }, 200);
+        }
+      }
+
+      if (request.method === 'POST' || request.method === 'PUT') {
+        const auth = await requireAuth(request, env, ['admin', 'manager']);
+        if (auth.response) return auth.response;
+
+        try {
+          const c: any = await request.json();
+          const name = (c.name || '').toString().trim();
+          if (!name) {
+            return jsonResponse({ success: false, error: 'Category name is required.' }, 400);
+          }
+
+          const rawId = (c.id || '').toString().trim().toLowerCase();
+          const slugFromName = name
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '') || `cat-${Date.now()}`;
+          const catId = rawId || slugFromName;
+          const icon = (c.icon || '🍽️').toString().trim();
+          const tag = (c.tag || '').toString().trim();
+          const description = (c.description || '').toString().trim();
+          const orderIndex = Number(c.orderIndex ?? 99);
+          const isActive = c.isActive !== false;
+
+          if (env.DB) {
+            await seedDefaultCategoriesIfEmpty();
+            await env.DB.prepare(`
+              INSERT INTO categories (id, name, icon, tag, description, order_index, is_active)
+              VALUES (?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT(id) DO UPDATE SET
+                name = excluded.name,
+                icon = excluded.icon,
+                tag = excluded.tag,
+                description = excluded.description,
+                order_index = excluded.order_index,
+                is_active = excluded.is_active
+            `).bind(
+              catId,
+              name,
+              icon,
+              tag,
+              description,
+              orderIndex,
+              isActive ? 1 : 0
+            ).run();
+          }
+
+          return jsonResponse({
+            success: true,
+            category: {
+              id: catId,
+              name,
+              icon,
+              tag,
+              description,
+              orderIndex,
+              isActive
+            }
+          }, 201);
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+
+      if (request.method === 'DELETE') {
+        const auth = await requireAuth(request, env, ['admin', 'manager']);
+        if (auth.response) return auth.response;
+
+        try {
+          const id = url.pathname.replace('/api/categories/', '').replace(/\/$/, '').trim();
+          if (!id) {
+            return jsonResponse({ success: false, error: 'Category ID is required.' }, 400);
+          }
+          if (env.DB) {
+            await env.DB.prepare('DELETE FROM categories WHERE id = ?').bind(id).run();
+          }
+          return jsonResponse({ success: true, message: `Category "${id}" deleted from D1.` });
         } catch (err: any) {
           return jsonResponse({ success: false, error: err.message }, 500);
         }
@@ -1079,9 +1302,38 @@ export default {
     if (url.pathname === '/api/outlets' || url.pathname.startsWith('/api/outlets/')) {
       await ensureTables(env.DB);
 
+      const seedDefaultOutletsIfEmpty = async () => {
+        if (!env.DB) return;
+        const countRow: any = await env.DB.prepare('SELECT COUNT(*) as cnt FROM outlets').first();
+        if (!countRow || Number(countRow.cnt) === 0) {
+          for (const defOut of DEFAULT_OUTLETS) {
+            await env.DB.prepare(`
+              INSERT OR IGNORE INTO outlets (
+                id, name, type, address, landmark, phone, timings,
+                status, image, features_json, seating_capacity, is_flagship
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            `).bind(
+              defOut.id,
+              defOut.name,
+              defOut.type,
+              defOut.address,
+              defOut.landmark || '',
+              defOut.phone || '9476088111',
+              defOut.timings || '11:00 AM – 11:00 PM',
+              defOut.status || 'Open Now',
+              defOut.image || '/logo.png',
+              JSON.stringify(Array.isArray(defOut.features) ? defOut.features : []),
+              defOut.seatingCapacity || '',
+              defOut.isFlagship ? 1 : 0
+            ).run();
+          }
+        }
+      };
+
       if (request.method === 'GET') {
         try {
           if (env.DB) {
+            await seedDefaultOutletsIfEmpty();
             const { results } = await env.DB.prepare('SELECT * FROM outlets ORDER BY is_flagship DESC, created_at ASC').all();
             if (results && results.length > 0) {
               const mapped = results.map((r: any) => ({
@@ -1095,11 +1347,12 @@ export default {
                 status: r.status,
                 image: r.image,
                 features: r.features_json ? JSON.parse(r.features_json) : [],
-                seatingCapacity: r.seating_capacity,
+                seatingCapacity: r.seating_capacity || '',
                 isFlagship: r.is_flagship === 1
               }));
               return jsonResponse({ success: true, outlets: mapped });
             }
+            return jsonResponse({ success: true, outlets: [] });
           }
           return jsonResponse({ success: true, outlets: DEFAULT_OUTLETS });
         } catch (err: any) {
@@ -1107,16 +1360,33 @@ export default {
         }
       }
 
-      if (request.method === 'POST') {
+      if (request.method === 'POST' || request.method === 'PUT') {
         const auth = await requireAuth(request, env, ['admin', 'manager']);
         if (auth.response) return auth.response;
 
         try {
           const o: any = await request.json();
-          const outletId = o.id || `outlet-${Date.now()}`;
-          const featuresJson = JSON.stringify(Array.isArray(o.features) ? o.features : []);
+          const name = (o.name || '').toString().trim();
+          const address = (o.address || '').toString().trim();
+          if (!name || !address) {
+            return jsonResponse({ success: false, error: 'Outlet name and address are required.' }, 400);
+          }
+
+          const outletId = (o.id || `outlet-${Date.now()}`).toString().trim();
+          const type = (o.type || 'Dine-In • Takeaway').toString().trim();
+          const landmark = (o.landmark || '').toString().trim();
+          const phone = (o.phone || '9476088111').toString().trim();
+          const timings = (o.timings || '11:00 AM – 11:00 PM').toString().trim();
+          const status = (o.status || 'Open Now').toString().trim();
+          const image = (o.image || DEFAULT_OUTLETS[0].image).toString().trim();
+          const featuresList = Array.isArray(o.features)
+            ? o.features.map((f: any) => String(f).trim()).filter(Boolean)
+            : [];
+          const seatingCapacity = (o.seatingCapacity || '').toString().trim();
+          const isFlagship = Boolean(o.isFlagship);
 
           if (env.DB) {
+            await seedDefaultOutletsIfEmpty();
             await env.DB.prepare(`
               INSERT INTO outlets (
                 id, name, type, address, landmark, phone, timings,
@@ -1136,21 +1406,37 @@ export default {
                 is_flagship = excluded.is_flagship
             `).bind(
               outletId,
-              o.name,
-              o.type,
-              o.address,
-              o.landmark || '',
-              o.phone || '9476088111',
-              o.timings || '11:00 AM – 11:00 PM',
-              o.status || 'Open Now',
-              o.image || DEFAULT_OUTLETS[0].image,
-              featuresJson,
-              o.seatingCapacity || '',
-              o.isFlagship ? 1 : 0
+              name,
+              type,
+              address,
+              landmark,
+              phone,
+              timings,
+              status,
+              image,
+              JSON.stringify(featuresList),
+              seatingCapacity,
+              isFlagship ? 1 : 0
             ).run();
           }
 
-          return jsonResponse({ success: true, outlet: { ...o, id: outletId } }, 201);
+          return jsonResponse({
+            success: true,
+            outlet: {
+              id: outletId,
+              name,
+              type,
+              address,
+              landmark,
+              phone,
+              timings,
+              status,
+              image,
+              features: featuresList,
+              seatingCapacity,
+              isFlagship
+            }
+          }, 201);
         } catch (err: any) {
           return jsonResponse({ success: false, error: err.message }, 500);
         }
@@ -1161,8 +1447,12 @@ export default {
         if (auth.response) return auth.response;
 
         try {
-          const id = url.pathname.replace('/api/outlets/', '').trim();
-          if (id && env.DB) {
+          const id = url.pathname.replace('/api/outlets/', '').replace(/\/$/, '').trim();
+          if (!id) {
+            return jsonResponse({ success: false, error: 'Outlet ID is required.' }, 400);
+          }
+          if (env.DB) {
+            await seedDefaultOutletsIfEmpty();
             await env.DB.prepare('DELETE FROM outlets WHERE id = ?').bind(id).run();
           }
           return jsonResponse({ success: true, message: `Outlet ${id} removed from D1.` });
@@ -1301,6 +1591,7 @@ export default {
       // 1. Create Cashfree Order & Generate payment_session_id
       if (url.pathname === '/api/payments/cashfree/create-order' && request.method === 'POST') {
         try {
+          await ensureTables(env.DB);
           const body: any = await request.json();
           const currentSettings: any = (await env.DB?.prepare('SELECT * FROM store_settings WHERE id = "default" LIMIT 1').first()) || {};
           let paymentOptions: any = {};
@@ -1308,9 +1599,13 @@ export default {
             paymentOptions = JSON.parse(currentSettings.payment_options_json || '{}');
           } catch {}
 
-          const appId = env.CASHFREE_APP_ID || paymentOptions.cashfreeAppId || '';
-          const secretKey = env.CASHFREE_SECRET_KEY || paymentOptions.cashfreeSecretKey || '';
-          const isTestMode = paymentOptions.isTestMode === true;
+          const appId = String(paymentOptions.cashfreeAppId || env.CASHFREE_APP_ID || '').trim();
+          const secretKey = String(paymentOptions.cashfreeSecretKey || env.CASHFREE_SECRET_KEY || '').trim();
+          const isTestMode = secretKey.includes('_test_')
+            ? true
+            : secretKey.includes('_prod_')
+              ? false
+              : paymentOptions.isTestMode === true;
 
           if (!appId || !secretKey) {
             return jsonResponse({
@@ -1319,12 +1614,22 @@ export default {
             }, 400);
           }
 
-          const orderId = body.orderId || ('ORD-' + Math.floor(10000 + Math.random() * 90000));
-          const orderAmount = Number(body.orderAmount || 0);
-          const customerPhone = (body.customerPhone || '9476088111').replace(/\D/g, '').slice(-10);
-          const customerName = body.customerName || 'Mr Bun & Brew Customer';
-          const customerEmail = body.customerEmail || `${customerPhone}@mrbun.in`;
-          const customerId = body.userId || `cust_${customerPhone}`;
+          const orderId = String(body.orderId || ('ORD-' + Math.floor(10000 + Math.random() * 90000))).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 45);
+          const orderAmount = Number(Number(body.orderAmount || 0).toFixed(2));
+          if (!Number.isFinite(orderAmount) || orderAmount <= 0) {
+            return jsonResponse({ success: false, error: 'Order amount must be greater than 0.' }, 400);
+          }
+
+          const rawDigits = String(body.customerPhone || '9476088111').replace(/\D/g, '');
+          const customerPhone = rawDigits.length >= 10 ? rawDigits.slice(-10) : '9476088111';
+          const customerName = String(body.customerName || 'Mr Bun & Brew Customer').trim().slice(0, 100) || 'Mr Bun & Brew Customer';
+          const rawEmail = String(body.customerEmail || '').trim();
+          const customerEmail = rawEmail.includes('@') ? rawEmail : `${customerPhone}@mrbun.in`;
+          const customerId = String(body.userId || `cust_${customerPhone}`).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 50) || `cust_${customerPhone}`;
+
+          const returnOrigin = (!isTestMode && !url.origin.startsWith('https://'))
+            ? `https://${env.WORKERS_DEV_DOMAIN || 'mrbun.ceansystech.workers.dev'}`
+            : url.origin;
 
           const cfBaseUrl = isTestMode 
             ? 'https://sandbox.cashfree.com/pg/orders' 
@@ -1341,7 +1646,7 @@ export default {
               customer_email: customerEmail
             },
             order_meta: {
-              return_url: `${url.origin}/orders?order_id={order_id}`
+              return_url: `${returnOrigin}/orders?order_id={order_id}`
             },
             order_note: `Mr Bun & Brew Online Order #${orderId}`
           };
@@ -1357,13 +1662,14 @@ export default {
             body: JSON.stringify(cfPayload)
           });
 
-          const cfData: any = await cfRes.json();
+          const cfData: any = await cfRes.json().catch(() => ({}));
 
           if (!cfRes.ok || !cfData.payment_session_id) {
-            console.error('Cashfree order creation error:', cfData);
+            console.error('Cashfree order creation error:', cfRes.status, cfData);
+            const detail = cfData?.message || cfData?.code || `HTTP ${cfRes.status}`;
             return jsonResponse({
               success: false,
-              error: cfData.message || 'Failed to initialize Cashfree payment session. Please verify API ID & Secret Key in Admin Portal.'
+              error: `Cashfree error: ${detail}`
             }, 400);
           }
 
@@ -1383,6 +1689,7 @@ export default {
       // 2. Verify Cashfree Payment Status
       if (url.pathname === '/api/payments/cashfree/verify-order' && request.method === 'POST') {
         try {
+          await ensureTables(env.DB);
           const body: any = await request.json();
           const orderId = body.orderId;
           if (!orderId) {
@@ -1395,9 +1702,20 @@ export default {
             paymentOptions = JSON.parse(currentSettings.payment_options_json || '{}');
           } catch {}
 
-          const appId = env.CASHFREE_APP_ID || paymentOptions.cashfreeAppId || '';
-          const secretKey = env.CASHFREE_SECRET_KEY || paymentOptions.cashfreeSecretKey || '';
-          const isTestMode = paymentOptions.isTestMode === true;
+          const appId = String(paymentOptions.cashfreeAppId || env.CASHFREE_APP_ID || '').trim();
+          const secretKey = String(paymentOptions.cashfreeSecretKey || env.CASHFREE_SECRET_KEY || '').trim();
+          const isTestMode = secretKey.includes('_test_')
+            ? true
+            : secretKey.includes('_prod_')
+              ? false
+              : paymentOptions.isTestMode === true;
+
+          if (!appId || !secretKey) {
+            return jsonResponse({
+              success: false,
+              error: 'Cashfree credentials not configured.'
+            }, 400);
+          }
 
           const cfBaseUrl = isTestMode 
             ? `https://sandbox.cashfree.com/pg/orders/${orderId}` 
@@ -1497,6 +1815,25 @@ export default {
           }
 
           return jsonResponse({ success: true, message: `Order #${orderId} status updated to ${body.status}` });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+
+      // DELETE Order: remove order from D1 (Admin / Manager only)
+      if (request.method === 'DELETE') {
+        const auth = await requireAuth(request, env, ['admin', 'manager']);
+        if (auth.response) return auth.response;
+
+        try {
+          const orderId = url.pathname.replace('/api/orders/', '').replace(/\/$/, '').trim();
+          if (!orderId) {
+            return jsonResponse({ success: false, error: 'Order ID is required.' }, 400);
+          }
+          if (env.DB) {
+            await env.DB.prepare('DELETE FROM orders WHERE id = ?').bind(orderId).run();
+          }
+          return jsonResponse({ success: true, message: `Order #${orderId} deleted from D1.` });
         } catch (err: any) {
           return jsonResponse({ success: false, error: err.message }, 500);
         }
@@ -1692,25 +2029,56 @@ export default {
     if (url.pathname === '/api/packages' || url.pathname.startsWith('/api/packages/')) {
       await ensureTables(env.DB);
 
+      const seedDefaultPackagesIfEmpty = async () => {
+        if (!env.DB) return;
+        const countRow: any = await env.DB.prepare('SELECT COUNT(*) as cnt FROM party_packages').first();
+        if (!countRow || Number(countRow.cnt) === 0) {
+          for (const defPkg of DEFAULT_PACKAGES) {
+            await env.DB.prepare(`
+              INSERT OR IGNORE INTO party_packages (
+                id, title, tagline, min_guests, price, price_type,
+                badge, image, includes_json, recommended_for, popular_items_json
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            `).bind(
+              defPkg.id,
+              defPkg.title,
+              defPkg.tagline,
+              defPkg.minGuests,
+              defPkg.price,
+              defPkg.priceType,
+              defPkg.badge,
+              defPkg.image,
+              JSON.stringify(defPkg.includes),
+              defPkg.recommendedFor,
+              JSON.stringify(defPkg.popularItems)
+            ).run();
+          }
+        }
+      };
+
       if (request.method === 'GET') {
         try {
           if (env.DB) {
+            await seedDefaultPackagesIfEmpty();
             const { results } = await env.DB.prepare('SELECT * FROM party_packages ORDER BY created_at ASC').all();
             if (results && results.length > 0) {
-              const mapped = results.map((r: any) => ({
-                id: r.id,
-                title: r.title,
-                tagline: r.tagline,
-                minGuests: r.min_guests || 10,
-                price: r.price,
-                priceType: r.price_type || 'per_plate',
-                pricePerGuest: r.price_type === 'per_plate' ? r.price : r.price,
-                badge: r.badge || '',
-                image: r.image,
-                includes: r.includes_json ? JSON.parse(r.includes_json) : [],
-                recommendedFor: r.recommended_for || '',
-                popularItems: r.popular_items_json ? JSON.parse(r.popular_items_json) : []
-              }));
+              const mapped = results.map((r: any) => {
+                const numericPrice = Number(r.price) || 299;
+                return {
+                  id: r.id,
+                  title: r.title,
+                  tagline: r.tagline || '',
+                  minGuests: Number(r.min_guests) || 10,
+                  price: numericPrice,
+                  priceType: (r.price_type || 'per_plate') as 'per_plate' | 'fixed',
+                  pricePerGuest: numericPrice,
+                  badge: r.badge || '',
+                  image: r.image,
+                  includes: r.includes_json ? JSON.parse(r.includes_json) : [],
+                  recommendedFor: r.recommended_for || '',
+                  popularItems: r.popular_items_json ? JSON.parse(r.popular_items_json) : []
+                };
+              });
               return jsonResponse({ success: true, packages: mapped });
             }
           }
@@ -1720,17 +2088,26 @@ export default {
         }
       }
 
-      if (request.method === 'POST') {
+      if (request.method === 'POST' || request.method === 'PUT') {
         const auth = await requireAuth(request, env, ['admin', 'manager']);
         if (auth.response) return auth.response;
 
         try {
           const p: any = await request.json();
-          const pkgId = p.id || `pkg-${Date.now()}`;
-          const includesJson = JSON.stringify(Array.isArray(p.includes) ? p.includes : []);
-          const popularItemsJson = JSON.stringify(Array.isArray(p.popularItems) ? p.popularItems : []);
+          const pkgId = (p.id || `pkg-${Date.now()}`).toString().trim();
+          const rawPrice = Number(p.price ?? p.pricePerGuest);
+          const finalPrice = Number.isFinite(rawPrice) && rawPrice > 0 ? rawPrice : 299;
+          const minGuests = Math.max(1, Number(p.minGuests) || 10);
+          const priceType = p.priceType === 'fixed' ? 'fixed' : 'per_plate';
+          const includesList = Array.isArray(p.includes)
+            ? p.includes.map((item: any) => String(item).trim()).filter(Boolean)
+            : [];
+          const popularItemsList = Array.isArray(p.popularItems)
+            ? p.popularItems.map((item: any) => String(item).trim()).filter(Boolean)
+            : [];
 
           if (env.DB) {
+            await seedDefaultPackagesIfEmpty();
             await env.DB.prepare(`
               INSERT INTO party_packages (
                 id, title, tagline, min_guests, price, price_type,
@@ -1749,20 +2126,35 @@ export default {
                 popular_items_json = excluded.popular_items_json
             `).bind(
               pkgId,
-              p.title || 'Celebration Feast',
-              p.tagline || '',
-              p.minGuests ? Number(p.minGuests) : 10,
-              p.price ? Number(p.price) : 299,
-              p.priceType || 'per_plate',
-              p.badge || '',
+              (p.title || 'Celebration Feast').toString().trim(),
+              (p.tagline || '').toString(),
+              minGuests,
+              finalPrice,
+              priceType,
+              (p.badge || '').toString(),
               p.image || DEFAULT_PACKAGES[0].image,
-              includesJson,
-              p.recommendedFor || '',
-              popularItemsJson
+              JSON.stringify(includesList),
+              (p.recommendedFor || '').toString(),
+              JSON.stringify(popularItemsList)
             ).run();
           }
 
-          return jsonResponse({ success: true, package: { ...p, id: pkgId } }, 201);
+          const savedPackage = {
+            id: pkgId,
+            title: (p.title || 'Celebration Feast').toString().trim(),
+            tagline: (p.tagline || '').toString(),
+            minGuests,
+            price: finalPrice,
+            priceType,
+            pricePerGuest: finalPrice,
+            badge: (p.badge || '').toString(),
+            image: p.image || DEFAULT_PACKAGES[0].image,
+            includes: includesList,
+            recommendedFor: (p.recommendedFor || '').toString(),
+            popularItems: popularItemsList
+          };
+
+          return jsonResponse({ success: true, package: savedPackage }, 201);
         } catch (err: any) {
           return jsonResponse({ success: false, error: err.message }, 500);
         }

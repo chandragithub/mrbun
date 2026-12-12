@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Flame, Sparkles, Star, PartyPopper } from 'lucide-react';
 import { Hero } from '../components/Hero';
 import { FoodCard } from '../components/FoodCard';
-import { MENU_PRODUCTS } from '../data/menuData';
+import { MENU_PRODUCTS, INITIAL_CATEGORIES } from '../data/menuData';
 import { Product } from '../types';
 import { useSettings } from '../context/SettingsContext';
 
@@ -12,19 +12,24 @@ interface HomePageProps {
   onOpenPartyModal: () => void;
 }
 
-const CATEGORY_CARDS = [
-  { id: 'burgers', title: 'Smash Burgers', icon: '🍔', tag: 'Brioche Buns', desc: 'Smashed patties with melted cheddar & smoky sauce' },
-  { id: 'pizzas', title: 'Cheesy Pizzas', icon: '🍕', tag: 'Cheese Burst', desc: 'Hand-stretched sourdough with overflowing mozzarella' },
-  { id: 'sandwiches', title: 'Club Sandwiches', icon: '🥪', tag: 'Toasted Grill', desc: 'Multigrain triple deckers & Bombay street masala' },
-  { id: 'mocktails', title: 'Chilled Mocktails', icon: '🍹', tag: 'Fizzy Sips', desc: 'Electric blue lagoon, virgin mojitos & thick shakes' },
-  { id: 'combos', title: 'Feast Combos', icon: '🎉', tag: 'Save up to ₹150', desc: 'Party boxes for gamers, friends & family get-togethers' },
-];
-
 export const HomePage: React.FC<HomePageProps> = ({ onCustomizeProduct, onOpenPartyModal }) => {
   const navigate = useNavigate();
-  const { products: contextProducts } = useSettings();
+  const { products: contextProducts, categories: contextCategories } = useSettings();
 
   const availableProducts = contextProducts && contextProducts.length > 0 ? contextProducts : MENU_PRODUCTS;
+
+  const categoryCards = useMemo(() => {
+    const baseCats = contextCategories && contextCategories.length > 0 ? contextCategories : INITIAL_CATEGORIES;
+    return baseCats
+      .filter(c => c.isActive !== false && c.id !== 'sides')
+      .map(c => ({
+        id: c.id,
+        title: c.name,
+        icon: c.icon || '🍽️',
+        tag: c.tag || 'Fresh Daily',
+        desc: c.description || `Explore our freshly prepared ${c.name.toLowerCase()}`
+      }));
+  }, [contextCategories]);
 
   // Bestsellers selection dynamically populated from Cloudflare D1 DB / Settings context
   const bestsellers = useMemo(() => {
@@ -61,7 +66,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onCustomizeProduct, onOpenPa
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
-          {CATEGORY_CARDS.map((cat) => (
+          {categoryCards.map((cat) => (
             <button
               key={cat.id}
               onClick={() => navigate(`/menu?category=${cat.id}`)}

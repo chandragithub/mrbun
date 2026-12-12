@@ -17,6 +17,13 @@ export const PartyOrderSection: React.FC<PartyOrderSectionProps> = ({
   const displayPackages = packages && packages.length > 0 ? packages : PARTY_PACKAGES;
   const [calculatorGuests, setCalculatorGuests] = useState(25);
 
+  const perPlateRates = displayPackages
+    .filter(p => p.priceType !== 'fixed')
+    .map(p => Number(p.price ?? p.pricePerGuest ?? 299))
+    .filter(n => Number.isFinite(n) && n > 0);
+  const minRate = perPlateRates.length > 0 ? Math.min(...perPlateRates) : 249;
+  const maxRate = perPlateRates.length > 0 ? Math.max(...perPlateRates) : 299;
+
   return (
     <section id="parties" className="py-16 sm:py-24 bg-gradient-to-b from-amber-500/10 via-amber-100/30 to-[#FFFDF7] border-y border-amber-200/60 relative overflow-hidden">
       
@@ -85,9 +92,11 @@ export const PartyOrderSection: React.FC<PartyOrderSectionProps> = ({
             <div className="bg-amber-50/80 p-4 rounded-2xl border border-amber-200 text-center">
               <p className="text-xs font-semibold text-slate-500 uppercase">Estimated Budget</p>
               <p className="text-2xl font-black text-amber-950 mt-1">
-                ₹{(calculatorGuests * 249).toLocaleString()} - ₹{(calculatorGuests * 299).toLocaleString()}
+                {minRate === maxRate
+                  ? `₹${(calculatorGuests * minRate).toLocaleString()}`
+                  : `₹${(calculatorGuests * minRate).toLocaleString()} - ₹${(calculatorGuests * maxRate).toLocaleString()}`}
               </p>
-              <p className="text-[11px] text-amber-700 font-medium mt-0.5">Starting @ just ₹249/guest</p>
+              <p className="text-[11px] text-amber-700 font-medium mt-0.5">Starting @ just ₹{minRate}/guest</p>
             </div>
 
             <div className="bg-emerald-50/80 p-4 rounded-2xl border border-emerald-200 text-center">

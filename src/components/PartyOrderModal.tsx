@@ -56,7 +56,7 @@ export const PartyOrderModal: React.FC<PartyOrderModalProps> = ({
   const [email, setEmail] = useState(user?.email || '');
   const [vegRatio, setVegRatio] = useState('50% Veg / 50% Non-Veg');
   const [specialNotes, setSpecialNotes] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<'upi' | 'online' | 'cash_before_prep'>('upi');
+  const [paymentMethod, setPaymentMethod] = useState<'online' | 'cash_before_prep'>('online');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmedBookingId, setConfirmedBookingId] = useState<string | null>(null);
@@ -474,18 +474,7 @@ export const PartyOrderModal: React.FC<PartyOrderModalProps> = ({
               <label className="block text-xs font-bold text-slate-700 mb-1">
                 Payment Option
               </label>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('upi')}
-                  className={`p-2.5 rounded-xl border text-left text-xs transition ${
-                    paymentMethod === 'upi' ? 'border-amber-500 bg-amber-50 ring-1 ring-amber-500' : 'border-slate-200'
-                  }`}
-                >
-                  <p className="font-bold text-slate-900">📱 UPI Online Pay</p>
-                  <p className="text-[10px] text-slate-500">GPay, PhonePe, Paytm</p>
-                </button>
-
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={() => setPaymentMethod('online')}
@@ -493,8 +482,8 @@ export const PartyOrderModal: React.FC<PartyOrderModalProps> = ({
                     paymentMethod === 'online' ? 'border-amber-500 bg-amber-50 ring-1 ring-amber-500' : 'border-slate-200'
                   }`}
                 >
-                  <p className="font-bold text-slate-900">💳 Card / NetBanking</p>
-                  <p className="text-[10px] text-slate-500">Online payment</p>
+                  <p className="font-bold text-slate-900">💳 Online Pay (Cashfree)</p>
+                  <p className="text-[10px] text-slate-500">Cards, UPI, NetBanking</p>
                 </button>
 
                 <button

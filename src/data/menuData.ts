@@ -1,4 +1,13 @@
-import { Product } from '../types';
+import { CategoryItem, Product } from '../types';
+
+export const INITIAL_CATEGORIES: CategoryItem[] = [
+  { id: 'burgers', name: 'Smash Burgers', icon: '🍔', tag: 'Brioche Buns', description: 'Smashed patties with melted cheddar & smoky sauce', orderIndex: 1, isActive: true },
+  { id: 'pizzas', name: 'Cheesy Pizzas', icon: '🍕', tag: 'Cheese Burst', description: 'Hand-stretched sourdough with overflowing mozzarella', orderIndex: 2, isActive: true },
+  { id: 'sandwiches', name: 'Sandwiches & Wraps', icon: '🥪', tag: 'Toasted Grill', description: 'Multigrain triple deckers & Bombay street masala', orderIndex: 3, isActive: true },
+  { id: 'mocktails', name: 'Mocktails & Shakes', icon: '🍹', tag: 'Fizzy Sips', description: 'Electric blue lagoon, virgin mojitos & thick shakes', orderIndex: 4, isActive: true },
+  { id: 'sides', name: 'Fries & Sides', icon: '🍟', tag: 'Crispy Bites', description: 'Golden salted fries, peri peri & loaded nachos', orderIndex: 5, isActive: true },
+  { id: 'combos', name: 'Feast Combos', icon: '🎉', tag: 'Save up to ₹150', description: 'Party boxes for gamers, friends & family get-togethers', orderIndex: 6, isActive: true },
+];
 
 export const MENU_PRODUCTS: Product[] = [
   // --- BURGERS ---

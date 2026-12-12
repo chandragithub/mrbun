@@ -1,13 +1,17 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { StoreSettings, StoreOffer, Outlet, Product, PartyPackage, FranchiseModel } from '../types';
+import { StoreSettings, StoreOffer, Outlet, Product, CategoryItem, PartyPackage, FranchiseModel } from '../types';
 import { dbService, DEFAULT_STORE_SETTINGS } from '../services/db';
 
 interface SettingsContextType {
   settings: StoreSettings;
   updateSettings: (partial: Partial<StoreSettings>) => Promise<StoreSettings>;
+  categories: CategoryItem[];
+  saveCategory: (category: CategoryItem) => Promise<CategoryItem>;
+  deleteCategory: (id: string) => Promise<boolean>;
   products: Product[];
   saveProduct: (product: Product) => Promise<Product>;
   deleteProduct: (id: string) => Promise<boolean>;
+  syncDefaultMenu: () => Promise<Product[]>;
   offers: StoreOffer[];
   saveOffer: (offer: StoreOffer) => StoreOffer;
   deleteOffer: (id: string) => boolean;
@@ -34,6 +38,13 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   });
 
+  const [categories, setCategories] = useState<CategoryItem[]>(() => {
+    try {
+      return dbService.getCachedCategories();
+    } catch {
+      return [];
+    }
+  });
   const [products, setProducts] = useState<Product[]>(() => {
     try {
       return dbService.getCachedProducts();
@@ -59,6 +70,9 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       // 2. Load from Cloudflare D1
+      const cats = await dbService.getCategories();
+      setCategories(cats);
+
       const prods = await dbService.getProducts();
       setProducts(prods);
 
@@ -100,6 +114,13 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     };
 
+    const handleCategoriesChange = (e: Event) => {
+      const customEvent = e as CustomEvent<CategoryItem[]>;
+      if (customEvent.detail) {
+        setCategories(customEvent.detail);
+      }
+    };
+
     const handleOffersChange = (e: Event) => {
       const customEvent = e as CustomEvent<StoreOffer[]>;
       if (customEvent.detail) {
@@ -129,6 +150,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
 
     window.addEventListener('mrbun-settings-changed', handleSettingsChange);
+    window.addEventListener('mrbun-categories-changed', handleCategoriesChange);
     window.addEventListener('mrbun-products-changed', handleProductsChange);
     window.addEventListener('mrbun-offers-changed', handleOffersChange);
     window.addEventListener('mrbun-outlets-changed', handleOutletsChange);
@@ -137,6 +159,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     return () => {
       window.removeEventListener('mrbun-settings-changed', handleSettingsChange);
+      window.removeEventListener('mrbun-categories-changed', handleCategoriesChange);
       window.removeEventListener('mrbun-products-changed', handleProductsChange);
       window.removeEventListener('mrbun-offers-changed', handleOffersChange);
       window.removeEventListener('mrbun-outlets-changed', handleOutletsChange);
@@ -151,6 +174,20 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return updated;
   };
 
+  const saveCategory = async (category: CategoryItem): Promise<CategoryItem> => {
+    const saved = await dbService.saveCategory(category);
+    const updatedCats = await dbService.getCategories();
+    setCategories(updatedCats);
+    return saved;
+  };
+
+  const deleteCategory = async (id: string): Promise<boolean> => {
+    const res = await dbService.deleteCategory(id);
+    const updatedCats = await dbService.getCategories();
+    setCategories(updatedCats);
+    return res;
+  };
+
   const saveProduct = async (product: Product): Promise<Product> => {
     const saved = await dbService.saveProduct(product);
     const updatedProds = await dbService.getProducts();
@@ -163,6 +200,12 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const updatedProds = await dbService.getProducts();
     setProducts(updatedProds);
     return res;
+  };
+
+  const syncDefaultMenu = async (): Promise<Product[]> => {
+    const synced = await dbService.syncDefaultMenuToD1();
+    setProducts(synced);
+    return synced;
   };
 
   const saveOffer = (offer: StoreOffer): StoreOffer => {
@@ -224,9 +267,13 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       value={{
         settings,
         updateSettings,
+        categories,
+        saveCategory,
+        deleteCategory,
         products,
         saveProduct,
         deleteProduct,
+        syncDefaultMenu,
         offers,
         saveOffer,
         deleteOffer,

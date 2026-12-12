@@ -1,9 +1,19 @@
-export type CategoryType = 'all' | 'burgers' | 'pizzas' | 'sandwiches' | 'mocktails' | 'sides' | 'combos';
+export type CategoryType = 'all' | string;
+
+export interface CategoryItem {
+  id: string;
+  name: string;
+  icon: string;
+  tag?: string;
+  description?: string;
+  orderIndex?: number;
+  isActive?: boolean;
+}
 
 export interface Product {
   id: string;
   name: string;
-  category: 'burgers' | 'pizzas' | 'sandwiches' | 'mocktails' | 'sides' | 'combos';
+  category: string;
   description: string;
   price: number;
   originalPrice?: number;

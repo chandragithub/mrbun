@@ -23,6 +23,13 @@ export const PartyPage: React.FC = () => {
   const { packages: dynamicPackages } = useSettings();
   const displayPackages = dynamicPackages && dynamicPackages.length > 0 ? dynamicPackages : PARTY_PACKAGES;
 
+  const perPlateRates = displayPackages
+    .filter(p => p.priceType !== 'fixed')
+    .map(p => Number(p.price ?? p.pricePerGuest ?? 299))
+    .filter(n => Number.isFinite(n) && n > 0);
+  const minRate = perPlateRates.length > 0 ? Math.min(...perPlateRates) : 249;
+  const maxRate = perPlateRates.length > 0 ? Math.max(...perPlateRates) : 299;
+
   const [calculatorGuests, setCalculatorGuests] = useState(25);
   const [modalPackage, setModalPackage] = useState<PartyPackage>(displayPackages[0]);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -35,6 +42,7 @@ export const PartyPage: React.FC = () => {
   };
 
   const handleOpenCalculatorDialog = () => {
+    setModalPackage(displayPackages[0]);
     setModalGuests(calculatorGuests);
     setIsModalOpen(true);
   };
@@ -101,9 +109,11 @@ export const PartyPage: React.FC = () => {
             <div className="bg-amber-50/80 p-4 rounded-2xl border border-amber-200 text-center">
               <p className="text-xs font-semibold text-slate-500 uppercase">Estimated Budget</p>
               <p className="text-2xl font-black text-amber-950 mt-1">
-                ₹{(calculatorGuests * 249).toLocaleString()} - ₹{(calculatorGuests * 299).toLocaleString()}
+                {minRate === maxRate
+                  ? `₹${(calculatorGuests * minRate).toLocaleString()}`
+                  : `₹${(calculatorGuests * minRate).toLocaleString()} - ₹${(calculatorGuests * maxRate).toLocaleString()}`}
               </p>
-              <p className="text-[11px] text-amber-700 font-medium mt-0.5">Starting @ ₹249/guest</p>
+              <p className="text-[11px] text-amber-700 font-medium mt-0.5">Starting @ ₹{minRate}/guest</p>
             </div>
 
             <div className="bg-emerald-50/80 p-4 rounded-2xl border border-emerald-200 text-center">

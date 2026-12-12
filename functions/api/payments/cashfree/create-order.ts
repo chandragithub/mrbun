@@ -51,9 +51,13 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       }
     }
 
-    const appId = env.CASHFREE_APP_ID || paymentOptions.cashfreeAppId || '';
-    const secretKey = env.CASHFREE_SECRET_KEY || paymentOptions.cashfreeSecretKey || '';
-    const isTestMode = paymentOptions.isTestMode === true;
+    const appId = String(paymentOptions.cashfreeAppId || env.CASHFREE_APP_ID || '').trim();
+    const secretKey = String(paymentOptions.cashfreeSecretKey || env.CASHFREE_SECRET_KEY || '').trim();
+    const isTestMode = secretKey.includes('_test_')
+      ? true
+      : secretKey.includes('_prod_')
+        ? false
+        : paymentOptions.isTestMode === true;
 
     if (!appId || !secretKey) {
       return jsonResponse({
@@ -62,12 +66,22 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       }, 400);
     }
 
-    const orderId = body.orderId || ('ORD-' + Math.floor(10000 + Math.random() * 90000));
-    const orderAmount = Number(body.orderAmount || 0);
-    const customerPhone = (body.customerPhone || '9476088111').replace(/\D/g, '').slice(-10);
-    const customerName = body.customerName || 'Mr Bun & Brew Customer';
-    const customerEmail = body.customerEmail || `${customerPhone}@mrbun.in`;
-    const customerId = body.userId || `cust_${customerPhone}`;
+    const orderId = String(body.orderId || ('ORD-' + Math.floor(10000 + Math.random() * 90000))).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 45);
+    const orderAmount = Number(Number(body.orderAmount || 0).toFixed(2));
+    if (!Number.isFinite(orderAmount) || orderAmount <= 0) {
+      return jsonResponse({ success: false, error: 'Order amount must be greater than 0.' }, 400);
+    }
+
+    const rawDigits = String(body.customerPhone || '9476088111').replace(/\D/g, '');
+    const customerPhone = rawDigits.length >= 10 ? rawDigits.slice(-10) : '9476088111';
+    const customerName = String(body.customerName || 'Mr Bun & Brew Customer').trim().slice(0, 100) || 'Mr Bun & Brew Customer';
+    const rawEmail = String(body.customerEmail || '').trim();
+    const customerEmail = rawEmail.includes('@') ? rawEmail : `${customerPhone}@mrbun.in`;
+    const customerId = String(body.userId || `cust_${customerPhone}`).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 50) || `cust_${customerPhone}`;
+
+    const returnOrigin = (!isTestMode && !url.origin.startsWith('https://'))
+      ? 'https://mrbun.ceansystech.workers.dev'
+      : url.origin;
 
     const cfBaseUrl = isTestMode 
       ? 'https://sandbox.cashfree.com/pg/orders' 
@@ -84,7 +98,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         customer_email: customerEmail
       },
       order_meta: {
-        return_url: `${url.origin}/orders?order_id={order_id}`
+        return_url: `${returnOrigin}/orders?order_id={order_id}`
       },
       order_note: `Mr Bun & Brew Online Order #${orderId}`
     };
@@ -100,13 +114,14 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       body: JSON.stringify(cfPayload)
     });
 
-    const cfData: any = await cfRes.json();
+    const cfData: any = await cfRes.json().catch(() => ({}));
 
     if (!cfRes.ok || !cfData.payment_session_id) {
-      console.error('Cashfree order creation error:', cfData);
+      console.error('Cashfree order creation error:', cfRes.status, cfData);
+      const detail = cfData?.message || cfData?.code || `HTTP ${cfRes.status}`;
       return jsonResponse({
         success: false,
-        error: cfData.message || 'Failed to initialize Cashfree payment session. Please verify API ID & Secret Key in Admin Portal.'
+        error: `Cashfree error: ${detail}`
       }, 400);
     }
 

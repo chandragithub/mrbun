@@ -6,6 +6,22 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
-    host: true
+    host: true,
+    proxy: {
+      '/api': {
+        target: 'https://mrbun.ceansystech.workers.dev',
+        changeOrigin: true,
+        secure: true
+      }
+    }
+  },
+  preview: {
+    proxy: {
+      '/api': {
+        target: 'https://mrbun.ceansystech.workers.dev',
+        changeOrigin: true,
+        secure: true
+      }
+    }
   }
 });
