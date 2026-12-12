@@ -103,6 +103,9 @@ export const AdminPage: React.FC = () => {
   const [parties, setParties] = useState<PartyOrderBooking[]>([]);
   const [contactMessages, setContactMessages] = useState<ContactMessage[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [autoRefreshKitchen, setAutoRefreshKitchen] = useState(true);
+  const [soundAlertEnabled, setSoundAlertEnabled] = useState(true);
+  const prevPendingCountRef = React.useRef<number | null>(null);
   const [searchFilter, setSearchFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [successToast, setSuccessToast] = useState<string | null>(null);
@@ -330,6 +333,48 @@ export const AdminPage: React.FC = () => {
     setSuccessToast(msg);
     setTimeout(() => setSuccessToast(null), 5000);
   };
+
+  // Play a pleasant two-tone kitchen chime when new pending orders/parties arrive
+  const playKitchenChime = () => {
+    try {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      [587.33, 880].forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+        gain.gain.setValueAtTime(0.12, now + idx * 0.14);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.25);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.14);
+        osc.stop(now + idx * 0.14 + 0.26);
+      });
+    } catch {}
+  };
+
+  useEffect(() => {
+    const pendingCount =
+      orders.filter(o => o.orderStatus === 'pending').length +
+      parties.filter(p => p.status === 'pending').length;
+
+    if (prevPendingCountRef.current !== null && pendingCount > prevPendingCountRef.current && soundAlertEnabled) {
+      playKitchenChime();
+      showNotification(`🔔 New incoming order! (${pendingCount} awaiting approval)`);
+    }
+    prevPendingCountRef.current = pendingCount;
+  }, [orders, parties, soundAlertEnabled]);
+
+  useEffect(() => {
+    if (!autoRefreshKitchen) return;
+    const timer = setInterval(() => {
+      loadData();
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [autoRefreshKitchen]);
 
   // 1. Owner Approval of Order
   const handleApproveOrder = async (orderId: string) => {
@@ -1326,7 +1371,37 @@ export const AdminPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setAutoRefreshKitchen(prev => !prev)}
+            className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold transition border ${
+              autoRefreshKitchen
+                ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
+                : 'bg-slate-800 border-slate-700 text-slate-400'
+            }`}
+            title="Auto-refresh orders every 30 seconds"
+          >
+            <span className={`w-2 h-2 rounded-full ${autoRefreshKitchen ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`} />
+            <span>Live: {autoRefreshKitchen ? 'ON' : 'OFF'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const next = !soundAlertEnabled;
+              setSoundAlertEnabled(next);
+              if (next) playKitchenChime();
+            }}
+            className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold transition border ${
+              soundAlertEnabled
+                ? 'bg-amber-950/60 border-amber-500/40 text-amber-300'
+                : 'bg-slate-800 border-slate-700 text-slate-400'
+            }`}
+            title="Toggle audio chime for new incoming orders"
+          >
+            <BellRing className="w-3.5 h-3.5" />
+            <span>Chime: {soundAlertEnabled ? 'ON' : 'OFF'}</span>
+          </button>
           <button
             onClick={loadData}
             className="flex items-center gap-2 bg-slate-800 hover:bg-slate-700 text-white px-4 py-2.5 rounded-xl text-xs font-bold transition border border-slate-700"

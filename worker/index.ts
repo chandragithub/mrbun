@@ -727,6 +727,44 @@ async function ensureTables(db: any) {
   }
 }
 
+async function sendMsg91OrderSms(env: Env, phone: string, orderId: string, amount: number | string, statusText: string) {
+  try {
+    const cleanDigits = String(phone || '').replace(/\D/g, '').slice(-10);
+    if (cleanDigits.length !== 10) return;
+
+    let authKey = env.MSG91_AUTH_KEY || '';
+    let templateId = env.MSG91_TEMPLATE_ID || '';
+    if (env.DB) {
+      const row: any = await env.DB.prepare('SELECT msg91_auth_key, msg91_template_id FROM store_settings WHERE id = "default" LIMIT 1').first();
+      if (row?.msg91_auth_key) authKey = row.msg91_auth_key;
+      if (row?.msg91_template_id) templateId = row.msg91_template_id;
+    }
+    if (!authKey || !templateId) return;
+
+    await fetch('https://control.msg91.com/api/v5/flow/', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'authkey': authKey
+      },
+      body: JSON.stringify({
+        template_id: templateId,
+        short_url: '0',
+        recipients: [
+          {
+            mobiles: `91${cleanDigits}`,
+            order_id: orderId,
+            amount: String(amount),
+            status: statusText
+          }
+        ]
+      })
+    });
+  } catch (err) {
+    console.warn('MSG91 SMS dispatch notice:', err);
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: any): Promise<Response> {
     const url = new URL(request.url);
@@ -909,6 +947,26 @@ export default {
           isPaid,
           cfOrder: cfData
         });
+      } catch (err: any) {
+        return jsonResponse({ success: false, error: err.message }, 500);
+      }
+    }
+
+    // 3. Cashfree Server Webhook (marks order paid even if browser closes early)
+    if (url.pathname === '/api/payments/cashfree/webhook' && request.method === 'POST') {
+      try {
+        await ensureTables(env.DB);
+        const payload: any = await request.json().catch(() => ({}));
+        const orderId = payload?.data?.order?.order_id || payload?.orderId;
+        const paymentStatus = payload?.data?.payment?.payment_status;
+        const eventType = payload?.type;
+
+        if (orderId && (paymentStatus === 'SUCCESS' || eventType === 'PAYMENT_SUCCESS_WEBHOOK')) {
+          if (env.DB) {
+            await env.DB.prepare('UPDATE orders SET payment_status = "paid" WHERE id = ?').bind(orderId).run();
+          }
+        }
+        return jsonResponse({ success: true, received: true, orderId: orderId || null });
       } catch (err: any) {
         return jsonResponse({ success: false, error: err.message }, 500);
       }
@@ -1865,6 +1923,7 @@ export default {
               JSON.stringify(adminNotification),
               now
             ).run();
+            ctx?.waitUntil?.(sendMsg91OrderSms(env, '9476088111', orderId, body.totalAmount || 0, 'New Order'));
           }
 
           return jsonResponse({
@@ -1915,6 +1974,8 @@ export default {
               'Mr Bun Kitchen Owner (9476088111)',
               orderId
             ).run();
+
+            ctx?.waitUntil?.(sendMsg91OrderSms(env, order.customer_phone, orderId, order.total_amount || 0, 'Confirmed'));
 
             return jsonResponse({
               success: true,
