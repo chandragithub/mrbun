@@ -431,7 +431,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Mobile Phone (For Approval SMS &amp; Delivery)
+                    Mobile Phone
                   </label>
                   <input
                     type="tel"

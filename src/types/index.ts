@@ -33,6 +33,12 @@ export interface Product {
   };
 }
 
+export interface CustomizationPreset {
+  id: string;
+  name: string;
+  options: NonNullable<Product['options']>;
+}
+
 export interface CartItem {
   cartItemId: string;
   product: Product;

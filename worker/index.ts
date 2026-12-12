@@ -550,6 +550,12 @@ async function ensureTables(db: any) {
         options_json TEXT,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
+      CREATE TABLE IF NOT EXISTS customization_presets (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        options_json TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
       CREATE TABLE IF NOT EXISTS offers (
         id TEXT PRIMARY KEY,
         code TEXT UNIQUE NOT NULL,
@@ -745,6 +751,169 @@ export default {
       });
     }
 
+    // CASHFREE PAYMENT GATEWAY INTEGRATION
+    // 1. Create Cashfree Order & Generate payment_session_id
+    if (url.pathname === '/api/payments/cashfree/create-order' && request.method === 'POST') {
+      try {
+        await ensureTables(env.DB);
+        const body: any = await request.json();
+        const currentSettings: any = (await env.DB?.prepare('SELECT * FROM store_settings WHERE id = "default" LIMIT 1').first()) || {};
+        let paymentOptions: any = {};
+        try {
+          paymentOptions = JSON.parse(currentSettings.payment_options_json || '{}');
+        } catch {}
+
+        const appId = String(paymentOptions.cashfreeAppId || env.CASHFREE_APP_ID || '').trim();
+        const secretKey = String(paymentOptions.cashfreeSecretKey || env.CASHFREE_SECRET_KEY || '').trim();
+        const isTestMode = secretKey.includes('_test_')
+          ? true
+          : secretKey.includes('_prod_')
+            ? false
+            : paymentOptions.isTestMode === true;
+
+        if (!appId || !secretKey) {
+          return jsonResponse({
+            success: false,
+            error: 'Cashfree credentials not configured. Please set them in Admin Portal -> Payment Options.'
+          }, 400);
+        }
+
+        const orderId = String(body.orderId || ('ORD-' + Math.floor(10000 + Math.random() * 90000))).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 45);
+        const orderAmount = Number(Number(body.orderAmount || 0).toFixed(2));
+        if (!Number.isFinite(orderAmount) || orderAmount <= 0) {
+          return jsonResponse({ success: false, error: 'Order amount must be greater than 0.' }, 400);
+        }
+
+        const rawDigits = String(body.customerPhone || '9476088111').replace(/\D/g, '');
+        const customerPhone = rawDigits.length >= 10 ? rawDigits.slice(-10) : '9476088111';
+        const customerName = String(body.customerName || 'Mr Bun & Brew Customer').trim().slice(0, 100) || 'Mr Bun & Brew Customer';
+        const rawEmail = String(body.customerEmail || '').trim();
+        const customerEmail = rawEmail.includes('@') ? rawEmail : `${customerPhone}@mrbun.in`;
+        const customerId = String(body.userId || `cust_${customerPhone}`).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 50) || `cust_${customerPhone}`;
+
+        const returnOrigin = (!isTestMode && !url.origin.startsWith('https://'))
+          ? `https://${env.WORKERS_DEV_DOMAIN || 'mrbun.ceansystech.workers.dev'}`
+          : url.origin;
+
+        const cfBaseUrl = isTestMode 
+          ? 'https://sandbox.cashfree.com/pg/orders' 
+          : 'https://api.cashfree.com/pg/orders';
+
+        const cfPayload = {
+          order_id: orderId,
+          order_amount: orderAmount,
+          order_currency: 'INR',
+          customer_details: {
+            customer_id: customerId,
+            customer_phone: customerPhone,
+            customer_name: customerName,
+            customer_email: customerEmail
+          },
+          order_meta: {
+            return_url: `${returnOrigin}/orders?order_id={order_id}`
+          },
+          order_note: `Mr Bun & Brew Online Order #${orderId}`
+        };
+
+        const cfRes = await fetch(cfBaseUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-api-version': '2023-08-01',
+            'x-client-id': appId,
+            'x-client-secret': secretKey
+          },
+          body: JSON.stringify(cfPayload)
+        });
+
+        const cfData: any = await cfRes.json().catch(() => ({}));
+
+        if (!cfRes.ok || !cfData.payment_session_id) {
+          console.error('Cashfree order creation error:', cfRes.status, cfData);
+          const detail = cfData?.message || cfData?.code || `HTTP ${cfRes.status}`;
+          return jsonResponse({
+            success: false,
+            error: `Cashfree error: ${detail}`
+          }, 400);
+        }
+
+        return jsonResponse({
+          success: true,
+          orderId,
+          paymentSessionId: cfData.payment_session_id,
+          cfOrderId: cfData.cf_order_id,
+          isTestMode
+        });
+      } catch (err: any) {
+        console.error('Cashfree create-order exception:', err);
+        return jsonResponse({ success: false, error: err.message }, 500);
+      }
+    }
+
+    // 2. Verify Cashfree Payment Status
+    if (url.pathname === '/api/payments/cashfree/verify-order' && request.method === 'POST') {
+      try {
+        await ensureTables(env.DB);
+        const body: any = await request.json();
+        const orderId = body.orderId;
+        if (!orderId) {
+          return jsonResponse({ success: false, error: 'Order ID is required.' }, 400);
+        }
+
+        const currentSettings: any = (await env.DB?.prepare('SELECT * FROM store_settings WHERE id = "default" LIMIT 1').first()) || {};
+        let paymentOptions: any = {};
+        try {
+          paymentOptions = JSON.parse(currentSettings.payment_options_json || '{}');
+        } catch {}
+
+        const appId = String(paymentOptions.cashfreeAppId || env.CASHFREE_APP_ID || '').trim();
+        const secretKey = String(paymentOptions.cashfreeSecretKey || env.CASHFREE_SECRET_KEY || '').trim();
+        const isTestMode = secretKey.includes('_test_')
+          ? true
+          : secretKey.includes('_prod_')
+            ? false
+            : paymentOptions.isTestMode === true;
+
+        if (!appId || !secretKey) {
+          return jsonResponse({
+            success: false,
+            error: 'Cashfree credentials not configured.'
+          }, 400);
+        }
+
+        const cfBaseUrl = isTestMode 
+          ? `https://sandbox.cashfree.com/pg/orders/${orderId}` 
+          : `https://api.cashfree.com/pg/orders/${orderId}`;
+
+        const cfRes = await fetch(cfBaseUrl, {
+          method: 'GET',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-api-version': '2023-08-01',
+            'x-client-id': appId,
+            'x-client-secret': secretKey
+          }
+        });
+
+        const cfData: any = await cfRes.json();
+        const isPaid = cfData.order_status === 'PAID';
+
+        if (isPaid && env.DB) {
+          await env.DB.prepare('UPDATE orders SET payment_status = "paid" WHERE id = ?').bind(orderId).run();
+        }
+
+        return jsonResponse({
+          success: true,
+          orderId,
+          orderStatus: cfData.order_status,
+          isPaid,
+          cfOrder: cfData
+        });
+      } catch (err: any) {
+        return jsonResponse({ success: false, error: err.message }, 500);
+      }
+    }
+
     // 1. FEATURE 1 & 2: STORE SETTINGS (Logo, Name, Tagline, Phone, Email, Address, About Us, FSSAI, Payments)
     if (url.pathname === '/api/settings') {
       await ensureTables(env.DB);
@@ -904,6 +1073,128 @@ export default {
         } catch (err: any) {
           return jsonResponse({ success: false, error: err.message }, 500);
         }
+      }
+    }
+
+    // 1b. CUSTOMIZATION PRESETS (Reusable Sub-Category Option Lists)
+    if (url.pathname === '/api/customization-presets' || url.pathname.startsWith('/api/customization-presets/')) {
+      await ensureTables(env.DB);
+      const DEFAULT_PRESETS = [
+        {
+          id: 'preset-burger',
+          name: 'Burger Customization (Patty + Bun + Upgrades)',
+          options: {
+            size: [
+              { name: 'Single Patty', extraPrice: 0 },
+              { name: 'Double Patty Deluxe', extraPrice: 60 },
+              { name: 'Triple Monster Stack', extraPrice: 110 }
+            ],
+            crustOrBun: [
+              { name: 'Classic Brioche Bun', extraPrice: 0 },
+              { name: 'Sesame Charcoal Bun', extraPrice: 25 },
+              { name: 'Garlic Butter Toasted', extraPrice: 20 }
+            ],
+            addCheeseBurst: 40,
+            extraPattyOrTopping: 50
+          }
+        },
+        {
+          id: 'preset-pizza',
+          name: 'Pizza Customization (Size + Crust + Upgrades)',
+          options: {
+            size: [
+              { name: 'Regular (7")', extraPrice: 0 },
+              { name: 'Medium (10")', extraPrice: 120 },
+              { name: 'Large (12")', extraPrice: 220 }
+            ],
+            crustOrBun: [
+              { name: 'Classic Hand-Tossed', extraPrice: 0 },
+              { name: 'Thin Crust', extraPrice: 30 },
+              { name: 'Cheese Burst Crust', extraPrice: 70 }
+            ],
+            addCheeseBurst: 50,
+            extraPattyOrTopping: 45
+          }
+        },
+        {
+          id: 'preset-beverage',
+          name: 'Beverage / Shake Sizes',
+          options: {
+            size: [
+              { name: 'Regular (300ml)', extraPrice: 0 },
+              { name: 'Large (450ml)', extraPrice: 40 },
+              { name: 'Jumbo Pitcher (750ml)', extraPrice: 90 }
+            ],
+            crustOrBun: [
+              { name: 'Normal Ice', extraPrice: 0 },
+              { name: 'Less Ice', extraPrice: 0 },
+              { name: 'No Ice (Extra Chilled)', extraPrice: 10 }
+            ]
+          }
+        }
+      ];
+
+      if (request.method === 'GET') {
+        try {
+          if (env.DB) {
+            let { results } = await env.DB.prepare('SELECT * FROM customization_presets ORDER BY created_at ASC').all();
+            if (!results || results.length === 0) {
+              for (const p of DEFAULT_PRESETS) {
+                await env.DB.prepare('INSERT OR IGNORE INTO customization_presets (id, name, options_json) VALUES (?, ?, ?)')
+                  .bind(p.id, p.name, JSON.stringify(p.options)).run();
+              }
+              const refetched = await env.DB.prepare('SELECT * FROM customization_presets ORDER BY created_at ASC').all();
+              results = refetched.results || [];
+            }
+            const presets = (results || []).map((r: any) => ({
+              id: r.id,
+              name: r.name,
+              options: r.options_json ? JSON.parse(r.options_json) : {}
+            }));
+            return jsonResponse({ success: true, presets });
+          }
+          return jsonResponse({ success: true, presets: DEFAULT_PRESETS });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message, presets: DEFAULT_PRESETS }, 200);
+        }
+      }
+
+      if (request.method === 'POST' || request.method === 'PUT') {
+        const auth = await requireAuth(request, env, ['admin', 'manager']);
+        if (auth.response) return auth.response;
+
+        try {
+          const body: any = await request.json();
+          const name = String(body.name || '').trim();
+          if (!name) {
+            return jsonResponse({ success: false, error: 'Preset name is required.' }, 400);
+          }
+          const id = body.id || ('preset-' + Date.now());
+          const options = body.options || {};
+          if (env.DB) {
+            await env.DB.prepare(`
+              INSERT INTO customization_presets (id, name, options_json)
+              VALUES (?, ?, ?)
+              ON CONFLICT(id) DO UPDATE SET
+                name = excluded.name,
+                options_json = excluded.options_json
+            `).bind(id, name, JSON.stringify(options)).run();
+          }
+          return jsonResponse({ success: true, preset: { id, name, options } });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 400);
+        }
+      }
+
+      if (request.method === 'DELETE') {
+        const auth = await requireAuth(request, env, ['admin', 'manager']);
+        if (auth.response) return auth.response;
+
+        const id = url.pathname.split('/').pop();
+        if (env.DB && id) {
+          await env.DB.prepare('DELETE FROM customization_presets WHERE id = ?').bind(id).run();
+        }
+        return jsonResponse({ success: true, message: 'Customization preset deleted' });
       }
     }
 
@@ -1584,169 +1875,6 @@ export default {
           }, 201);
         } catch (err: any) {
           return jsonResponse({ success: false, error: err.message }, 400);
-        }
-      }
-
-      // CASHFREE PAYMENT GATEWAY INTEGRATION
-      // 1. Create Cashfree Order & Generate payment_session_id
-      if (url.pathname === '/api/payments/cashfree/create-order' && request.method === 'POST') {
-        try {
-          await ensureTables(env.DB);
-          const body: any = await request.json();
-          const currentSettings: any = (await env.DB?.prepare('SELECT * FROM store_settings WHERE id = "default" LIMIT 1').first()) || {};
-          let paymentOptions: any = {};
-          try {
-            paymentOptions = JSON.parse(currentSettings.payment_options_json || '{}');
-          } catch {}
-
-          const appId = String(paymentOptions.cashfreeAppId || env.CASHFREE_APP_ID || '').trim();
-          const secretKey = String(paymentOptions.cashfreeSecretKey || env.CASHFREE_SECRET_KEY || '').trim();
-          const isTestMode = secretKey.includes('_test_')
-            ? true
-            : secretKey.includes('_prod_')
-              ? false
-              : paymentOptions.isTestMode === true;
-
-          if (!appId || !secretKey) {
-            return jsonResponse({
-              success: false,
-              error: 'Cashfree credentials not configured. Please set them in Admin Portal -> Payment Options.'
-            }, 400);
-          }
-
-          const orderId = String(body.orderId || ('ORD-' + Math.floor(10000 + Math.random() * 90000))).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 45);
-          const orderAmount = Number(Number(body.orderAmount || 0).toFixed(2));
-          if (!Number.isFinite(orderAmount) || orderAmount <= 0) {
-            return jsonResponse({ success: false, error: 'Order amount must be greater than 0.' }, 400);
-          }
-
-          const rawDigits = String(body.customerPhone || '9476088111').replace(/\D/g, '');
-          const customerPhone = rawDigits.length >= 10 ? rawDigits.slice(-10) : '9476088111';
-          const customerName = String(body.customerName || 'Mr Bun & Brew Customer').trim().slice(0, 100) || 'Mr Bun & Brew Customer';
-          const rawEmail = String(body.customerEmail || '').trim();
-          const customerEmail = rawEmail.includes('@') ? rawEmail : `${customerPhone}@mrbun.in`;
-          const customerId = String(body.userId || `cust_${customerPhone}`).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 50) || `cust_${customerPhone}`;
-
-          const returnOrigin = (!isTestMode && !url.origin.startsWith('https://'))
-            ? `https://${env.WORKERS_DEV_DOMAIN || 'mrbun.ceansystech.workers.dev'}`
-            : url.origin;
-
-          const cfBaseUrl = isTestMode 
-            ? 'https://sandbox.cashfree.com/pg/orders' 
-            : 'https://api.cashfree.com/pg/orders';
-
-          const cfPayload = {
-            order_id: orderId,
-            order_amount: orderAmount,
-            order_currency: 'INR',
-            customer_details: {
-              customer_id: customerId,
-              customer_phone: customerPhone,
-              customer_name: customerName,
-              customer_email: customerEmail
-            },
-            order_meta: {
-              return_url: `${returnOrigin}/orders?order_id={order_id}`
-            },
-            order_note: `Mr Bun & Brew Online Order #${orderId}`
-          };
-
-          const cfRes = await fetch(cfBaseUrl, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-api-version': '2023-08-01',
-              'x-client-id': appId,
-              'x-client-secret': secretKey
-            },
-            body: JSON.stringify(cfPayload)
-          });
-
-          const cfData: any = await cfRes.json().catch(() => ({}));
-
-          if (!cfRes.ok || !cfData.payment_session_id) {
-            console.error('Cashfree order creation error:', cfRes.status, cfData);
-            const detail = cfData?.message || cfData?.code || `HTTP ${cfRes.status}`;
-            return jsonResponse({
-              success: false,
-              error: `Cashfree error: ${detail}`
-            }, 400);
-          }
-
-          return jsonResponse({
-            success: true,
-            orderId,
-            paymentSessionId: cfData.payment_session_id,
-            cfOrderId: cfData.cf_order_id,
-            isTestMode
-          });
-        } catch (err: any) {
-          console.error('Cashfree create-order exception:', err);
-          return jsonResponse({ success: false, error: err.message }, 500);
-        }
-      }
-
-      // 2. Verify Cashfree Payment Status
-      if (url.pathname === '/api/payments/cashfree/verify-order' && request.method === 'POST') {
-        try {
-          await ensureTables(env.DB);
-          const body: any = await request.json();
-          const orderId = body.orderId;
-          if (!orderId) {
-            return jsonResponse({ success: false, error: 'Order ID is required.' }, 400);
-          }
-
-          const currentSettings: any = (await env.DB?.prepare('SELECT * FROM store_settings WHERE id = "default" LIMIT 1').first()) || {};
-          let paymentOptions: any = {};
-          try {
-            paymentOptions = JSON.parse(currentSettings.payment_options_json || '{}');
-          } catch {}
-
-          const appId = String(paymentOptions.cashfreeAppId || env.CASHFREE_APP_ID || '').trim();
-          const secretKey = String(paymentOptions.cashfreeSecretKey || env.CASHFREE_SECRET_KEY || '').trim();
-          const isTestMode = secretKey.includes('_test_')
-            ? true
-            : secretKey.includes('_prod_')
-              ? false
-              : paymentOptions.isTestMode === true;
-
-          if (!appId || !secretKey) {
-            return jsonResponse({
-              success: false,
-              error: 'Cashfree credentials not configured.'
-            }, 400);
-          }
-
-          const cfBaseUrl = isTestMode 
-            ? `https://sandbox.cashfree.com/pg/orders/${orderId}` 
-            : `https://api.cashfree.com/pg/orders/${orderId}`;
-
-          const cfRes = await fetch(cfBaseUrl, {
-            method: 'GET',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-api-version': '2023-08-01',
-              'x-client-id': appId,
-              'x-client-secret': secretKey
-            }
-          });
-
-          const cfData: any = await cfRes.json();
-          const isPaid = cfData.order_status === 'PAID';
-
-          if (isPaid && env.DB) {
-            await env.DB.prepare('UPDATE orders SET payment_status = "paid" WHERE id = ?').bind(orderId).run();
-          }
-
-          return jsonResponse({
-            success: true,
-            orderId,
-            orderStatus: cfData.order_status,
-            isPaid,
-            cfOrder: cfData
-          });
-        } catch (err: any) {
-          return jsonResponse({ success: false, error: err.message }, 500);
         }
       }
 

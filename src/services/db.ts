@@ -3,6 +3,7 @@ import {
   PartyOrderBooking, 
   Product, 
   CategoryItem,
+  CustomizationPreset,
   User, 
   NotificationDispatch,
   StoreSettings,
@@ -613,6 +614,36 @@ export const dbService = {
     const filtered = cats.filter(c => c.id !== id);
     setStoredData(CATEGORIES_STORAGE_KEY, filtered);
     window.dispatchEvent(new CustomEvent('mrbun-categories-changed', { detail: filtered }));
+    return true;
+  },
+
+  // 2c. Customization Presets (Reusable Sub-Category Option Lists)
+  getCustomizationPresets: async (): Promise<CustomizationPreset[]> => {
+    const res = await apiCall<{ success: boolean; presets?: CustomizationPreset[] }>('/api/customization-presets');
+    if (res.success && Array.isArray(res.data?.presets)) {
+      return res.data.presets;
+    }
+    return [];
+  },
+
+  saveCustomizationPreset: async (preset: CustomizationPreset): Promise<CustomizationPreset> => {
+    const res = await apiCall<{ success: boolean; preset?: CustomizationPreset; error?: string }>('/api/customization-presets', {
+      method: 'POST',
+      body: JSON.stringify(preset)
+    });
+    if (!res.success || res.data?.success === false) {
+      throw new Error(res.data?.error || res.error || 'Failed to save customization preset.');
+    }
+    return res.data?.preset || preset;
+  },
+
+  deleteCustomizationPreset: async (id: string): Promise<boolean> => {
+    const res = await apiCall<{ success: boolean; error?: string }>(`/api/customization-presets/${encodeURIComponent(id)}`, {
+      method: 'DELETE'
+    });
+    if (!res.success || res.data?.success === false) {
+      throw new Error(res.data?.error || res.error || 'Failed to delete customization preset.');
+    }
     return true;
   },
 
