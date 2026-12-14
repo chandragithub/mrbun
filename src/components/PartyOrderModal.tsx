@@ -154,6 +154,26 @@ export const PartyOrderModal: React.FC<PartyOrderModalProps> = ({
   const discountAmount = Math.round(rawTotal * discountRate);
   const estimatedTotal = rawTotal - discountAmount;
 
+  const loadCashfreeSdk = (): Promise<any> => {
+    return new Promise((resolve, reject) => {
+      if (typeof (window as any).Cashfree === 'function') {
+        return resolve((window as any).Cashfree);
+      }
+      const existing = document.querySelector('script[src*="cashfree.com"]');
+      if (existing) {
+        existing.addEventListener('load', () => resolve((window as any).Cashfree));
+        existing.addEventListener('error', () => reject(new Error('Failed to load Cashfree checkout library.')));
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
+      script.async = true;
+      script.onload = () => resolve((window as any).Cashfree);
+      script.onerror = () => reject(new Error('Failed to load Cashfree checkout library.'));
+      document.head.appendChild(script);
+    });
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!fullName || !phone || !venueAddress) {
@@ -163,6 +183,58 @@ export const PartyOrderModal: React.FC<PartyOrderModalProps> = ({
 
     setIsSubmitting(true);
     try {
+      let finalPaymentStatus: 'pending' | 'paid' = 'pending';
+
+      if (paymentMethod === 'online') {
+        const partyOrderId = 'PARTY-' + Math.floor(10000 + Math.random() * 90000);
+        const cfRes = await dbService.createCashfreeOrder({
+          orderId: partyOrderId,
+          orderAmount: estimatedTotal,
+          customerPhone: phone || user.phone,
+          customerName: fullName || user.name,
+          customerEmail: email || user.email,
+          userId: user.id
+        });
+
+        if (!cfRes.success || !cfRes.paymentSessionId) {
+          await showAlert(cfRes.error || 'Failed to initiate Cashfree payment session. Please retry or choose Cash Payment.');
+          return;
+        }
+
+        const cashfreeSdk = await loadCashfreeSdk();
+        const cashfreeInstance = cashfreeSdk({
+          mode: cfRes.isTestMode || settings.paymentOptions?.isTestMode ? 'sandbox' : 'production'
+        });
+
+        let checkoutResult: any = null;
+        try {
+          checkoutResult = await cashfreeInstance.checkout({
+            paymentSessionId: cfRes.paymentSessionId,
+            redirectTarget: '_modal'
+          });
+        } catch (sdkErr) {
+          console.warn('Cashfree party modal error:', sdkErr);
+        }
+
+        let verifyRes: any = null;
+        try {
+          verifyRes = await dbService.verifyCashfreeOrder(partyOrderId);
+        } catch (vErr) {
+          console.warn('Party verification error:', vErr);
+        }
+
+        const isPaid = (verifyRes && verifyRes.isPaid) || Boolean(checkoutResult?.paymentDetails);
+        if (!isPaid) {
+          const failureMsg =
+            checkoutResult?.error?.message ||
+            (verifyRes?.orderStatus ? `Cashfree payment status: ${verifyRes.orderStatus}` : null) ||
+            'Payment was not completed. You can retry Cashfree or choose Cash Payment.';
+          await showAlert({ title: 'Payment Not Successful', message: failureMsg, variant: 'warning' });
+          return;
+        }
+        finalPaymentStatus = 'paid';
+      }
+
       const booking = await dbService.createPartyOrder({
         userId: user.id,
         fullName,
@@ -178,7 +250,7 @@ export const PartyOrderModal: React.FC<PartyOrderModalProps> = ({
         customNotes: `Dietary: ${vegRatio}. Notes: ${specialNotes}`,
         budgetEstimate: estimatedTotal,
         paymentMethod,
-        paymentStatus: paymentMethod === 'cash_before_prep' ? 'pending' : 'paid'
+        paymentStatus: finalPaymentStatus
       });
 
       setConfirmedBookingId(booking.id);

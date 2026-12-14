@@ -39,6 +39,15 @@ export interface CustomizationPreset {
   options: NonNullable<Product['options']>;
 }
 
+export interface ExpenseItem {
+  id: string;
+  title: string;
+  department: 'Kitchen & Ingredients' | 'Packaging' | 'Marketing' | 'HR & Salaries' | 'Rent & Utilities' | 'Tech & QA' | 'Operations';
+  amount: number;
+  expenseDate: string;
+  notes?: string;
+}
+
 export interface CartItem {
   cartItemId: string;
   product: Product;
@@ -135,8 +144,8 @@ export interface PartyOrderBooking {
   customNotes?: string;
   budgetEstimate: number;
   paymentMethod?: 'online' | 'upi' | 'cash_before_prep';
-  paymentStatus?: 'pending' | 'paid';
-  status: 'pending' | 'confirmed' | 'catering_scheduled' | 'inquiry_received' | 'completed' | 'cancelled';
+  paymentStatus?: 'pending' | 'paid' | 'refund_pending' | 'refunded';
+  status: 'pending' | 'confirmed' | 'catering_scheduled' | 'inquiry_received' | 'completed' | 'cancelled' | 'rejected';
   createdAt: string;
   adminNotification?: NotificationDispatch;
   customerConfirmation?: NotificationDispatch;
@@ -172,6 +181,7 @@ export interface StoreSettings {
   msg91TemplateId?: string;
   msg91WidgetId?: string;
   msg91TokenAuth?: string;
+  requireOtpVerification?: boolean;
   paymentOptions: StorePaymentOptions;
 }
 

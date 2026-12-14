@@ -328,9 +328,11 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onTrackOrder }) => {
                     <span className={`inline-block px-3 py-1 rounded-full text-xs font-black uppercase shadow-xs ${
                       pt.status === 'pending'
                         ? 'bg-amber-500 text-white animate-pulse'
-                        : 'bg-emerald-100 text-emerald-800'
+                        : pt.status === 'rejected'
+                          ? 'bg-red-100 text-red-800'
+                          : 'bg-emerald-100 text-emerald-800'
                     }`}>
-                      {pt.status === 'pending' ? '⏳ Pending Owner Approval' : pt.status.replace(/_/g, ' ')}
+                      {pt.status === 'pending' ? '⏳ Pending Owner Approval' : pt.status === 'rejected' ? '✕ Rejected' : pt.status.replace(/_/g, ' ')}
                     </span>
                     <p className="text-lg font-black text-red-700 mt-1 font-display">
                       ₹{pt.budgetEstimate.toLocaleString()}
@@ -342,7 +344,17 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onTrackOrder }) => {
                   <p><strong>Package:</strong> {pt.packageName}</p>
                   <p><strong>Date &amp; Time:</strong> {pt.eventDate} @ {pt.eventTime}</p>
                   <p><strong>Venue Address:</strong> {pt.venueAddress}</p>
-                  <p><strong>Payment Mode:</strong> {pt.paymentMethod ? pt.paymentMethod.toUpperCase() : 'ONLINE'}</p>
+                  <p><strong>Payment Mode:</strong> {pt.paymentMethod ? pt.paymentMethod.toUpperCase() : 'ONLINE'} {pt.paymentStatus === 'paid' ? '(Paid)' : pt.paymentStatus === 'refund_pending' ? '(Refund Initiated)' : ''}</p>
+                  {(pt.status === 'confirmed' || pt.status === 'catering_scheduled') && pt.paymentStatus === 'paid' && (
+                    <p className="text-emerald-700 font-extrabold pt-1">✓ Approved &amp; Paid — Party arrangement has been started!</p>
+                  )}
+                  {pt.status === 'rejected' && (
+                    <p className="text-red-700 font-extrabold pt-1">
+                      {pt.paymentStatus === 'refund_pending' || pt.paymentStatus === 'refunded'
+                        ? '✕ Booking Rejected — Your online payment will be refunded back within 6 working days.'
+                        : '✕ Booking Rejected by Owner.'}
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex items-center justify-between text-xs text-slate-500 pt-1">

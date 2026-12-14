@@ -68,7 +68,8 @@ import {
   User,
   UserRole,
   ContactMessage,
-  CustomizationPreset
+  CustomizationPreset,
+  ExpenseItem
 } from '../types';
 
 export const AdminPage: React.FC = () => {
@@ -98,7 +99,7 @@ export const AdminPage: React.FC = () => {
   } = useSettings();
   const { showConfirm, showAlert } = useDialog();
   
-  const [activeTab, setActiveTab] = useState<'orders' | 'parties' | 'packages' | 'franchise' | 'brand' | 'menu' | 'offers' | 'outlets' | 'payments' | 'team' | 'messages' | 'db'>('orders');
+  const [activeTab, setActiveTab] = useState<'orders' | 'parties' | 'packages' | 'franchise' | 'brand' | 'menu' | 'offers' | 'outlets' | 'payments' | 'team' | 'messages' | 'db' | 'finance'>('orders');
   const [orders, setOrders] = useState<Order[]>([]);
   const [parties, setParties] = useState<PartyOrderBooking[]>([]);
   const [contactMessages, setContactMessages] = useState<ContactMessage[]>([]);
@@ -222,9 +223,32 @@ export const AdminPage: React.FC = () => {
   });
   const [isSavingPreset, setIsSavingPreset] = useState(false);
 
+  const [expenses, setExpenses] = useState<ExpenseItem[]>([]);
+  const [monthlyBudget, setMonthlyBudget] = useState<number>(() => {
+    const saved = typeof window !== 'undefined' ? localStorage.getItem('mrbun_monthly_budget') : null;
+    return saved ? Number(saved) || 50000 : 50000;
+  });
+  const [expenseForm, setExpenseForm] = useState<{
+    title: string;
+    department: ExpenseItem['department'];
+    amount: string;
+    expenseDate: string;
+    notes: string;
+  }>({
+    title: '',
+    department: 'Kitchen & Ingredients',
+    amount: '',
+    expenseDate: new Date().toISOString().split('T')[0],
+    notes: ''
+  });
+  const [isSavingExpense, setIsSavingExpense] = useState(false);
+
   useEffect(() => {
     dbService.getCustomizationPresets().then((presets) => {
       if (presets.length > 0) setCustomizationPresets(presets);
+    });
+    dbService.getExpenses().then((exps) => {
+      setExpenses(exps);
     });
   }, []);
 
@@ -391,6 +415,24 @@ export const AdminPage: React.FC = () => {
     if (updated) {
       showNotification(`Party Booking #${partyId} Approved! Confirmation message sent to ${updated.phone} & ${updated.email}.`);
       loadData();
+    }
+  };
+
+  const handleRejectParty = async (partyId: string, isPaid: boolean) => {
+    const msg = isPaid
+      ? `Reject party booking #${partyId}? Since online payment was made, a refund will be initiated within 6 working days.`
+      : `Reject party booking #${partyId}?`;
+    if (!await showConfirm({ title: 'Reject Party Booking', message: msg, confirmText: 'Reject Booking', variant: 'danger' })) return;
+    try {
+      await dbService.rejectPartyOrder(partyId);
+      showNotification(
+        isPaid
+          ? `Party Booking #${partyId} rejected. Refund will be processed within 6 working days.`
+          : `Party Booking #${partyId} rejected.`
+      );
+      loadData();
+    } catch (err: any) {
+      await showAlert(err?.message || `Failed to reject party booking #${partyId}.`);
     }
   };
 
@@ -834,6 +876,23 @@ export const AdminPage: React.FC = () => {
     setIsOutletModalOpen(true);
   };
 
+  const handleOutletImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 2 * 1024 * 1024) {
+        await showAlert('Image file is larger than 2MB. Please choose an image under 2MB.');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        if (typeof reader.result === 'string') {
+          setOutletForm(prev => ({ ...prev, image: reader.result as string }));
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
   const handleSaveOutletForm = async (e: React.FormEvent) => {
     e.preventDefault();
     setOutletError(null);
@@ -1240,6 +1299,7 @@ export const AdminPage: React.FC = () => {
     { id: 'payments' as const, label: '6. Cash & Payments', subLabel: 'Cashfree, UPI & Policy', icon: CreditCard },
     { id: 'brand' as const, label: '1. Store Settings & About Us', subLabel: 'Logo, Phone, Email & Legal', icon: ImageIcon },
     { id: 'team' as const, label: '7. Team & Staff', subLabel: `Manage roles (${usersList.length} members)`, icon: Users, count: usersList.length },
+    { id: 'finance' as const, label: '8. Finance & Departments', subLabel: 'Budget, Expenses & Profit', icon: TrendingUp },
     { id: 'packages' as const, label: 'Celebration Packages', subLabel: `Party Combos (${packages.length})`, icon: Sparkles, count: packages.length },
     { id: 'franchise' as const, label: 'Franchise Formats', subLabel: `Investment Models (${franchiseModels.length})`, icon: Store, count: franchiseModels.length },
     { id: 'db' as const, label: 'Cloudflare D1 Database', subLabel: 'SQLite Edge Architecture', icon: Server }
@@ -1974,13 +2034,23 @@ export const AdminPage: React.FC = () => {
                   {/* Owner Approval for Party */}
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-100">
                     {pt.status === 'pending' ? (
-                      <button
-                        onClick={() => handleApproveParty(pt.id)}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs px-5 py-2.5 rounded-xl transition shadow flex items-center gap-1.5"
-                      >
-                        <Check className="w-4 h-4" />
-                        <span>Approve Party Booking (Sends Confirmation SMS &amp; Email)</span>
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          onClick={() => handleApproveParty(pt.id)}
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs px-5 py-2.5 rounded-xl transition shadow flex items-center gap-1.5"
+                        >
+                          <Check className="w-4 h-4" />
+                          <span>Approve Party Booking (Sends Confirmation SMS &amp; Email)</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRejectParty(pt.id, pt.paymentStatus === 'paid')}
+                          className="bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl transition shadow flex items-center gap-1.5"
+                        >
+                          <XCircle className="w-4 h-4" />
+                          <span>Reject</span>
+                        </button>
+                      </div>
                     ) : (
                       <div className="flex flex-wrap items-center justify-between gap-2 w-full">
                         <div className="flex flex-wrap items-center gap-2">
@@ -2567,6 +2637,19 @@ export const AdminPage: React.FC = () => {
                       className="w-full text-xs font-mono px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-emerald-500 bg-white"
                     />
                     <p className="text-[10px] text-slate-400 mt-1">Template configured under MSG91 OTP Flow.</p>
+                  </div>
+
+                  <div className="sm:col-span-2 flex items-center gap-2.5 bg-white p-3 rounded-xl border border-emerald-200">
+                    <input
+                      type="checkbox"
+                      id="requireOtpCheck"
+                      checked={brandForm.requireOtpVerification !== false}
+                      onChange={(e) => setBrandForm(prev => ({ ...prev, requireOtpVerification: e.target.checked }))}
+                      className="rounded text-emerald-600 focus:ring-emerald-500"
+                    />
+                    <label htmlFor="requireOtpCheck" className="text-xs font-bold text-slate-800 cursor-pointer">
+                      Require MSG91 Phone OTP Verification during Login &amp; Registration (Uncheck to bypass OTP)
+                    </label>
                   </div>
 
                   <div>
@@ -3525,6 +3608,194 @@ export const AdminPage: React.FC = () => {
           </div>
         )}
 
+        {/* TAB 8: FINANCE, BUDGET, EXPENSES & DEPARTMENTS */}
+        {activeTab === 'finance' && (() => {
+          const totalExpenses = expenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+          const netProfit = totalRevenue - totalExpenses;
+          const marginPct = totalRevenue > 0 ? Math.round((netProfit / totalRevenue) * 100) : 0;
+          const budgetRemaining = monthlyBudget - totalExpenses;
+
+          const handleAddExpense = async (e: React.FormEvent) => {
+            e.preventDefault();
+            if (!expenseForm.title.trim() || !(Number(expenseForm.amount) > 0)) {
+              await showAlert('Please enter an expense title and a valid amount.');
+              return;
+            }
+            setIsSavingExpense(true);
+            try {
+              const saved = await dbService.saveExpense({
+                id: `exp-${Date.now()}`,
+                title: expenseForm.title.trim(),
+                department: expenseForm.department,
+                amount: Number(expenseForm.amount),
+                expenseDate: expenseForm.expenseDate,
+                notes: expenseForm.notes.trim() || undefined
+              });
+              setExpenses(prev => [saved, ...prev]);
+              setExpenseForm({
+                title: '',
+                department: expenseForm.department,
+                amount: '',
+                expenseDate: new Date().toISOString().split('T')[0],
+                notes: ''
+              });
+              showNotification(`💸 Expense "${saved.title}" (₹${saved.amount}) recorded in D1.`);
+            } catch (err: any) {
+              await showAlert(err?.message || 'Failed to save expense.');
+            } finally {
+              setIsSavingExpense(false);
+            }
+          };
+
+          const handleDeleteExpenseItem = async (exp: ExpenseItem) => {
+            if (!await showConfirm(`Delete expense "${exp.title}" (₹${exp.amount})?`)) return;
+            try {
+              await dbService.deleteExpense(exp.id);
+              setExpenses(prev => prev.filter(x => x.id !== exp.id));
+              showNotification(`🗑️ Expense "${exp.title}" deleted.`);
+            } catch (err: any) {
+              await showAlert(err?.message || 'Failed to delete expense.');
+            }
+          };
+
+          return (
+            <div className="space-y-6 animate-in fade-in">
+              <div>
+                <h3 className="text-lg font-black text-slate-900">8. Company Departments, Budget &amp; Profit Report</h3>
+                <p className="text-xs text-slate-500">Live P&amp;L summary from D1 orders &amp; expenses, plus quick access to every department.</p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4">
+                  <p className="text-[11px] font-bold text-emerald-700 uppercase">Gross Order Revenue</p>
+                  <p className="text-2xl font-black text-emerald-950 mt-1">₹{totalRevenue.toLocaleString()}</p>
+                  <p className="text-[11px] text-emerald-700 mt-1">{orders.length} orders tracked</p>
+                </div>
+                <div className="bg-red-50 border border-red-200 rounded-2xl p-4">
+                  <p className="text-[11px] font-bold text-red-700 uppercase">Total Expenses</p>
+                  <p className="text-2xl font-black text-red-950 mt-1">₹{totalExpenses.toLocaleString()}</p>
+                  <p className="text-[11px] text-red-700 mt-1">{expenses.length} recorded entries</p>
+                </div>
+                <div className={`${netProfit >= 0 ? 'bg-amber-50 border-amber-200' : 'bg-rose-50 border-rose-300'} border rounded-2xl p-4`}>
+                  <p className="text-[11px] font-bold text-amber-800 uppercase">Net Profit / Margin</p>
+                  <p className="text-2xl font-black text-slate-900 mt-1">₹{netProfit.toLocaleString()}</p>
+                  <p className="text-[11px] font-bold text-amber-700 mt-1">{marginPct}% profit margin</p>
+                </div>
+                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
+                  <p className="text-[11px] font-bold text-slate-600 uppercase">Monthly Budget</p>
+                  <input
+                    type="number"
+                    value={monthlyBudget}
+                    onChange={(e) => {
+                      const val = Number(e.target.value) || 0;
+                      setMonthlyBudget(val);
+                      localStorage.setItem('mrbun_monthly_budget', String(val));
+                    }}
+                    className="text-xl font-black text-slate-900 bg-white border border-slate-200 rounded-lg px-2 py-0.5 w-32 mt-1"
+                  />
+                  <p className={`text-[11px] font-bold mt-1 ${budgetRemaining >= 0 ? 'text-emerald-700' : 'text-red-600'}`}>
+                    {budgetRemaining >= 0 ? `₹${budgetRemaining.toLocaleString()} remaining` : `₹${Math.abs(budgetRemaining).toLocaleString()} over budget`}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <button type="button" onClick={() => setActiveTab('menu')} className="p-3 rounded-2xl border border-slate-200 bg-white hover:border-amber-400 text-left transition">
+                  <p className="text-xs font-black text-slate-900">💻 Tech &amp; Menu Dev</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">{products.length} items • Presets</p>
+                </button>
+                <button type="button" onClick={() => setActiveTab('offers')} className="p-3 rounded-2xl border border-slate-200 bg-white hover:border-amber-400 text-left transition">
+                  <p className="text-xs font-black text-slate-900">📣 Marketing &amp; Promos</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">{offers.length} active offers</p>
+                </button>
+                <button type="button" onClick={() => setActiveTab('team')} className="p-3 rounded-2xl border border-slate-200 bg-white hover:border-amber-400 text-left transition">
+                  <p className="text-xs font-black text-slate-900">👥 HR &amp; Staff</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">{usersList.length} team members</p>
+                </button>
+                <button type="button" onClick={() => setActiveTab('db')} className="p-3 rounded-2xl border border-slate-200 bg-white hover:border-amber-400 text-left transition">
+                  <p className="text-xs font-black text-slate-900">🧪 QA &amp; D1 Health</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">Live Edge SQLite</p>
+                </button>
+              </div>
+
+              <form onSubmit={handleAddExpense} className="bg-slate-50 border border-slate-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Expense Title</label>
+                  <input
+                    type="text"
+                    required
+                    value={expenseForm.title}
+                    onChange={e => setExpenseForm(prev => ({ ...prev, title: e.target.value }))}
+                    placeholder="e.g. Brioche Buns & Cheese Stock"
+                    className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Department</label>
+                  <select
+                    value={expenseForm.department}
+                    onChange={e => setExpenseForm(prev => ({ ...prev, department: e.target.value as ExpenseItem['department'] }))}
+                    className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold"
+                  >
+                    <option value="Kitchen & Ingredients">Kitchen &amp; Ingredients</option>
+                    <option value="Packaging">Packaging</option>
+                    <option value="Marketing">Marketing</option>
+                    <option value="HR & Salaries">HR &amp; Salaries</option>
+                    <option value="Rent & Utilities">Rent &amp; Utilities</option>
+                    <option value="Tech & QA">Tech &amp; QA</option>
+                    <option value="Operations">Operations</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Amount (₹)</label>
+                  <input
+                    type="number"
+                    required
+                    min="1"
+                    value={expenseForm.amount}
+                    onChange={e => setExpenseForm(prev => ({ ...prev, amount: e.target.value }))}
+                    placeholder="2500"
+                    className="w-full text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={isSavingExpense}
+                  className="bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-extrabold px-4 py-2 rounded-xl text-xs shadow"
+                >
+                  {isSavingExpense ? 'Saving...' : '+ Add Expense'}
+                </button>
+              </form>
+
+              <div className="space-y-2">
+                {expenses.length === 0 ? (
+                  <p className="text-xs text-slate-400 text-center py-6">No expenses recorded yet. Add your first expense above.</p>
+                ) : (
+                  expenses.map(exp => (
+                    <div key={exp.id} className="flex items-center justify-between gap-3 p-3 rounded-2xl border border-slate-200 bg-white">
+                      <div>
+                        <p className="text-xs font-bold text-slate-900">{exp.title}</p>
+                        <p className="text-[11px] text-slate-500">{exp.department} • {exp.expenseDate}</p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="text-sm font-black text-red-700">-₹{exp.amount.toLocaleString()}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteExpenseItem(exp)}
+                          className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg"
+                          title="Delete expense"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          );
+        })()}
+
         {/* TAB 8: CLOUDFLARE D1 ARCHITECTURE */}
         {activeTab === 'db' && (
           <div className="p-6 space-y-4 font-mono text-xs">
@@ -4384,14 +4655,21 @@ export const AdminPage: React.FC = () => {
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Outlet Photo URL</label>
-                  <input 
-                    type="url"
-                    value={outletForm.image || ''}
-                    onChange={(e) => setOutletForm(prev => ({ ...prev, image: e.target.value }))}
-                    placeholder="https://images.unsplash.com/photo-..."
-                    className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200"
-                  />
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Outlet Photo URL or File</label>
+                  <div className="flex gap-2">
+                    <input 
+                      type="text"
+                      value={outletForm.image || ''}
+                      onChange={(e) => setOutletForm(prev => ({ ...prev, image: e.target.value }))}
+                      placeholder="https://images.unsplash.com/photo-... or upload"
+                      className="flex-1 text-xs px-3.5 py-2.5 rounded-xl border border-slate-200"
+                    />
+                    <label className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3.5 py-2.5 rounded-xl text-xs font-bold cursor-pointer flex items-center gap-1.5 shrink-0">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Upload</span>
+                      <input type="file" accept="image/*" onChange={handleOutletImageUpload} className="hidden" />
+                    </label>
+                  </div>
                 </div>
 
                 <div className="sm:col-span-2 flex items-center gap-2 pt-1">

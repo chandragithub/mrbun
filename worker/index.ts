@@ -556,6 +556,15 @@ async function ensureTables(db: any) {
         options_json TEXT NOT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
+      CREATE TABLE IF NOT EXISTS expenses (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        department TEXT NOT NULL,
+        amount REAL NOT NULL,
+        expense_date TEXT NOT NULL,
+        notes TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
       CREATE TABLE IF NOT EXISTS offers (
         id TEXT PRIMARY KEY,
         code TEXT UNIQUE NOT NULL,
@@ -701,6 +710,7 @@ async function ensureTables(db: any) {
     try { await db.exec('ALTER TABLE store_settings ADD COLUMN msg91_template_id TEXT;'); } catch {}
     try { await db.exec('ALTER TABLE store_settings ADD COLUMN msg91_widget_id TEXT;'); } catch {}
     try { await db.exec('ALTER TABLE store_settings ADD COLUMN msg91_token_auth TEXT;'); } catch {}
+    try { await db.exec('ALTER TABLE store_settings ADD COLUMN require_otp_verification INTEGER DEFAULT 1;'); } catch {}
     try { await db.exec('ALTER TABLE users ADD COLUMN avatar_url TEXT;'); } catch {}
     try { await db.exec('ALTER TABLE users ADD COLUMN assigned_outlet TEXT;'); } catch {}
     try { await db.exec('ALTER TABLE users ADD COLUMN status TEXT DEFAULT "active";'); } catch {}
@@ -1008,6 +1018,7 @@ export default {
                   msg91TemplateId: row.msg91_template_id || env.MSG91_TEMPLATE_ID || '',
                   msg91WidgetId: row.msg91_widget_id || env.MSG91_WIDGET_ID || DEFAULT_SETTINGS.msg91WidgetId || '',
                   msg91TokenAuth: isAdmin ? (row.msg91_token_auth || env.MSG91_TOKEN_AUTH || DEFAULT_SETTINGS.msg91TokenAuth || '') : '',
+                  requireOtpVerification: row.require_otp_verification !== 0,
                   paymentOptions: safePaymentOptions
                 }
               });
@@ -1041,6 +1052,7 @@ export default {
           const msg91TemplateId = body.msg91TemplateId ?? current.msg91_template_id ?? '';
           const msg91WidgetId = body.msg91WidgetId ?? current.msg91_widget_id ?? DEFAULT_SETTINGS.msg91WidgetId ?? '';
           const msg91TokenAuth = body.msg91TokenAuth ?? current.msg91_token_auth ?? DEFAULT_SETTINGS.msg91TokenAuth ?? '';
+          const requireOtpVerification = body.requireOtpVerification !== undefined ? (body.requireOtpVerification ? 1 : 0) : (current.require_otp_verification ?? 1);
           
           let paymentOptions = DEFAULT_SETTINGS.paymentOptions;
           if (current.payment_options_json) {
@@ -1068,9 +1080,9 @@ export default {
               INSERT INTO store_settings (
                 id, brand_name, tagline, logo_url, phone, email, address,
                 about_story, about_hero_title, about_hero_description,
-                fssai_license, msg91_auth_key, msg91_template_id, msg91_widget_id, msg91_token_auth, payment_options_json, updated_at
+                fssai_license, msg91_auth_key, msg91_template_id, msg91_widget_id, msg91_token_auth, require_otp_verification, payment_options_json, updated_at
               )
-              VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+              VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
               ON CONFLICT(id) DO UPDATE SET
                 brand_name = excluded.brand_name,
                 tagline = excluded.tagline,
@@ -1086,6 +1098,7 @@ export default {
                 msg91_template_id = excluded.msg91_template_id,
                 msg91_widget_id = excluded.msg91_widget_id,
                 msg91_token_auth = excluded.msg91_token_auth,
+                require_otp_verification = excluded.require_otp_verification,
                 payment_options_json = excluded.payment_options_json,
                 updated_at = CURRENT_TIMESTAMP
             `).bind(
@@ -1103,6 +1116,7 @@ export default {
               msg91TemplateId,
               msg91WidgetId,
               msg91TokenAuth,
+              requireOtpVerification,
               JSON.stringify(paymentOptions)
             ).run();
           }
@@ -1253,6 +1267,75 @@ export default {
           await env.DB.prepare('DELETE FROM customization_presets WHERE id = ?').bind(id).run();
         }
         return jsonResponse({ success: true, message: 'Customization preset deleted' });
+      }
+    }
+
+    // 1c. COMPANY EXPENSES & BUDGET API (CRUD in Cloudflare D1)
+    if (url.pathname === '/api/expenses' || url.pathname.startsWith('/api/expenses/')) {
+      await ensureTables(env.DB);
+
+      if (request.method === 'GET') {
+        const auth = await requireAuth(request, env, ['admin', 'manager']);
+        if (auth.response) return auth.response;
+        try {
+          if (env.DB) {
+            const { results } = await env.DB.prepare('SELECT * FROM expenses ORDER BY expense_date DESC, created_at DESC').all();
+            const expenses = (results || []).map((r: any) => ({
+              id: r.id,
+              title: r.title,
+              department: r.department,
+              amount: Number(r.amount) || 0,
+              expenseDate: r.expense_date,
+              notes: r.notes || ''
+            }));
+            return jsonResponse({ success: true, expenses });
+          }
+          return jsonResponse({ success: true, expenses: [] });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message, expenses: [] }, 500);
+        }
+      }
+
+      if (request.method === 'POST' || request.method === 'PUT') {
+        const auth = await requireAuth(request, env, ['admin', 'manager']);
+        if (auth.response) return auth.response;
+        try {
+          const body: any = await request.json();
+          const title = String(body.title || '').trim();
+          const department = String(body.department || 'Operations').trim();
+          const amount = Number(body.amount || 0);
+          const expenseDate = String(body.expenseDate || new Date().toISOString().split('T')[0]);
+          const notes = String(body.notes || '').trim();
+          if (!title || !Number.isFinite(amount) || amount <= 0) {
+            return jsonResponse({ success: false, error: 'Valid expense title and amount (> 0) are required.' }, 400);
+          }
+          const id = body.id || ('exp-' + Date.now());
+          if (env.DB) {
+            await env.DB.prepare(`
+              INSERT INTO expenses (id, title, department, amount, expense_date, notes)
+              VALUES (?, ?, ?, ?, ?, ?)
+              ON CONFLICT(id) DO UPDATE SET
+                title = excluded.title,
+                department = excluded.department,
+                amount = excluded.amount,
+                expense_date = excluded.expense_date,
+                notes = excluded.notes
+            `).bind(id, title, department, amount, expenseDate, notes).run();
+          }
+          return jsonResponse({ success: true, expense: { id, title, department, amount, expenseDate, notes } });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 400);
+        }
+      }
+
+      if (request.method === 'DELETE') {
+        const auth = await requireAuth(request, env, ['admin', 'manager']);
+        if (auth.response) return auth.response;
+        const id = url.pathname.replace(/\/+$/, '').split('/').pop();
+        if (env.DB && id && id !== 'expenses') {
+          await env.DB.prepare('DELETE FROM expenses WHERE id = ?').bind(id).run();
+        }
+        return jsonResponse({ success: true, message: 'Expense deleted' });
       }
     }
 
@@ -1451,6 +1534,7 @@ export default {
             ).run();
           }
         }
+        await env.DB.prepare('INSERT OR REPLACE INTO app_meta (key, value) VALUES ("outlets_seeded", "1")').run();
       };
 
       if (request.method === 'GET') {
@@ -1653,6 +1737,9 @@ export default {
 
       const seedDefaultOutletsIfEmpty = async () => {
         if (!env.DB) return;
+        await env.DB.exec('CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT);');
+        const seededFlag: any = await env.DB.prepare('SELECT value FROM app_meta WHERE key = "outlets_seeded" LIMIT 1').first();
+        if (seededFlag) return;
         const countRow: any = await env.DB.prepare('SELECT COUNT(*) as cnt FROM outlets').first();
         if (!countRow || Number(countRow.cnt) === 0) {
           for (const defOut of DEFAULT_OUTLETS) {
@@ -1677,6 +1764,7 @@ export default {
             ).run();
           }
         }
+        await env.DB.prepare('INSERT OR REPLACE INTO app_meta (key, value) VALUES ("outlets_seeded", "1")').run();
       };
 
       if (request.method === 'GET') {
@@ -2193,6 +2281,35 @@ export default {
         }
       }
 
+      // Reject Party Booking: sets status = 'rejected' and marks paid bookings for 6-working-day refund
+      if (url.pathname.endsWith('/reject') && request.method === 'POST') {
+        const auth = await requireAuth(request, env, ['admin', 'manager']);
+        if (auth.response) return auth.response;
+
+        try {
+          const parts = url.pathname.split('/');
+          const partyId = parts[parts.length - 2];
+          if (env.DB) {
+            const existing: any = await env.DB.prepare('SELECT payment_status FROM party_orders WHERE id = ?').bind(partyId).first();
+            const nextPaymentStatus = existing?.payment_status === 'paid' ? 'refund_pending' : (existing?.payment_status || 'pending');
+            await env.DB.prepare('UPDATE party_orders SET status = ?, payment_status = ? WHERE id = ?')
+              .bind('rejected', nextPaymentStatus, partyId)
+              .run();
+            return jsonResponse({
+              success: true,
+              status: 'rejected',
+              paymentStatus: nextPaymentStatus,
+              message: nextPaymentStatus === 'refund_pending'
+                ? `Party #${partyId} rejected. Refund will be processed within 6 working days.`
+                : `Party #${partyId} rejected.`
+            });
+          }
+          return jsonResponse({ success: false, message: 'No D1 connection' }, 500);
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+
       // Update Party Status
       if (url.pathname.endsWith('/status') && (request.method === 'PATCH' || request.method === 'POST')) {
         const auth = await requireAuth(request, env, ['admin', 'manager']);
@@ -2262,6 +2379,7 @@ export default {
             ).run();
           }
         }
+        await env.DB.prepare('INSERT OR REPLACE INTO app_meta (key, value) VALUES ("outlets_seeded", "1")').run();
       };
 
       if (request.method === 'GET') {

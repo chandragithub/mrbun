@@ -5,6 +5,7 @@ import {
   RotateCcw, Eye, EyeOff, KeyRound, Smartphone, AlertCircle
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useSettings } from '../context/SettingsContext';
 
 const isLocalDevelopment = 
   (typeof window !== 'undefined' && 
@@ -23,6 +24,8 @@ export const AuthModal: React.FC = () => {
     register, 
     authModalMode 
   } = useAuth();
+  const { settings } = useSettings();
+  const requireOtp = settings.requireOtpVerification !== false;
   
   const [mode, setMode] = useState<'login' | 'register'>(authModalMode || 'login');
   
@@ -109,6 +112,26 @@ export const AuthModal: React.FC = () => {
 
     setIsSubmitting(true);
     try {
+      if (!requireOtp) {
+        const res = await register(
+          name.trim(),
+          cleanPhone,
+          password,
+          email.trim(),
+          address.trim(),
+          ''
+        );
+        if (res.success) {
+          setSuccessMsg('Account registered successfully! Welcome to Mr Bun & Brew.');
+          setTimeout(() => {
+            closeAuthModal();
+          }, 600);
+        } else {
+          setError(res.error || 'Registration failed. Please check your details.');
+        }
+        return;
+      }
+
       const res = await sendOtp(cleanPhone);
       if (res.success) {
         setDevOtp(res.devOtp || null);
@@ -227,6 +250,26 @@ export const AuthModal: React.FC = () => {
 
     setIsSubmitting(true);
     try {
+      if (!requireOtp) {
+        const res = await register(
+          name.trim(),
+          cleanPhone,
+          password,
+          email.trim(),
+          address.trim(),
+          ''
+        );
+        if (res.success) {
+          setSuccessMsg('Account registered successfully! Welcome to Mr Bun & Brew.');
+          setTimeout(() => {
+            closeAuthModal();
+          }, 600);
+        } else {
+          setError(res.error || 'Registration failed. Please check your details.');
+        }
+        return;
+      }
+
       const res = await sendOtp(cleanPhone);
       if (res.success) {
         setLoginDevOtp(res.devOtp || null);
@@ -594,30 +637,32 @@ export const AuthModal: React.FC = () => {
           {mode === 'login' && (
             <div className="space-y-4">
               {/* Login Method Toggle */}
-              <div className="flex bg-slate-100 p-1 rounded-xl text-xs font-bold border border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => { setLoginMethod('password'); setError(null); }}
-                  className={`flex-1 py-1.5 rounded-lg transition ${
-                    loginMethod === 'password'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  Password Login
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setLoginMethod('otp'); setLoginOtpStep('phone'); setError(null); }}
-                  className={`flex-1 py-1.5 rounded-lg transition ${
-                    loginMethod === 'otp'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  Instant OTP Login
-                </button>
-              </div>
+              {requireOtp && (
+                <div className="flex bg-slate-100 p-1 rounded-xl text-xs font-bold border border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => { setLoginMethod('password'); setError(null); }}
+                    className={`flex-1 py-1.5 rounded-lg transition ${
+                      loginMethod === 'password'
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-500 hover:text-slate-900'
+                    }`}
+                  >
+                    Password Login
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setLoginMethod('otp'); setLoginOtpStep('phone'); setError(null); }}
+                    className={`flex-1 py-1.5 rounded-lg transition ${
+                      loginMethod === 'otp'
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-500 hover:text-slate-900'
+                    }`}
+                  >
+                    Instant OTP Login
+                  </button>
+                </div>
+              )}
 
               {/* Password Login Method */}
               {loginMethod === 'password' && (

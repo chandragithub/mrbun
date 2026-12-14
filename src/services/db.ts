@@ -4,6 +4,7 @@ import {
   Product, 
   CategoryItem,
   CustomizationPreset,
+  ExpenseItem,
   User, 
   NotificationDispatch,
   StoreSettings,
@@ -68,6 +69,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   msg91TemplateId: '',
   msg91WidgetId: ((import.meta as any).env?.VITE_MSG91_WIDGET_ID as string) || '',
   msg91TokenAuth: '',
+  requireOtpVerification: true,
   paymentOptions: {
     cashEnabled: true,
     cashPolicyNotice: 'Cash payment is accepted strictly BEFORE food preparation begins in kitchen.',
@@ -643,6 +645,36 @@ export const dbService = {
     });
     if (!res.success || res.data?.success === false) {
       throw new Error(res.data?.error || res.error || 'Failed to delete customization preset.');
+    }
+    return true;
+  },
+
+  // 2d. Company Expenses & Budget
+  getExpenses: async (): Promise<ExpenseItem[]> => {
+    const res = await apiCall<{ success: boolean; expenses?: ExpenseItem[] }>('/api/expenses');
+    if (res.success && Array.isArray(res.data?.expenses)) {
+      return res.data.expenses;
+    }
+    return [];
+  },
+
+  saveExpense: async (expense: ExpenseItem): Promise<ExpenseItem> => {
+    const res = await apiCall<{ success: boolean; expense?: ExpenseItem; error?: string }>('/api/expenses', {
+      method: 'POST',
+      body: JSON.stringify(expense)
+    });
+    if (!res.success || res.data?.success === false) {
+      throw new Error(res.data?.error || res.error || 'Failed to save expense.');
+    }
+    return res.data?.expense || expense;
+  },
+
+  deleteExpense: async (id: string): Promise<boolean> => {
+    const res = await apiCall<{ success: boolean; error?: string }>(`/api/expenses/${encodeURIComponent(id)}`, {
+      method: 'DELETE'
+    });
+    if (!res.success || res.data?.success === false) {
+      throw new Error(res.data?.error || res.error || 'Failed to delete expense.');
     }
     return true;
   },
@@ -1314,6 +1346,23 @@ export const dbService = {
       method: 'POST'
     });
 
+    return booking || null;
+  },
+
+  rejectPartyOrder: async (partyId: string): Promise<PartyOrderBooking | null> => {
+    const bookings = getStoredData<PartyOrderBooking[]>(PARTY_ORDERS_STORAGE_KEY, INITIAL_PARTY_ORDERS);
+    const booking = bookings.find(b => b.id === partyId);
+    const res = await apiCall<{ success: boolean; paymentStatus?: PartyOrderBooking['paymentStatus']; error?: string }>(`/api/party/${encodeURIComponent(partyId)}/reject`, {
+      method: 'POST'
+    });
+    if (!res.success || res.data?.success === false) {
+      throw new Error(res.data?.error || res.error || 'Failed to reject party booking.');
+    }
+    if (booking) {
+      booking.status = 'rejected';
+      booking.paymentStatus = res.data?.paymentStatus || (booking.paymentStatus === 'paid' ? 'refund_pending' : booking.paymentStatus);
+      setStoredData(PARTY_ORDERS_STORAGE_KEY, bookings);
+    }
     return booking || null;
   },
 
