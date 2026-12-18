@@ -107,7 +107,9 @@ export const AuthModal: React.FC = () => {
     }
     localStorage.setItem('mrbun_token', data.token);
     localStorage.setItem('mrbun_user', JSON.stringify(data.user));
-    window.location.reload();
+    closeAuthModal();
+    navigate('/', { replace: true });
+    window.location.href = '/';
   };
 
   useEffect(() => {
