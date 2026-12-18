@@ -114,22 +114,25 @@ export const AuthModal: React.FC = () => {
     const shouldInitLogin = mode === 'login' && loginMethod === 'otp' && loginOtpStep === 'phone';
     const shouldInitReg = mode === 'register' && regStep === 'form';
     if (isAuthModalOpen && (shouldInitLogin || shouldInitReg)) {
-      initMsg91CustomWidget({
-        captchaRenderId: 'msg91-captcha-container',
-        onSuccess: async (accessToken) => {
-          try {
-            const targetPhone = mode === 'register' ? phone : loginPhone;
-            await verifyTokenWithServer(accessToken, targetPhone);
-          } catch (err: any) {
-            setError(err?.message || 'OTP verification failed.');
+      const raf = requestAnimationFrame(() => {
+        initMsg91CustomWidget({
+          captchaRenderId: 'msg91-captcha-container',
+          onSuccess: async (accessToken) => {
+            try {
+              const targetPhone = mode === 'register' ? phone : loginPhone;
+              await verifyTokenWithServer(accessToken, targetPhone);
+            } catch (err: any) {
+              setError(err?.message || 'OTP verification failed.');
+              setIsSubmitting(false);
+            }
+          },
+          onError: (msg) => {
+            setError(msg);
             setIsSubmitting(false);
-          }
-        },
-        onError: (msg) => {
-          setError(msg);
-          setIsSubmitting(false);
-        },
-      }).catch(() => {});
+          },
+        }).catch(() => {});
+      });
+      return () => cancelAnimationFrame(raf);
     }
   }, [isAuthModalOpen, mode, loginMethod, loginOtpStep, regStep]);
 
