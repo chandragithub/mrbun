@@ -280,54 +280,10 @@ export const AuthModal: React.FC = () => {
     }
   };
 
-  // Quick OTP Login: Step 1 (Send OTP)
+  // Quick OTP Login: Step 1 (Open MSG91 OTP Widget)
   const handleSendLoginOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setSuccessMsg(null);
-
-    const cleanPhone = sanitizePhone(loginPhone);
-    if (cleanPhone.length !== 10) {
-      setError('Please enter a valid 10-digit mobile number for OTP login.');
-      return;
-    }
-
-    setIsSubmitting(true);
-    try {
-      if (!requireOtp) {
-        const res = await register(
-          name.trim(),
-          cleanPhone,
-          password,
-          email.trim(),
-          address.trim(),
-          ''
-        );
-        if (res.success) {
-          setSuccessMsg('Account registered successfully! Welcome to Mr Bun & Brew.');
-          setTimeout(() => {
-            closeAuthModal();
-          }, 600);
-        } else {
-          setError(res.error || 'Registration failed. Please check your details.');
-        }
-        return;
-      }
-
-      const res = await sendOtp(cleanPhone);
-      if (res.success) {
-        setLoginDevOtp(res.devOtp || null);
-        setLoginOtpStep('otp');
-        setLoginCountdown(30);
-        setSuccessMsg(`OTP sent to +91 ${cleanPhone} via MSG91 SMS`);
-      } else {
-        setError(res.error || 'Failed to send login OTP.');
-      }
-    } catch (err: any) {
-      setError('Failed to reach authentication service.');
-    } finally {
-      setIsSubmitting(false);
-    }
+    await handleMsg91WidgetLogin();
   };
 
   // Quick OTP Login: Step 2 (Verify OTP)
@@ -817,15 +773,6 @@ export const AuthModal: React.FC = () => {
                             <ArrowRight className="w-4 h-4" />
                           </>
                         )}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isSubmitting}
-                        onClick={handleMsg91WidgetLogin}
-                        className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-2 transition shadow-sm"
-                      >
-                        <ShieldCheck className="w-4 h-4" />
-                        <span>{isSubmitting ? 'Verifying OTP...' : 'Quick Verify with MSG91 OTP Widget'}</span>
                       </button>
                     </form>
                   ) : (
