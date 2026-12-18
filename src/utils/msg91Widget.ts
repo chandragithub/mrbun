@@ -84,14 +84,34 @@ export async function initMsg91CustomWidget(options: {
 export function sendMsg91Otp(phone: string): Promise<void> {
   return new Promise((resolve, reject) => {
     if (typeof window.sendOtp !== 'function') {
-      return reject(new Error('OTP widget is still loading. Please wait a moment.'));
+      return reject(new Error('OTP service is still loading. Please wait a moment and try again.'));
     }
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        reject(new Error('OTP request timed out. Please complete any captcha if shown and try again.'));
+      }
+    }, 15000);
+
     const cleanDigits = phone.replace(/\D/g, '').slice(-10);
     const identifier = `91${cleanDigits}`;
     window.sendOtp(
       identifier,
-      () => resolve(),
-      (err: any) => reject(new Error((typeof err === 'string' ? err : err?.message) || 'Failed to send OTP'))
+      () => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve();
+        }
+      },
+      (err: any) => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          reject(new Error((typeof err === 'string' ? err : err?.message) || 'Failed to send OTP'));
+        }
+      }
     );
   });
 }

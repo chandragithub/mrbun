@@ -184,7 +184,7 @@ export const AuthModal: React.FC = () => {
       await sendMsg91Otp(cleanPhone);
       setRegStep('otp');
       setResendCountdown(30);
-      setSuccessMsg(`OTP sent to +91 ${cleanPhone} via MSG91`);
+      setSuccessMsg(`OTP sent to +91 ${cleanPhone} via SMS`);
     } catch (err: any) {
       setError(err?.message || 'Error communicating with SMS service.');
     } finally {
@@ -448,7 +448,7 @@ export const AuthModal: React.FC = () => {
                       />
                     </div>
                     <p className="text-[10px] text-slate-400 mt-1">
-                      We will verify this phone number via instant MSG91 SMS before creating your account.
+                      We will verify this phone number via instant SMS verification before creating your account.
                     </p>
                   </div>
 
@@ -537,7 +537,7 @@ export const AuthModal: React.FC = () => {
                     {isSubmitting ? (
                       <>
                         <RotateCcw className="w-4 h-4 animate-spin" />
-                        <span>Sending MSG91 OTP...</span>
+                        <span>Sending OTP...</span>
                       </>
                     ) : (
                       <>
@@ -557,7 +557,7 @@ export const AuthModal: React.FC = () => {
                     </div>
                     <h3 className="text-sm font-black text-amber-950">Authenticate Phone Number</h3>
                     <p className="text-xs text-slate-600">
-                      Enter the 4-digit OTP code sent via MSG91 to{' '}
+                      Enter the 4-digit OTP code sent via SMS to{' '}
                       <span className="font-bold font-mono text-slate-900">+91 {sanitizePhone(phone)}</span>
                     </p>
                     <button
