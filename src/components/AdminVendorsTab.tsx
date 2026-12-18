@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Store, Plus, Trash2, Edit2, Check, Download, Upload, Search } from 'lucide-react';
+import { ConfirmModal } from './ConfirmModal';
 
 export interface MartVendor {
   id: string;
@@ -20,6 +21,11 @@ export const AdminVendorsTab: React.FC = () => {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
+  const [modalState, setModalState] = useState<{
+    isOpen: boolean;
+    message: string;
+    onConfirm: () => void;
+  }>({ isOpen: false, message: '', onConfirm: () => {} });
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -124,33 +130,45 @@ export const AdminVendorsTab: React.FC = () => {
     setNotes(v.notes || '');
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Delete this vendor?')) return;
-    try {
-      const res = await fetch(`/api/mart-vendors/${id}`, {
-        method: 'DELETE',
-        headers: getAuthHeaders(),
-      });
-      const data = await res.json();
-      if (data.success) {
-        flash('Vendor deleted');
-        await loadVendors();
-      }
-    } catch {}
+  const handleDelete = (id: string) => {
+    setModalState({
+      isOpen: true,
+      message: 'Delete this vendor?',
+      onConfirm: async () => {
+        setModalState((prev) => ({ ...prev, isOpen: false }));
+        try {
+          const res = await fetch(`/api/mart-vendors/${id}`, {
+            method: 'DELETE',
+            headers: getAuthHeaders(),
+          });
+          const data = await res.json();
+          if (data.success) {
+            flash('Vendor deleted');
+            await loadVendors();
+          }
+        } catch {}
+      },
+    });
   };
 
-  const handleBulkDelete = async () => {
+  const handleBulkDelete = () => {
     const ids = Object.keys(selectedIds).filter((id) => selectedIds[id]);
     if (ids.length === 0) return;
-    if (!confirm(`Delete ${ids.length} selected vendor(s)?`)) return;
-    for (const id of ids) {
-      try {
-        await fetch(`/api/mart-vendors/${id}`, { method: 'DELETE', headers: getAuthHeaders() });
-      } catch {}
-    }
-    setSelectedIds({});
-    flash('Selected vendors deleted');
-    await loadVendors();
+    setModalState({
+      isOpen: true,
+      message: `Delete ${ids.length} selected vendor(s)?`,
+      onConfirm: async () => {
+        setModalState((prev) => ({ ...prev, isOpen: false }));
+        for (const id of ids) {
+          try {
+            await fetch(`/api/mart-vendors/${id}`, { method: 'DELETE', headers: getAuthHeaders() });
+          } catch {}
+        }
+        setSelectedIds({});
+        flash('Selected vendors deleted');
+        await loadVendors();
+      },
+    });
   };
 
   const handleExportCsv = () => {
@@ -426,6 +444,14 @@ export const AdminVendorsTab: React.FC = () => {
           ))
         )}
       </div>
+      <ConfirmModal
+        isOpen={modalState.isOpen}
+        title="Confirm Delete"
+        message={modalState.message}
+        confirmLabel="Delete"
+        onConfirm={modalState.onConfirm}
+        onCancel={() => setModalState((prev) => ({ ...prev, isOpen: false }))}
+      />
     </div>
   );
 };

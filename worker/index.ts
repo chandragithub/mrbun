@@ -3689,6 +3689,68 @@ export default {
     }
 
     // 8e. QUICK LOGIN VIA OTP
+    if (url.pathname === '/api/auth/verify-msg91-widget' && request.method === 'POST') {
+      await ensureTables(env.DB);
+      try {
+        const body: any = await request.json();
+        const accessToken = String(body.accessToken || body['access-token'] || '').trim();
+        if (!accessToken) {
+          return jsonResponse({ success: false, error: 'Missing MSG91 access token' }, 400);
+        }
+
+        const authKey = env.MSG91_AUTHKEY || env.MSG91_AUTH_KEY;
+        if (!authKey) {
+          return jsonResponse({ success: false, error: 'MSG91_AUTHKEY is not configured on the server' }, 500);
+        }
+
+        const verifyRes = await fetch('https://control.msg91.com/api/v5/widget/verifyAccessToken', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            authkey: authKey,
+            'access-token': accessToken,
+          }),
+        });
+        const verifyData: any = await verifyRes.json().catch(() => ({}));
+        if (!verifyRes.ok || (verifyData.type !== 'success' && verifyData.status !== 'success')) {
+          return jsonResponse({
+            success: false,
+            error: verifyData.message || 'MSG91 OTP verification failed or expired',
+          }, 401);
+        }
+
+        const rawMobile = String(verifyData.message || body.phone || '').replace(/\D/g, '');
+        const cleanPhone = rawMobile.length >= 10 ? rawMobile.slice(-10) : String(body.phone || '').replace(/\D/g, '').slice(-10);
+        if (!cleanPhone) {
+          return jsonResponse({ success: false, error: 'Verified mobile number not found' }, 400);
+        }
+
+        let user: any = await env.DB.prepare('SELECT * FROM users WHERE phone = ? LIMIT 1').bind(cleanPhone).first();
+        if (!user) {
+          const newId = `usr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+          await env.DB.prepare(
+            `INSERT INTO users (id, name, phone, email, role, password_hash) VALUES (?, ?, ?, ?, 'customer', '')`
+          ).bind(newId, `Customer ${cleanPhone.slice(-4)}`, cleanPhone, '').run();
+          user = { id: newId, name: `Customer ${cleanPhone.slice(-4)}`, phone: cleanPhone, email: '', role: 'customer' };
+        }
+
+        const token = await createAuthToken(user, env);
+        return jsonResponse({
+          success: true,
+          token,
+          user: {
+            id: user.id,
+            name: user.name,
+            phone: user.phone,
+            email: user.email || '',
+            role: user.role || 'customer',
+          },
+        });
+      } catch (err: any) {
+        return jsonResponse({ success: false, error: err.message || 'Verification error' }, 500);
+      }
+    }
+
     if (url.pathname === '/api/auth/login-otp' && request.method === 'POST') {
       await ensureTables(env.DB);
       try {

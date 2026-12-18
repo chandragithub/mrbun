@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Trash2, Edit2, ShoppingBag, Tag, Check, X, Upload, Image as ImageIcon } from 'lucide-react';
 import { GroceryCategory, GroceryProduct } from '../pages/GroceryPage';
+import { ConfirmModal } from './ConfirmModal';
 
 const UNIT_OPTIONS = ['kg', 'g', 'pc', 'pack', 'ltr', 'ml', 'dozen', 'box'];
 
@@ -57,6 +58,11 @@ export const AdminGroceryTab: React.FC = () => {
   const [prodDesc, setProdDesc] = useState('');
   const [prodImage, setProdImage] = useState('');
   const [compressingImg, setCompressingImg] = useState(false);
+  const [modalState, setModalState] = useState<{
+    isOpen: boolean;
+    message: string;
+    onConfirm: () => void;
+  }>({ isOpen: false, message: '', onConfirm: () => {} });
 
   const getAuthHeaders = (): HeadersInit => {
     const token = localStorage.getItem('mrbun_token') || '';
@@ -123,21 +129,27 @@ export const AdminGroceryTab: React.FC = () => {
     }
   };
 
-  const handleDeleteCategory = async (id: string) => {
-    if (!confirm('Delete this grocery category?')) return;
-    try {
-      const res = await fetch(`/api/grocery-categories/${id}`, {
-        method: 'DELETE',
-        headers: getAuthHeaders(),
-      });
-      const data = await res.json();
-      if (data.success) {
-        flash('Category deleted');
-        await loadData();
-      }
-    } catch {
-      flash('Failed to delete category');
-    }
+  const handleDeleteCategory = (id: string) => {
+    setModalState({
+      isOpen: true,
+      message: 'Delete this grocery category?',
+      onConfirm: async () => {
+        setModalState((prev) => ({ ...prev, isOpen: false }));
+        try {
+          const res = await fetch(`/api/grocery-categories/${id}`, {
+            method: 'DELETE',
+            headers: getAuthHeaders(),
+          });
+          const data = await res.json();
+          if (data.success) {
+            flash('Category deleted');
+            await loadData();
+          }
+        } catch {
+          flash('Failed to delete category');
+        }
+      },
+    });
   };
 
   const resetProductForm = () => {
@@ -222,21 +234,27 @@ export const AdminGroceryTab: React.FC = () => {
     setProdImage(p.image || '');
   };
 
-  const handleDeleteProduct = async (id: string) => {
-    if (!confirm('Delete this grocery product?')) return;
-    try {
-      const res = await fetch(`/api/grocery-products/${id}`, {
-        method: 'DELETE',
-        headers: getAuthHeaders(),
-      });
-      const data = await res.json();
-      if (data.success) {
-        flash('Product deleted');
-        await loadData();
-      }
-    } catch {
-      flash('Failed to delete product');
-    }
+  const handleDeleteProduct = (id: string) => {
+    setModalState({
+      isOpen: true,
+      message: 'Delete this grocery product?',
+      onConfirm: async () => {
+        setModalState((prev) => ({ ...prev, isOpen: false }));
+        try {
+          const res = await fetch(`/api/grocery-products/${id}`, {
+            method: 'DELETE',
+            headers: getAuthHeaders(),
+          });
+          const data = await res.json();
+          if (data.success) {
+            flash('Product deleted');
+            await loadData();
+          }
+        } catch {
+          flash('Failed to delete product');
+        }
+      },
+    });
   };
 
   return (
@@ -482,6 +500,14 @@ export const AdminGroceryTab: React.FC = () => {
           </div>
         )}
       </div>
+      <ConfirmModal
+        isOpen={modalState.isOpen}
+        title="Confirm Delete"
+        message={modalState.message}
+        confirmLabel="Delete"
+        onConfirm={modalState.onConfirm}
+        onCancel={() => setModalState((prev) => ({ ...prev, isOpen: false }))}
+      />
     </div>
   );
 };

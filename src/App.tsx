@@ -87,6 +87,14 @@ export const MainApp: React.FC = () => {
               element={<GroceryPage />}
             />
             <Route
+              path="/signin"
+              element={<HomePage onCustomizeProduct={(p) => setCustomizingProduct(p)} onOpenPartyModal={() => {}} />}
+            />
+            <Route
+              path="/create_account"
+              element={<HomePage onCustomizeProduct={(p) => setCustomizingProduct(p)} onOpenPartyModal={() => {}} />}
+            />
+            <Route
               path="/parties"
               element={<PartyPage />}
             />

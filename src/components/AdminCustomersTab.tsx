@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Users, Search, MessageCircle, RefreshCw, IndianRupee, ShoppingBag, AlertCircle, Download, Upload, Trash2 } from 'lucide-react';
+import { ConfirmModal } from './ConfirmModal';
 
 interface UserRecord {
   id: string;
@@ -30,6 +31,12 @@ export const AdminCustomersTab: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [refundedIds, setRefundedIds] = useState<Record<string, boolean>>({});
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
+  const [modalState, setModalState] = useState<{
+    isOpen: boolean;
+    mode: 'confirm' | 'alert';
+    message: string;
+    onConfirm: () => void;
+  }>({ isOpen: false, mode: 'confirm', message: '', onConfirm: () => {} });
 
   const getAuthHeaders = (): HeadersInit => {
     const token = localStorage.getItem('mrbun_token') || '';
@@ -165,24 +172,41 @@ export const AdminCustomersTab: React.FC = () => {
         if (data.success) imported++;
       } catch {}
     }
-    alert(`Bulk upload complete: ${imported} customers imported.`);
+    setModalState({
+      isOpen: true,
+      mode: 'alert',
+      message: `Bulk upload complete: ${imported} customers imported.`,
+      onConfirm: () => setModalState((prev) => ({ ...prev, isOpen: false })),
+    });
     await loadData();
   };
 
-  const handleDeleteUser = async (userId: string, name: string) => {
+  const handleDeleteUser = (userId: string, name: string) => {
     if (userId.startsWith('guest-')) {
-      alert('Guest order records cannot be deleted here.');
+      setModalState({
+        isOpen: true,
+        mode: 'alert',
+        message: 'Guest order records cannot be deleted here.',
+        onConfirm: () => setModalState((prev) => ({ ...prev, isOpen: false })),
+      });
       return;
     }
-    if (!confirm(`Delete customer "${name}"?`)) return;
-    try {
-      const res = await fetch(`/api/users/${userId}`, {
-        method: 'DELETE',
-        headers: getAuthHeaders(),
-      });
-      const data = await res.json();
-      if (data.success) await loadData();
-    } catch {}
+    setModalState({
+      isOpen: true,
+      mode: 'confirm',
+      message: `Delete customer "${name}"?`,
+      onConfirm: async () => {
+        setModalState((prev) => ({ ...prev, isOpen: false }));
+        try {
+          const res = await fetch(`/api/users/${userId}`, {
+            method: 'DELETE',
+            headers: getAuthHeaders(),
+          });
+          const data = await res.json();
+          if (data.success) await loadData();
+        } catch {}
+      },
+    });
   };
 
   const selectableIds = customerSummaries
@@ -203,20 +227,27 @@ export const AdminCustomersTab: React.FC = () => {
     }
   };
 
-  const handleBulkDelete = async () => {
+  const handleBulkDelete = () => {
     const idsToDelete = selectableIds.filter((id) => selectedIds[id]);
     if (idsToDelete.length === 0) return;
-    if (!confirm(`Delete ${idsToDelete.length} selected customer(s)?`)) return;
-    for (const id of idsToDelete) {
-      try {
-        await fetch(`/api/users/${id}`, {
-          method: 'DELETE',
-          headers: getAuthHeaders(),
-        });
-      } catch {}
-    }
-    setSelectedIds({});
-    await loadData();
+    setModalState({
+      isOpen: true,
+      mode: 'confirm',
+      message: `Delete ${idsToDelete.length} selected customer(s)?`,
+      onConfirm: async () => {
+        setModalState((prev) => ({ ...prev, isOpen: false }));
+        for (const id of idsToDelete) {
+          try {
+            await fetch(`/api/users/${id}`, {
+              method: 'DELETE',
+              headers: getAuthHeaders(),
+            });
+          } catch {}
+        }
+        setSelectedIds({});
+        await loadData();
+      },
+    });
   };
 
   return (
@@ -411,6 +442,15 @@ export const AdminCustomersTab: React.FC = () => {
           ))}
         </div>
       )}
+      <ConfirmModal
+        isOpen={modalState.isOpen}
+        mode={modalState.mode}
+        title={modalState.mode === 'confirm' ? 'Confirm Delete' : 'Notice'}
+        message={modalState.message}
+        confirmLabel="Delete"
+        onConfirm={modalState.onConfirm}
+        onCancel={() => setModalState((prev) => ({ ...prev, isOpen: false }))}
+      />
     </div>
   );
 };

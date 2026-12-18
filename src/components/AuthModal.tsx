@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { 
   X, Lock, Mail, User as UserIcon, Phone, MapPin, 
   Sparkles, CheckCircle2, ShieldCheck, ArrowRight, 
@@ -6,6 +7,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
+import { openMsg91DefaultOtpWidget } from '../utils/msg91Widget';
 
 const isLocalDevelopment = 
   (typeof window !== 'undefined' && 
@@ -27,7 +29,11 @@ export const AuthModal: React.FC = () => {
   const { settings } = useSettings();
   const requireOtp = settings.requireOtpVerification !== false;
   
-  const [mode, setMode] = useState<'login' | 'register'>(authModalMode || 'login');
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [mode, setMode] = useState<'login' | 'register'>(
+    location.pathname === '/create_account' ? 'register' : (authModalMode || 'login')
+  );
   
   // Registration States
   const [regStep, setRegStep] = useState<'form' | 'otp'>('form');
@@ -236,6 +242,44 @@ export const AuthModal: React.FC = () => {
     }
   };
 
+  const handleMsg91WidgetLogin = async () => {
+    setError('');
+    setIsSubmitting(true);
+    try {
+      await openMsg91DefaultOtpWidget({
+        phone: loginPhone,
+        onSuccess: async (accessToken) => {
+          try {
+            const res = await fetch('/api/auth/verify-msg91-widget', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ accessToken, phone: loginPhone }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success || !data.token) {
+              setError(data.error || 'OTP verification failed on server. Please retry.');
+              setIsSubmitting(false);
+              return;
+            }
+            localStorage.setItem('mrbun_token', data.token);
+            localStorage.setItem('mrbun_user', JSON.stringify(data.user));
+            window.location.reload();
+          } catch {
+            setError('Network error verifying OTP. Please try again.');
+            setIsSubmitting(false);
+          }
+        },
+        onError: (msg) => {
+          setError(msg);
+          setIsSubmitting(false);
+        },
+      });
+    } catch (err: any) {
+      setError(err?.message || 'Could not open MSG91 OTP widget.');
+      setIsSubmitting(false);
+    }
+  };
+
   // Quick OTP Login: Step 1 (Send OTP)
   const handleSendLoginOtp = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -350,7 +394,7 @@ export const AuthModal: React.FC = () => {
           <div className="flex bg-black/25 p-1 rounded-xl mt-3 max-w-xs mx-auto text-xs font-bold border border-white/10">
             <button
               type="button"
-              onClick={() => { setMode('login'); setError(null); setSuccessMsg(null); }}
+              onClick={() => { setMode('login'); setError(null); setSuccessMsg(null); navigate('/signin', { replace: true }); }}
               className={`flex-1 py-1.5 rounded-lg transition ${
                 mode === 'login' ? 'bg-white text-amber-900 shadow-sm' : 'text-amber-100 hover:text-white'
               }`}
@@ -359,7 +403,7 @@ export const AuthModal: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => { setMode('register'); setRegStep('form'); setError(null); setSuccessMsg(null); }}
+              onClick={() => { setMode('register'); setRegStep('form'); setError(null); setSuccessMsg(null); navigate('/create_account', { replace: true }); }}
               className={`flex-1 py-1.5 rounded-lg transition ${
                 mode === 'register' ? 'bg-white text-amber-900 shadow-sm' : 'text-amber-100 hover:text-white'
               }`}
@@ -773,6 +817,15 @@ export const AuthModal: React.FC = () => {
                             <ArrowRight className="w-4 h-4" />
                           </>
                         )}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isSubmitting}
+                        onClick={handleMsg91WidgetLogin}
+                        className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-extrabold flex items-center justify-center gap-2 transition shadow-sm"
+                      >
+                        <ShieldCheck className="w-4 h-4" />
+                        <span>{isSubmitting ? 'Verifying OTP...' : 'Quick Verify with MSG91 OTP Widget'}</span>
                       </button>
                     </form>
                   ) : (

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { MapPin, Plus, Trash2, Edit2, Check } from 'lucide-react';
+import { ConfirmModal } from './ConfirmModal';
 
 export interface DeliveryZone {
   id: string;
@@ -24,6 +25,11 @@ export const AdminDeliveryZonesTab: React.FC = () => {
   const [deliveryFee, setDeliveryFee] = useState('30');
   const [minOrderAmount, setMinOrderAmount] = useState('0');
   const [freeAbove, setFreeAbove] = useState('499');
+  const [modalState, setModalState] = useState<{
+    isOpen: boolean;
+    message: string;
+    onConfirm: () => void;
+  }>({ isOpen: false, message: '', onConfirm: () => {} });
 
   const getAuthHeaders = (): HeadersInit => {
     const token = localStorage.getItem('mrbun_token') || '';
@@ -109,21 +115,27 @@ export const AdminDeliveryZonesTab: React.FC = () => {
     setFreeAbove(String(z.free_delivery_above));
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Delete this delivery pin code zone?')) return;
-    try {
-      const res = await fetch(`/api/delivery-zones/${id}`, {
-        method: 'DELETE',
-        headers: getAuthHeaders(),
-      });
-      const data = await res.json();
-      if (data.success) {
-        flash('Delivery zone deleted');
-        await loadZones();
-      }
-    } catch {
-      flash('Failed to delete zone');
-    }
+  const handleDelete = (id: string) => {
+    setModalState({
+      isOpen: true,
+      message: 'Delete this delivery pin code zone?',
+      onConfirm: async () => {
+        setModalState((prev) => ({ ...prev, isOpen: false }));
+        try {
+          const res = await fetch(`/api/delivery-zones/${id}`, {
+            method: 'DELETE',
+            headers: getAuthHeaders(),
+          });
+          const data = await res.json();
+          if (data.success) {
+            flash('Delivery zone deleted');
+            await loadZones();
+          }
+        } catch {
+          flash('Failed to delete zone');
+        }
+      },
+    });
   };
 
   return (
@@ -270,6 +282,14 @@ export const AdminDeliveryZonesTab: React.FC = () => {
           </div>
         )}
       </div>
+      <ConfirmModal
+        isOpen={modalState.isOpen}
+        title="Confirm Delete"
+        message={modalState.message}
+        confirmLabel="Delete"
+        onConfirm={modalState.onConfirm}
+        onCancel={() => setModalState((prev) => ({ ...prev, isOpen: false }))}
+      />
     </div>
   );
 };
