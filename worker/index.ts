@@ -3697,8 +3697,8 @@ export default {
         const newPassword = String(body.newPassword || '');
         const cleanPhone = String(body.phone || '').replace(/\D/g, '').slice(-10);
 
-        if (!accessToken || cleanPhone.length !== 10 || newPassword.length < 4) {
-          return jsonResponse({ success: false, error: 'Valid phone, OTP token, and password (min 4 chars) are required' }, 400);
+        if (!accessToken || !/^[6-9]\d{9}$/.test(cleanPhone) || newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {
+          return jsonResponse({ success: false, error: 'Valid 10-digit mobile number, OTP token, and strong password (min 8 chars with letters & numbers) are required' }, 400);
         }
 
         const authKey = env.MSG91_AUTHKEY || env.MSG91_AUTH_KEY;
@@ -3771,8 +3771,8 @@ export default {
 
         const rawMobile = String(verifyData.message || body.phone || '').replace(/\D/g, '');
         const cleanPhone = rawMobile.length >= 10 ? rawMobile.slice(-10) : String(body.phone || '').replace(/\D/g, '').slice(-10);
-        if (!cleanPhone) {
-          return jsonResponse({ success: false, error: 'Verified mobile number not found' }, 400);
+        if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+          return jsonResponse({ success: false, error: 'Valid verified 10-digit mobile number is required' }, 400);
         }
 
         let user: any = await env.DB.prepare('SELECT * FROM users WHERE phone = ? LIMIT 1').bind(cleanPhone).first();
