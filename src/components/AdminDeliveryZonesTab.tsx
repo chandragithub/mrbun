@@ -7,6 +7,7 @@ export interface DeliveryZone {
   area_name: string;
   max_km: number;
   delivery_fee: number;
+  min_order_amount?: number;
   free_delivery_above: number;
   is_active: number;
 }
@@ -21,6 +22,7 @@ export const AdminDeliveryZonesTab: React.FC = () => {
   const [areaName, setAreaName] = useState('');
   const [maxKm, setMaxKm] = useState('5');
   const [deliveryFee, setDeliveryFee] = useState('30');
+  const [minOrderAmount, setMinOrderAmount] = useState('0');
   const [freeAbove, setFreeAbove] = useState('499');
 
   const getAuthHeaders = (): HeadersInit => {
@@ -61,6 +63,7 @@ export const AdminDeliveryZonesTab: React.FC = () => {
     setAreaName('');
     setMaxKm('5');
     setDeliveryFee('30');
+    setMinOrderAmount('0');
     setFreeAbove('499');
   };
 
@@ -78,6 +81,7 @@ export const AdminDeliveryZonesTab: React.FC = () => {
           area_name: areaName.trim(),
           max_km: Number(maxKm || 5),
           delivery_fee: Number(deliveryFee || 0),
+          min_order_amount: Number(minOrderAmount || 0),
           free_delivery_above: Number(freeAbove || 0),
           is_active: 1,
         }),
@@ -101,6 +105,7 @@ export const AdminDeliveryZonesTab: React.FC = () => {
     setAreaName(z.area_name);
     setMaxKm(String(z.max_km));
     setDeliveryFee(String(z.delivery_fee));
+    setMinOrderAmount(String(z.min_order_amount ?? 0));
     setFreeAbove(String(z.free_delivery_above));
   };
 
@@ -145,7 +150,7 @@ export const AdminDeliveryZonesTab: React.FC = () => {
         <h3 className="text-sm font-extrabold text-slate-800">
           {editingId ? 'Edit Delivery Zone' : 'Add New Delivery Pin Code'}
         </h3>
-        <form onSubmit={handleSave} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <form onSubmit={handleSave} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
           <input
             type="text"
             value={pincode}
@@ -179,6 +184,14 @@ export const AdminDeliveryZonesTab: React.FC = () => {
             placeholder="Delivery Fee (₹)"
             className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
             required
+          />
+          <input
+            type="number"
+            step="1"
+            value={minOrderAmount}
+            onChange={(e) => setMinOrderAmount(e.target.value)}
+            placeholder="Min Order Price (₹)"
+            className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
           />
           <input
             type="number"
@@ -231,7 +244,7 @@ export const AdminDeliveryZonesTab: React.FC = () => {
                     <span className="font-mono text-amber-700">{z.pincode}</span> — {z.area_name}
                   </p>
                   <p className="text-xs text-slate-600 mt-0.5">
-                    Up to <strong>{z.max_km} km</strong> • Fee: <strong>₹{z.delivery_fee}</strong> • Free above <strong>₹{z.free_delivery_above}</strong>
+                    Up to <strong>{z.max_km} km</strong> • Fee: <strong>₹{z.delivery_fee}</strong> • Min Order: <strong>₹{z.min_order_amount ?? 0}</strong> • Free above <strong>₹{z.free_delivery_above}</strong>
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">

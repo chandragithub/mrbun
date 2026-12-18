@@ -1993,11 +1993,13 @@ export default {
             area_name TEXT NOT NULL,
             max_km REAL DEFAULT 5,
             delivery_fee REAL DEFAULT 30,
+            min_order_amount REAL DEFAULT 0,
             free_delivery_above REAL DEFAULT 499,
             is_active INTEGER DEFAULT 1,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
           )
         `).run();
+        try { await env.DB.prepare(`ALTER TABLE delivery_zones ADD COLUMN min_order_amount REAL DEFAULT 0`).run(); } catch {}
       } catch (e) {
         console.error('ensure delivery_zones error:', e);
       }
@@ -2029,14 +2031,15 @@ export default {
             : '';
           const id = idFromPath || String(body.id || `dz-${pincode}-${Date.now()}`);
           await env.DB.prepare(
-            `INSERT OR REPLACE INTO delivery_zones (id, pincode, area_name, max_km, delivery_fee, free_delivery_above, is_active)
-             VALUES (?, ?, ?, ?, ?, ?, ?)`
+            `INSERT OR REPLACE INTO delivery_zones (id, pincode, area_name, max_km, delivery_fee, min_order_amount, free_delivery_above, is_active)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
           ).bind(
             id,
             pincode,
             areaName,
             Number(body.max_km ?? 5),
             Number(body.delivery_fee ?? 30),
+            Number(body.min_order_amount ?? 0),
             Number(body.free_delivery_above ?? 499),
             body.is_active === 0 || body.is_active === false ? 0 : 1
           ).run();

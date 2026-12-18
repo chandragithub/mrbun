@@ -5,6 +5,7 @@ import { AdminCustomersTab } from '../components/AdminCustomersTab';
 import { AdminVendorsTab } from '../components/AdminVendorsTab';
 import { 
   Database, 
+  Menu, 
   ShoppingBag, 
   PartyPopper, 
   Clock, 
@@ -1563,288 +1564,105 @@ export const AdminPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Management Navigation Tabs with Responsive Kebab Settings Menu (No Scrollbars) */}
+      {/* Management Navigation Bar + Right Slide-Over Drawer */}
       <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm">
-        <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/70 p-2 gap-1.5 relative z-30 rounded-t-3xl text-xs font-bold">
-          
-          {/* Visible Primary Operational Tabs */}
-          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-            {/* Orders */}
+        <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/70 px-3 py-2.5 gap-2 relative z-30 rounded-t-3xl text-xs font-bold">
+          <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
+            <span className="px-3 py-2 rounded-2xl bg-amber-500 text-white shadow-sm flex items-center gap-1.5 whitespace-nowrap">
+              <ChefHat className="w-4 h-4 shrink-0" />
+              <span className="capitalize">{activeTab === "mart" ? "Grocery & Mart" : activeTab === "delivery" ? "Delivery Zones" : activeTab}</span>
+            </span>
             <button
-              onClick={() => { setActiveTab('orders'); setIsKebabOpen(false); }}
-              className={`py-2 px-3 sm:px-3.5 rounded-2xl transition flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 ${
-                activeTab === 'orders'
-                  ? 'bg-amber-500 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
+              onClick={() => setActiveTab("orders")}
+              className={`hidden md:flex py-2 px-3 rounded-2xl transition items-center gap-1.5 whitespace-nowrap ${activeTab === "orders" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
             >
-              <ShoppingBag className="w-4 h-4" />
-              <span>Food Orders ({orders.length})</span>
-              {pendingOrders.length > 0 && (
-                <span className="bg-red-600 text-white text-[10px] font-black px-1.5 py-0.2 rounded-full">
-                  {pendingOrders.length}
-                </span>
-              )}
+              <ShoppingBag className="w-3.5 h-3.5" />
+              <span>Orders ({orders.length})</span>
             </button>
-
-            {/* Parties */}
             <button
-              onClick={() => { setActiveTab('parties'); setIsKebabOpen(false); }}
-              className={`py-2 px-3 sm:px-3.5 rounded-2xl transition flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 ${
-                activeTab === 'parties'
-                  ? 'bg-amber-500 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
+              onClick={() => setActiveTab("menu")}
+              className={`hidden md:flex py-2 px-3 rounded-2xl transition items-center gap-1.5 whitespace-nowrap ${activeTab === "menu" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
             >
-              <PartyPopper className="w-4 h-4" />
-              <span>Parties ({parties.length})</span>
-              {pendingParties.length > 0 && (
-                <span className="bg-red-600 text-white text-[10px] font-black px-1.5 py-0.2 rounded-full">
-                  {pendingParties.length}
-                </span>
-              )}
+              <ChefHat className="w-3.5 h-3.5" />
+              <span>Menu ({products.length})</span>
             </button>
-
-            {/* Contact Inquiries */}
             <button
-              onClick={() => { setActiveTab('messages'); setIsKebabOpen(false); }}
-              className={`py-2 px-3 sm:px-3.5 rounded-2xl transition flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 ${
-                activeTab === 'messages'
-                  ? 'bg-amber-500 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
+              onClick={() => setActiveTab("mart")}
+              className={`hidden lg:flex py-2 px-3 rounded-2xl transition items-center gap-1.5 whitespace-nowrap ${activeTab === "mart" ? "bg-emerald-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}
             >
-              <MessageSquare className="w-4 h-4" />
-              <span>Inquiries ({contactMessages.length})</span>
-              {newContactMessages.length > 0 && (
-                <span className="bg-amber-600 text-white text-[10px] font-black px-1.5 py-0.2 rounded-full">
-                  {newContactMessages.length}
-                </span>
-              )}
-            </button>
-
-            {/* Dynamic Menu */}
-            <button
-              onClick={() => { setActiveTab('menu'); setIsKebabOpen(false); }}
-              className={`py-2 px-3 sm:px-3.5 rounded-2xl transition items-center justify-center gap-1.5 whitespace-nowrap shrink-0 hidden sm:flex ${
-                activeTab === 'menu'
-                  ? 'bg-amber-500 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              <ChefHat className="w-4 h-4" />
-              <span>Dynamic Menu ({products.length})</span>
-            </button>
-
-            {/* Grocery & Mart */}
-            <button
-              onClick={() => { setActiveTab('mart'); setIsKebabOpen(false); }}
-              className={`py-2 px-3 sm:px-3.5 rounded-2xl transition items-center justify-center gap-1.5 whitespace-nowrap shrink-0 flex ${
-                activeTab === 'mart'
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              <ShoppingBag className="w-4 h-4" />
-              <span>Grocery &amp; Mart</span>
-            </button>
-
-            {/* Delivery Zones */}
-            <button
-              onClick={() => { setActiveTab('delivery'); setIsKebabOpen(false); }}
-              className={`py-2 px-3 sm:px-3.5 rounded-2xl transition items-center justify-center gap-1.5 whitespace-nowrap shrink-0 flex ${
-                activeTab === 'delivery'
-                  ? 'bg-amber-500 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              <Bike className="w-4 h-4" />
-              <span>Delivery Zones</span>
-            </button>
-
-            {/* Customers & Promotions */}
-            <button
-              onClick={() => { setActiveTab('customers'); setIsKebabOpen(false); }}
-              className={`py-2 px-3 sm:px-3.5 rounded-2xl transition items-center justify-center gap-1.5 whitespace-nowrap shrink-0 flex ${
-                activeTab === 'customers'
-                  ? 'bg-amber-500 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              <Users className="w-4 h-4" />
-              <span>Customers</span>
-            </button>
-
-            {/* Mart Vendors */}
-            <button
-              onClick={() => { setActiveTab('vendors'); setIsKebabOpen(false); }}
-              className={`py-2 px-3 sm:px-3.5 rounded-2xl transition items-center justify-center gap-1.5 whitespace-nowrap shrink-0 flex ${
-                activeTab === 'vendors'
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              <Store className="w-4 h-4" />
-              <span>Vendors</span>
-            </button>
-
-            {/* Offers & Promos */}
-            <button
-              onClick={() => { setActiveTab('offers'); setIsKebabOpen(false); }}
-              className={`py-2 px-3 sm:px-3.5 rounded-2xl transition items-center justify-center gap-1.5 whitespace-nowrap shrink-0 hidden md:flex ${
-                activeTab === 'offers'
-                  ? 'bg-amber-500 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              <Tag className="w-4 h-4" />
-              <span>Offers ({offers.length})</span>
-            </button>
-
-            {/* Outlets */}
-            <button
-              onClick={() => { setActiveTab('outlets'); setIsKebabOpen(false); }}
-              className={`py-2 px-3 sm:px-3.5 rounded-2xl transition items-center justify-center gap-1.5 whitespace-nowrap shrink-0 hidden xl:flex ${
-                activeTab === 'outlets'
-                  ? 'bg-amber-500 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-              }`}
-            >
-              <Building2 className="w-4 h-4" />
-              <span>Outlets ({outlets.length})</span>
+              <ShoppingBag className="w-3.5 h-3.5" />
+              <span>Mart</span>
             </button>
           </div>
 
-          {/* Kebab Menu at the End for Available Settings */}
-          <div className="relative shrink-0 ml-auto" ref={kebabRef}>
-            <button
-              type="button"
-              onClick={() => setIsKebabOpen(!isKebabOpen)}
-              className={`py-2 px-3 sm:px-3.5 rounded-2xl transition flex items-center justify-center gap-1.5 whitespace-nowrap text-xs font-bold border ${
-                isSettingActive
-                  ? 'bg-amber-500 text-white border-amber-600 shadow-sm'
-                  : isKebabOpen
-                  ? 'bg-slate-200 text-slate-900 border-slate-300'
-                  : 'text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-100 border-slate-200 shadow-xs'
-              }`}
-              title="Click to view all available settings"
-              aria-label="Available Settings and Tools"
-            >
-              {activeSettingTab ? (
-                <>
-                  <activeSettingTab.icon className="w-4 h-4 shrink-0" />
-                  <span className="max-w-[110px] sm:max-w-[160px] truncate">{activeSettingTab.label}</span>
-                </>
-              ) : (
-                <>
-                  <Sliders className="w-4 h-4 text-slate-500 shrink-0" />
-                  <span className="hidden sm:inline">Settings</span>
-                </>
-              )}
-              <MoreVertical className={`w-4 h-4 shrink-0 transition-transform ${isKebabOpen ? 'rotate-90' : ''}`} />
-            </button>
-
-            {/* Kebab Dropdown Panel */}
-            {isKebabOpen && (
-              <div className="absolute right-0 top-full mt-2 w-72 sm:w-84 bg-white rounded-2xl shadow-2xl border border-slate-200 p-2 z-50 animate-in fade-in zoom-in-95 duration-150">
-                <div className="px-3 py-2 border-b border-slate-100 flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
-                    <Sliders className="w-3.5 h-3.5 text-amber-500" />
-                    <span className="text-[11px] font-black uppercase tracking-wider text-slate-700">
-                      Available Settings &amp; Tools
-                    </span>
-                  </div>
-                  <button
-                    onClick={() => setIsKebabOpen(false)}
-                    className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                <div className="py-1.5 space-y-1 max-h-[380px] overflow-y-auto">
-                  {settingsTabsList.map(item => {
-                    const isActive = activeTab === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        onClick={() => {
-                          setActiveTab(item.id);
-                          setIsKebabOpen(false);
-                        }}
-                        className={`w-full text-left px-3 py-2.5 rounded-xl transition flex items-center gap-3 text-xs ${
-                          isActive
-                            ? 'bg-amber-500 text-white font-black shadow-xs'
-                            : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900'
-                        }`}
-                      >
-                        <div className={`p-1.5 rounded-lg shrink-0 ${isActive ? 'bg-amber-600/50 text-white' : 'bg-slate-100 text-slate-600'}`}>
-                          <item.icon className="w-4 h-4" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="font-bold truncate">{item.label}</p>
-                          <p className={`text-[10px] truncate ${isActive ? 'text-amber-100' : 'text-slate-400'}`}>
-                            {item.subLabel}
-                          </p>
-                        </div>
-                        {item.count !== undefined && (
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
-                            isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
-                          }`}>
-                            {item.count}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-
-                  {/* Responsive Overflow Section (Shown on smaller screens) */}
-                  <div className="xl:hidden pt-2 border-t border-slate-100 mt-2">
-                    <p className="px-3 pb-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                      More Management Tabs
-                    </p>
-                    {overflowTabsList.map(item => {
-                      const isActive = activeTab === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          onClick={() => {
-                            setActiveTab(item.id);
-                            setIsKebabOpen(false);
-                          }}
-                          className={`w-full text-left px-3 py-2 rounded-xl transition flex items-center gap-3 text-xs ${
-                            isActive
-                              ? 'bg-amber-500 text-white font-black shadow-xs'
-                              : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900'
-                          }`}
-                        >
-                          <div className={`p-1.5 rounded-lg shrink-0 ${isActive ? 'bg-amber-600/50 text-white' : 'bg-slate-100 text-slate-600'}`}>
-                            <item.icon className="w-4 h-4" />
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <p className="font-bold truncate">{item.label}</p>
-                            <p className={`text-[10px] truncate ${isActive ? 'text-amber-100' : 'text-slate-400'}`}>
-                              {item.subLabel}
-                            </p>
-                          </div>
-                          {item.count !== undefined && (
-                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
-                              isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
-                            }`}>
-                              {item.count}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
+          <button
+            type="button"
+            onClick={() => setIsKebabOpen(true)}
+            className="px-3.5 py-2 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white flex items-center gap-2 whitespace-nowrap shrink-0 shadow-sm transition"
+          >
+            <Menu className="w-4 h-4" />
+            <span>Menu</span>
+          </button>
         </div>
 
-        {/* TAB 1: FOOD ORDERS */}
+        {/* Right Slide-Over Navigation Drawer */}
+        {isKebabOpen && (
+          <div className="fixed inset-0 z-50 flex justify-end">
+            <div
+              className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs"
+              onClick={() => setIsKebabOpen(false)}
+            />
+            <div className="relative z-10 w-80 max-w-[85vw] bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col">
+              <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 bg-slate-50">
+                <div className="flex items-center gap-2">
+                  <ChefHat className="w-4 h-4 text-amber-600" />
+                  <span className="text-sm font-black text-slate-900">Admin Navigation</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsKebabOpen(false)}
+                  className="p-1.5 rounded-xl text-slate-500 hover:bg-slate-200 transition"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto p-3 space-y-1.5 text-xs font-bold">
+                {[
+                  { id: "orders", label: `Food Orders (${orders.length})`, icon: ShoppingBag },
+                  { id: "parties", label: `Parties (${parties.length})`, icon: PartyPopper },
+                  { id: "messages", label: `Inquiries (${contactMessages.length})`, icon: MessageSquare },
+                  { id: "menu", label: `Dynamic Menu (${products.length})`, icon: ChefHat },
+                  { id: "mart", label: "Grocery & Mart", icon: ShoppingBag },
+                  { id: "delivery", label: "Delivery Zones", icon: Bike },
+                  { id: "customers", label: "Customers & Promos", icon: Users },
+                  { id: "vendors", label: "Mart Vendors", icon: Store },
+                  { id: "offers", label: `Offers (${offers.length})`, icon: Tag },
+                  { id: "outlets", label: `Outlets (${outlets.length})`, icon: Building2 },
+                  ...settingsTabsList,
+                  ...overflowTabsList,
+                ].map((item: any) => {
+                  const IconComp = item.icon || Menu;
+                  const isActive = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveTab(item.id);
+                        setIsKebabOpen(false);
+                      }}
+                      className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl transition text-left ${isActive ? "bg-amber-500 text-white shadow-sm" : "text-slate-700 hover:bg-slate-100"}`}
+                    >
+                      <IconComp className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
         {activeTab === 'orders' && (
           <div className="p-4 sm:p-6 space-y-4">
             

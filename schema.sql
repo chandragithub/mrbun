@@ -333,6 +333,7 @@ CREATE TABLE IF NOT EXISTS delivery_zones (
     area_name TEXT NOT NULL,
     max_km REAL DEFAULT 5,
     delivery_fee REAL DEFAULT 30,
+    min_order_amount REAL DEFAULT 0,
     free_delivery_above REAL DEFAULT 499,
     is_active INTEGER DEFAULT 1,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
