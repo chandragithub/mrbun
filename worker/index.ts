@@ -3734,7 +3734,10 @@ export default {
           user = { id: newId, name: `Customer ${cleanPhone.slice(-4)}`, phone: cleanPhone, email: '', role: 'customer' };
         }
 
-        const token = await createAuthToken(user, env);
+        const token = await generateToken(
+          { id: user.id, role: user.role || 'customer', phone: user.phone },
+          env.AUTH_SECRET || 'mrbun-secret'
+        );
         return jsonResponse({
           success: true,
           token,
