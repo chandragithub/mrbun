@@ -36,6 +36,21 @@ CREATE TABLE IF NOT EXISTS categories (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 14. Mart Vendors (Bulk Grocery/Mart Orders & Vendor-Specific Discounts)
+CREATE TABLE IF NOT EXISTS mart_vendors (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    contact_person TEXT,
+    phone TEXT NOT NULL,
+    email TEXT,
+    gst_number TEXT,
+    discount_percent REAL DEFAULT 0,
+    total_orders INTEGER DEFAULT 0,
+    total_order_value REAL DEFAULT 0,
+    notes TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS products (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -65,7 +80,24 @@ CREATE TABLE IF NOT EXISTS offers (
     discount_value REAL NOT NULL,
     min_order_amount REAL DEFAULT 0,
     max_discount REAL,
+    offer_scope TEXT DEFAULT 'cafe', -- 'cafe' or 'mart'
+    target_category TEXT DEFAULT 'all', -- 'all' or specific category id
     is_active INTEGER DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 14. Mart Vendors (Bulk Grocery/Mart Orders & Vendor-Specific Discounts)
+CREATE TABLE IF NOT EXISTS mart_vendors (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    contact_person TEXT,
+    phone TEXT NOT NULL,
+    email TEXT,
+    gst_number TEXT,
+    discount_percent REAL DEFAULT 0,
+    total_orders INTEGER DEFAULT 0,
+    total_order_value REAL DEFAULT 0,
+    notes TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -206,6 +238,21 @@ CREATE TABLE IF NOT EXISTS franchise_models (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 14. Mart Vendors (Bulk Grocery/Mart Orders & Vendor-Specific Discounts)
+CREATE TABLE IF NOT EXISTS mart_vendors (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    contact_person TEXT,
+    phone TEXT NOT NULL,
+    email TEXT,
+    gst_number TEXT,
+    discount_percent REAL DEFAULT 0,
+    total_orders INTEGER DEFAULT 0,
+    total_order_value REAL DEFAULT 0,
+    notes TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- 9. Customer Food & Service Reviews
 CREATE TABLE IF NOT EXISTS reviews (
     id TEXT PRIMARY KEY,
@@ -236,5 +283,72 @@ CREATE TABLE IF NOT EXISTS contact_messages (
     message TEXT NOT NULL,
     sent_to_email TEXT DEFAULT 'contact@mrbun.in',
     status TEXT DEFAULT 'new',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 12. Grocery, Bakery, Cool Drinks & Frozen Mart Tables (Separate from Main Food Menu)
+CREATE TABLE IF NOT EXISTS grocery_categories (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    icon TEXT DEFAULT '🛒',
+    description TEXT,
+    order_index INTEGER DEFAULT 0,
+    is_active INTEGER DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 14. Mart Vendors (Bulk Grocery/Mart Orders & Vendor-Specific Discounts)
+CREATE TABLE IF NOT EXISTS mart_vendors (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    contact_person TEXT,
+    phone TEXT NOT NULL,
+    email TEXT,
+    gst_number TEXT,
+    discount_percent REAL DEFAULT 0,
+    total_orders INTEGER DEFAULT 0,
+    total_order_value REAL DEFAULT 0,
+    notes TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS grocery_products (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    category TEXT NOT NULL,
+    description TEXT,
+    price REAL NOT NULL,
+    original_price REAL,
+    unit TEXT DEFAULT '1 pack',
+    stock_qty INTEGER DEFAULT 50,
+    is_available INTEGER DEFAULT 1,
+    image TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 13. Delivery Zones (Pin Code, KM Range, Per-Pin Delivery Fee & Free Delivery Threshold)
+CREATE TABLE IF NOT EXISTS delivery_zones (
+    id TEXT PRIMARY KEY,
+    pincode TEXT NOT NULL,
+    area_name TEXT NOT NULL,
+    max_km REAL DEFAULT 5,
+    delivery_fee REAL DEFAULT 30,
+    free_delivery_above REAL DEFAULT 499,
+    is_active INTEGER DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 14. Mart Vendors (Bulk Grocery/Mart Orders & Vendor-Specific Discounts)
+CREATE TABLE IF NOT EXISTS mart_vendors (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    contact_person TEXT,
+    phone TEXT NOT NULL,
+    email TEXT,
+    gst_number TEXT,
+    discount_percent REAL DEFAULT 0,
+    total_orders INTEGER DEFAULT 0,
+    total_order_value REAL DEFAULT 0,
+    notes TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );

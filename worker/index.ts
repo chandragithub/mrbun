@@ -565,6 +565,19 @@ async function ensureTables(db: any) {
         notes TEXT,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
+      CREATE TABLE IF NOT EXISTS pending_approvals (
+        id TEXT PRIMARY KEY,
+        entity_type TEXT NOT NULL,
+        action TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        submitted_by_id TEXT,
+        submitted_by_name TEXT,
+        submitted_by_role TEXT,
+        status TEXT DEFAULT 'pending',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
       CREATE TABLE IF NOT EXISTS offers (
         id TEXT PRIMARY KEY,
         code TEXT UNIQUE NOT NULL,
@@ -1339,6 +1352,121 @@ export default {
       }
     }
 
+    // 1d. OWNER/ADMIN APPROVAL QUEUE FOR EMPLOYEE MENU & OUTLET CHANGES
+    if (url.pathname === '/api/approvals' || url.pathname.startsWith('/api/approvals/')) {
+      await ensureTables(env.DB);
+      const auth = await requireAuth(request, env, ['admin', 'manager']);
+      if (auth.response) return auth.response;
+
+      if (request.method === 'GET') {
+        try {
+          if (env.DB) {
+            const { results } = await env.DB.prepare('SELECT * FROM pending_approvals ORDER BY created_at DESC').all();
+            const approvals = (results || []).map((r: any) => ({
+              id: r.id,
+              entityType: r.entity_type,
+              action: r.action,
+              entityId: r.entity_id,
+              title: r.title,
+              payload: r.payload_json ? JSON.parse(r.payload_json) : {},
+              submittedByName: r.submitted_by_name || 'Staff',
+              submittedByRole: r.submitted_by_role || 'manager',
+              status: r.status || 'pending',
+              createdAt: r.created_at
+            }));
+            return jsonResponse({ success: true, approvals });
+          }
+          return jsonResponse({ success: true, approvals: [] });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message, approvals: [] }, 500);
+        }
+      }
+
+      if (request.method === 'POST' && url.pathname.endsWith('/approve')) {
+        if (auth.user.role !== 'admin' && auth.user.role !== 'owner') {
+          return jsonResponse({ success: false, error: 'Only Owner/Admin can approve changes.' }, 403);
+        }
+        const id = url.pathname.split('/')[3];
+        try {
+          if (env.DB) {
+            const row: any = await env.DB.prepare('SELECT * FROM pending_approvals WHERE id = ?').bind(id).first();
+            if (!row) return jsonResponse({ success: false, error: 'Approval request not found.' }, 404);
+            const payload = JSON.parse(row.payload_json || '{}');
+            if (row.entity_type === 'product') {
+              await env.DB.prepare(`
+                INSERT INTO products (
+                  id, name, category, description, price, original_price,
+                  is_veg, spicy_level, rating, reviews_count, image,
+                  is_popular, is_new, tags, options_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                  name = excluded.name, category = excluded.category, description = excluded.description,
+                  price = excluded.price, original_price = excluded.original_price, is_veg = excluded.is_veg,
+                  spicy_level = excluded.spicy_level, image = excluded.image, is_popular = excluded.is_popular,
+                  is_new = excluded.is_new, tags = excluded.tags, options_json = excluded.options_json
+              `).bind(
+                payload.id || row.entity_id,
+                payload.name,
+                payload.category,
+                payload.description || '',
+                Number(payload.price || 0),
+                payload.originalPrice ? Number(payload.originalPrice) : null,
+                payload.isVeg ? 1 : 0,
+                payload.spicyLevel ?? 1,
+                payload.rating ?? 4.8,
+                payload.reviewsCount ?? 1,
+                payload.image || '',
+                payload.isPopular ? 1 : 0,
+                payload.isNew ? 1 : 0,
+                JSON.stringify(payload.tags || []),
+                JSON.stringify(payload.options || null)
+              ).run();
+            } else if (row.entity_type === 'outlet') {
+              await env.DB.prepare(`
+                INSERT INTO outlets (
+                  id, name, type, address, landmark, phone, timings,
+                  status, image, features_json, seating_capacity, is_flagship
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                  name = excluded.name, type = excluded.type, address = excluded.address,
+                  landmark = excluded.landmark, phone = excluded.phone, timings = excluded.timings,
+                  status = excluded.status, image = excluded.image, features_json = excluded.features_json,
+                  seating_capacity = excluded.seating_capacity, is_flagship = excluded.is_flagship
+              `).bind(
+                payload.id || row.entity_id,
+                payload.name,
+                payload.type || 'Dine-In • Takeaway',
+                payload.address,
+                payload.landmark || '',
+                payload.phone || '9476088111',
+                payload.timings || '11:00 AM – 11:00 PM',
+                payload.status || 'Open Now',
+                payload.image || '',
+                JSON.stringify(payload.features || []),
+                payload.seatingCapacity || '30 Guests',
+                payload.isFlagship ? 1 : 0
+              ).run();
+            }
+            await env.DB.prepare('UPDATE pending_approvals SET status = "approved" WHERE id = ?').bind(id).run();
+          }
+          return jsonResponse({ success: true, message: 'Approved and published live.' });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+
+      if (request.method === 'POST' && url.pathname.endsWith('/reject')) {
+        if (auth.user.role !== 'admin' && auth.user.role !== 'owner') {
+          return jsonResponse({ success: false, error: 'Only Owner/Admin can reject changes.' }, 403);
+        }
+        const id = url.pathname.split('/')[3];
+        if (env.DB) {
+          await env.DB.prepare('UPDATE pending_approvals SET status = "rejected" WHERE id = ?').bind(id).run();
+        }
+        return jsonResponse({ success: true, message: 'Change request rejected.' });
+      }
+    }
+
     // 2. FEATURE 3: DYNAMIC MENU PRODUCTS (CRUD in D1)
     if (url.pathname === '/api/products' || url.pathname.startsWith('/api/products/')) {
       await ensureTables(env.DB);
@@ -1445,6 +1573,32 @@ export default {
         try {
           const p: any = await request.json();
           const prodId = p.id || `prod-${Date.now()}`;
+
+          // If submitted by non-admin/non-owner employee, queue for Owner/Admin approval
+          if (auth.user.role !== 'admin' && auth.user.role !== 'owner') {
+            if (env.DB) {
+              const existing = await env.DB.prepare('SELECT id FROM products WHERE id = ?').bind(prodId).first();
+              const approvalId = `apr-${Date.now()}`;
+              await env.DB.prepare(`
+                INSERT INTO pending_approvals (id, entity_type, action, entity_id, title, payload_json, submitted_by_id, submitted_by_name, submitted_by_role, status)
+                VALUES (?, 'product', ?, ?, ?, ?, ?, ?, ?, 'pending')
+              `).bind(
+                approvalId,
+                existing ? 'update' : 'create',
+                prodId,
+                p.name || 'Menu Item',
+                JSON.stringify({ ...p, id: prodId }),
+                auth.user.id || '',
+                auth.user.name || auth.user.email || 'Staff',
+                auth.user.role || 'manager'
+              ).run();
+            }
+            return jsonResponse({
+              success: true,
+              pendingApproval: true,
+              message: 'Menu change submitted for Owner/Admin approval before going live.'
+            });
+          }
           const tagsStr = Array.isArray(p.tags) ? p.tags.join(',') : (p.tags || '');
 
           if (env.DB) {
@@ -1643,9 +1797,356 @@ export default {
       }
     }
 
+    // 2B. GROCERY, BAKERY, COOL DRINKS & FROZEN MART (Separate from Main Food Menu)
+    if (url.pathname === '/api/grocery-categories' || url.pathname.startsWith('/api/grocery-categories/')) {
+      try {
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS grocery_categories (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            icon TEXT DEFAULT '🛒',
+            description TEXT,
+            order_index INTEGER DEFAULT 0,
+            is_active INTEGER DEFAULT 1,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        `).run();
+
+        const countRes = await env.DB.prepare('SELECT COUNT(*) as cnt FROM grocery_categories').first<{ cnt: number }>();
+        if ((countRes?.cnt || 0) === 0) {
+          const defaults = [
+            { id: 'bakery-buns', name: 'Bakery & Buns', icon: '🥐', description: 'Fresh burger buns, sourdough loaves & bakery items', order_index: 1 },
+            { id: 'cool-drinks', name: 'Cool Drinks', icon: '🥤', description: 'Chilled sodas, juices, energy drinks & water', order_index: 2 },
+            { id: 'frozen', name: 'Frozen Items', icon: '🧊', description: 'Frozen patties, fries, nuggets & ice creams', order_index: 3 },
+            { id: 'grocery', name: 'Other Grocery', icon: '🛒', description: 'Sauces, spices, snacks & daily essentials', order_index: 4 },
+          ];
+          for (const cat of defaults) {
+            await env.DB.prepare(
+              'INSERT OR IGNORE INTO grocery_categories (id, name, icon, description, order_index, is_active) VALUES (?, ?, ?, ?, ?, 1)'
+            ).bind(cat.id, cat.name, cat.icon, cat.description, cat.order_index).run();
+          }
+        }
+      } catch (e) {
+        console.error('ensure grocery_categories error:', e);
+      }
+
+      if (request.method === 'GET') {
+        try {
+          const { results } = await env.DB.prepare(
+            'SELECT * FROM grocery_categories ORDER BY order_index ASC, created_at ASC'
+          ).all();
+          return jsonResponse({ success: true, categories: results || [] });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+
+      const auth = await requireAuth(request, env, ['admin', 'owner', 'employee']);
+      if ('error' in auth) return auth.error;
+
+      if (request.method === 'POST') {
+        try {
+          const body: any = await request.json();
+          const name = String(body.name || '').trim();
+          if (!name) return jsonResponse({ success: false, error: 'Category name is required' }, 400);
+          const id = String(body.id || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `cat-${Date.now()}`);
+          await env.DB.prepare(
+            'INSERT OR REPLACE INTO grocery_categories (id, name, icon, description, order_index, is_active) VALUES (?, ?, ?, ?, ?, ?)'
+          ).bind(
+            id,
+            name,
+            String(body.icon || '🛒'),
+            String(body.description || ''),
+            Number(body.order_index || 0),
+            body.is_active === 0 || body.is_active === false ? 0 : 1
+          ).run();
+          return jsonResponse({ success: true, id });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+
+      if (request.method === 'DELETE') {
+        try {
+          const id = url.pathname.replace('/api/grocery-categories/', '').replace(/\/$/, '').trim();
+          if (!id) return jsonResponse({ success: false, error: 'Category ID required' }, 400);
+          await env.DB.prepare('DELETE FROM grocery_categories WHERE id = ?').bind(id).run();
+          return jsonResponse({ success: true });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+    }
+
+    if (url.pathname === '/api/grocery-products' || url.pathname.startsWith('/api/grocery-products/')) {
+      try {
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS grocery_products (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            category TEXT NOT NULL,
+            description TEXT,
+            price REAL NOT NULL,
+            original_price REAL,
+            unit TEXT DEFAULT '1 pack',
+            stock_qty INTEGER DEFAULT 50,
+            is_available INTEGER DEFAULT 1,
+            image TEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        `).run();
+      } catch (e) {
+        console.error('ensure grocery_products error:', e);
+      }
+
+      if (request.method === 'GET') {
+        try {
+          const { results } = await env.DB.prepare(
+            'SELECT * FROM grocery_products ORDER BY created_at DESC'
+          ).all();
+          return jsonResponse({ success: true, products: results || [] });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+
+      const auth = await requireAuth(request, env, ['admin', 'owner', 'employee']);
+      if ('error' in auth) return auth.error;
+
+      if (request.method === 'POST') {
+        try {
+          const body: any = await request.json();
+          const name = String(body.name || '').trim();
+          const category = String(body.category || '').trim();
+          const price = Number(body.price);
+          if (!name || !category || Number.isNaN(price)) {
+            return jsonResponse({ success: false, error: 'Name, category, and valid price are required' }, 400);
+          }
+          const id = String(body.id || `groc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
+          await env.DB.prepare(
+            `INSERT INTO grocery_products (id, name, category, description, price, original_price, unit, stock_qty, is_available, image)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ).bind(
+            id,
+            name,
+            category,
+            String(body.description || ''),
+            price,
+            body.original_price ? Number(body.original_price) : null,
+            String(body.unit || '1 pack'),
+            Number(body.stock_qty ?? 50),
+            body.is_available === 0 || body.is_available === false ? 0 : 1,
+            String(body.image || 'https://images.unsplash.com/photo-1542838132-92c53300491e?w=600&auto=format&fit=crop')
+          ).run();
+          return jsonResponse({ success: true, id });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+
+      if (request.method === 'PUT') {
+        try {
+          const id = url.pathname.replace('/api/grocery-products/', '').replace(/\/$/, '').trim();
+          if (!id) return jsonResponse({ success: false, error: 'Product ID required' }, 400);
+          const body: any = await request.json();
+          await env.DB.prepare(
+            `UPDATE grocery_products
+             SET name = ?, category = ?, description = ?, price = ?, original_price = ?, unit = ?, stock_qty = ?, is_available = ?, image = ?
+             WHERE id = ?`
+          ).bind(
+            String(body.name || ''),
+            String(body.category || ''),
+            String(body.description || ''),
+            Number(body.price || 0),
+            body.original_price ? Number(body.original_price) : null,
+            String(body.unit || '1 pack'),
+            Number(body.stock_qty ?? 50),
+            body.is_available === 0 || body.is_available === false ? 0 : 1,
+            String(body.image || ''),
+            id
+          ).run();
+          return jsonResponse({ success: true });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+
+      if (request.method === 'DELETE') {
+        try {
+          const id = url.pathname.replace('/api/grocery-products/', '').replace(/\/$/, '').trim();
+          if (!id) return jsonResponse({ success: false, error: 'Product ID required' }, 400);
+          await env.DB.prepare('DELETE FROM grocery_products WHERE id = ?').bind(id).run();
+          return jsonResponse({ success: true });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+    }
+
+    // 2C. DELIVERY ZONES (Pin Code, KM Range, Per-Pin Fee & Free Delivery Threshold)
+    if (url.pathname === '/api/delivery-zones' || url.pathname.startsWith('/api/delivery-zones/')) {
+      try {
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS delivery_zones (
+            id TEXT PRIMARY KEY,
+            pincode TEXT NOT NULL,
+            area_name TEXT NOT NULL,
+            max_km REAL DEFAULT 5,
+            delivery_fee REAL DEFAULT 30,
+            free_delivery_above REAL DEFAULT 499,
+            is_active INTEGER DEFAULT 1,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        `).run();
+      } catch (e) {
+        console.error('ensure delivery_zones error:', e);
+      }
+
+      if (request.method === 'GET') {
+        try {
+          const { results } = await env.DB.prepare(
+            'SELECT * FROM delivery_zones ORDER BY pincode ASC, area_name ASC'
+          ).all();
+          return jsonResponse({ success: true, zones: results || [] });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+
+      const auth = await requireAuth(request, env, ['admin', 'owner', 'manager', 'employee']);
+      if ('error' in auth) return auth.error;
+
+      if (request.method === 'POST' || request.method === 'PUT') {
+        try {
+          const body: any = await request.json();
+          const pincode = String(body.pincode || '').trim();
+          const areaName = String(body.area_name || '').trim();
+          if (!pincode || !areaName) {
+            return jsonResponse({ success: false, error: 'Pin code and area name are required' }, 400);
+          }
+          const idFromPath = url.pathname.startsWith('/api/delivery-zones/')
+            ? url.pathname.replace('/api/delivery-zones/', '').replace(/\/$/, '').trim()
+            : '';
+          const id = idFromPath || String(body.id || `dz-${pincode}-${Date.now()}`);
+          await env.DB.prepare(
+            `INSERT OR REPLACE INTO delivery_zones (id, pincode, area_name, max_km, delivery_fee, free_delivery_above, is_active)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`
+          ).bind(
+            id,
+            pincode,
+            areaName,
+            Number(body.max_km ?? 5),
+            Number(body.delivery_fee ?? 30),
+            Number(body.free_delivery_above ?? 499),
+            body.is_active === 0 || body.is_active === false ? 0 : 1
+          ).run();
+          return jsonResponse({ success: true, id });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+
+      if (request.method === 'DELETE') {
+        try {
+          const id = url.pathname.replace('/api/delivery-zones/', '').replace(/\/$/, '').trim();
+          if (!id) return jsonResponse({ success: false, error: 'Zone ID required' }, 400);
+          await env.DB.prepare('DELETE FROM delivery_zones WHERE id = ?').bind(id).run();
+          return jsonResponse({ success: true });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+    }
+
+    // 2D. MART VENDORS (Bulk Grocery/Mart Orders & Vendor Discounts)
+    if (url.pathname === '/api/mart-vendors' || url.pathname.startsWith('/api/mart-vendors/')) {
+      try {
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS mart_vendors (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            contact_person TEXT,
+            phone TEXT NOT NULL,
+            email TEXT,
+            gst_number TEXT,
+            discount_percent REAL DEFAULT 0,
+            total_orders INTEGER DEFAULT 0,
+            total_order_value REAL DEFAULT 0,
+            notes TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        `).run();
+      } catch (e) {
+        console.error('ensure mart_vendors error:', e);
+      }
+
+      const auth = await requireAuth(request, env, ['admin', 'owner', 'manager', 'employee']);
+      if ('error' in auth) return auth.error;
+
+      if (request.method === 'GET') {
+        try {
+          const { results } = await env.DB.prepare(
+            'SELECT * FROM mart_vendors ORDER BY created_at DESC'
+          ).all();
+          return jsonResponse({ success: true, vendors: results || [] });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+
+      if (request.method === 'POST' || request.method === 'PUT') {
+        try {
+          const body: any = await request.json();
+          const name = String(body.name || '').trim();
+          const phone = String(body.phone || '').trim();
+          if (!name || !phone) {
+            return jsonResponse({ success: false, error: 'Vendor name and phone are required' }, 400);
+          }
+          const idFromPath = url.pathname.startsWith('/api/mart-vendors/')
+            ? url.pathname.replace('/api/mart-vendors/', '').replace(/\/$/, '').trim()
+            : '';
+          const id = idFromPath || String(body.id || `vnd-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
+          await env.DB.prepare(
+            `INSERT OR REPLACE INTO mart_vendors
+             (id, name, contact_person, phone, email, gst_number, discount_percent, total_orders, total_order_value, notes)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ).bind(
+            id,
+            name,
+            String(body.contact_person || ''),
+            phone,
+            String(body.email || ''),
+            String(body.gst_number || ''),
+            Number(body.discount_percent ?? 0),
+            Number(body.total_orders ?? 0),
+            Number(body.total_order_value ?? 0),
+            String(body.notes || '')
+          ).run();
+          return jsonResponse({ success: true, id });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+
+      if (request.method === 'DELETE') {
+        try {
+          const id = url.pathname.replace('/api/mart-vendors/', '').replace(/\/$/, '').trim();
+          if (!id) return jsonResponse({ success: false, error: 'Vendor ID required' }, 400);
+          await env.DB.prepare('DELETE FROM mart_vendors WHERE id = ?').bind(id).run();
+          return jsonResponse({ success: true });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+    }
+
     // 3. FEATURE 4: DYNAMIC OFFERS & DISCOUNTS (CRUD in D1)
     if (url.pathname === '/api/offers' || url.pathname.startsWith('/api/offers/')) {
       await ensureTables(env.DB);
+      if (env.DB) {
+        try { await env.DB.prepare(`ALTER TABLE offers ADD COLUMN offer_scope TEXT DEFAULT 'cafe'`).run(); } catch {}
+        try { await env.DB.prepare(`ALTER TABLE offers ADD COLUMN target_category TEXT DEFAULT 'all'`).run(); } catch {}
+      }
 
       if (request.method === 'GET') {
         try {
@@ -1661,6 +2162,8 @@ export default {
                 discountValue: r.discount_value,
                 minOrderAmount: r.min_order_amount || 0,
                 maxDiscount: r.max_discount,
+                offerScope: r.offer_scope || 'cafe',
+                targetCategory: r.target_category || 'all',
                 isActive: r.is_active === 1
               }));
               return jsonResponse({ success: true, offers: mapped });
@@ -1673,7 +2176,7 @@ export default {
       }
 
       if (request.method === 'POST') {
-        const auth = await requireAuth(request, env, ['admin', 'manager']);
+        const auth = await requireAuth(request, env, ['admin', 'owner', 'manager', 'employee']);
         if (auth.response) return auth.response;
 
         try {
@@ -1685,8 +2188,8 @@ export default {
             await env.DB.prepare(`
               INSERT INTO offers (
                 id, code, title, description, discount_type, discount_value,
-                min_order_amount, max_discount, is_active
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                min_order_amount, max_discount, offer_scope, target_category, is_active
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
               ON CONFLICT(id) DO UPDATE SET
                 code = excluded.code,
                 title = excluded.title,
@@ -1695,6 +2198,8 @@ export default {
                 discount_value = excluded.discount_value,
                 min_order_amount = excluded.min_order_amount,
                 max_discount = excluded.max_discount,
+                offer_scope = excluded.offer_scope,
+                target_category = excluded.target_category,
                 is_active = excluded.is_active
             `).bind(
               offerId,
@@ -1705,6 +2210,8 @@ export default {
               o.discountValue || 0,
               o.minOrderAmount || 0,
               o.maxDiscount || null,
+              o.offerScope || 'cafe',
+              o.targetCategory || 'all',
               o.isActive ? 1 : 0
             ).run();
           }
@@ -1821,6 +2328,32 @@ export default {
             : [];
           const seatingCapacity = (o.seatingCapacity || '').toString().trim();
           const isFlagship = Boolean(o.isFlagship);
+
+          // If submitted by non-admin/non-owner employee, queue for Owner/Admin approval
+          if (auth.user.role !== 'admin' && auth.user.role !== 'owner') {
+            if (env.DB) {
+              const existing = await env.DB.prepare('SELECT id FROM outlets WHERE id = ?').bind(outletId).first();
+              const approvalId = `apr-${Date.now()}`;
+              await env.DB.prepare(`
+                INSERT INTO pending_approvals (id, entity_type, action, entity_id, title, payload_json, submitted_by_id, submitted_by_name, submitted_by_role, status)
+                VALUES (?, 'outlet', ?, ?, ?, ?, ?, ?, ?, 'pending')
+              `).bind(
+                approvalId,
+                existing ? 'update' : 'create',
+                outletId,
+                name,
+                JSON.stringify({ ...o, id: outletId, name, type, address, landmark, phone, timings, status, image, features: featuresList, seatingCapacity, isFlagship }),
+                auth.user.id || '',
+                auth.user.name || auth.user.email || 'Staff',
+                auth.user.role || 'manager'
+              ).run();
+            }
+            return jsonResponse({
+              success: true,
+              pendingApproval: true,
+              message: 'Outlet change submitted for Owner/Admin approval before going live.'
+            });
+          }
 
           if (env.DB) {
             await seedDefaultOutletsIfEmpty();
@@ -2533,7 +3066,7 @@ export default {
       }
 
       if (request.method === 'POST') {
-        const auth = await requireAuth(request, env, ['admin', 'manager']);
+        const auth = await requireAuth(request, env, ['admin', 'owner', 'manager', 'employee']);
         if (auth.response) return auth.response;
 
         try {

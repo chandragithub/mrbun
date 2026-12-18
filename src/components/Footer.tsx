@@ -54,16 +54,21 @@ export const Footer: React.FC = () => {
               Your favorite destination for artisan sourdough pizzas, double smash brioche burgers, grilled club toasties, thick shakes, and complete party catering packages.
             </p>
 
-            {/* Official Statutory Badge */}
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-1.5 max-w-sm">
-              <div className="flex items-center gap-2 text-white text-xs font-bold">
-                <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                <span>Food Safety &amp; Standards Authority of India</span>
-              </div>
-              <p className="text-[11px] text-slate-400">
-                FSSAI License No: <span className="font-mono font-bold text-amber-400 tracking-wider">{settings.fssaiLicense}</span>
-              </p>
-              <p className="text-[10px] text-emerald-400 font-medium">✓ 100% Certified Safe &amp; Fresh Ingredients</p>
+            {/* Tourist Friendly Badge */}
+            <div>
+              <a
+                href="https://tourist.com/p/141215?s=website"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-block"
+              >
+                <img
+                  src="https://badge.tourist.com/badge/141215.svg?variant=featured&theme=light&msg=discount&d=15&lang=en&v=2"
+                  height={60}
+                  alt="Tourist Friendly – up to 15% off with Tourist Card"
+                  style={{ border: 0, height: '60px', width: 'auto', maxWidth: 'none' }}
+                />
+              </a>
             </div>
           </div>
 

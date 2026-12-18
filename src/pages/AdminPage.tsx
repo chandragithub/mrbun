@@ -1,4 +1,8 @@
 import React, { useState, useEffect } from 'react';
+import { AdminGroceryTab } from '../components/AdminGroceryTab';
+import { AdminDeliveryZonesTab } from '../components/AdminDeliveryZonesTab';
+import { AdminCustomersTab } from '../components/AdminCustomersTab';
+import { AdminVendorsTab } from '../components/AdminVendorsTab';
 import { 
   Database, 
   ShoppingBag, 
@@ -69,7 +73,8 @@ import {
   UserRole,
   ContactMessage,
   CustomizationPreset,
-  ExpenseItem
+  ExpenseItem,
+  PendingApproval
 } from '../types';
 
 export const AdminPage: React.FC = () => {
@@ -99,7 +104,7 @@ export const AdminPage: React.FC = () => {
   } = useSettings();
   const { showConfirm, showAlert } = useDialog();
   
-  const [activeTab, setActiveTab] = useState<'orders' | 'parties' | 'packages' | 'franchise' | 'brand' | 'menu' | 'offers' | 'outlets' | 'payments' | 'team' | 'messages' | 'db' | 'finance'>('orders');
+  const [activeTab, setActiveTab] = useState<'orders' | 'parties' | 'packages' | 'franchise' | 'brand' | 'menu' | 'mart' | 'delivery' | 'customers' | 'vendors' | 'offers' | 'outlets' | 'payments' | 'team' | 'messages' | 'db' | 'finance' | 'approvals'>('orders');
   const [orders, setOrders] = useState<Order[]>([]);
   const [parties, setParties] = useState<PartyOrderBooking[]>([]);
   const [contactMessages, setContactMessages] = useState<ContactMessage[]>([]);
@@ -242,6 +247,7 @@ export const AdminPage: React.FC = () => {
     notes: ''
   });
   const [isSavingExpense, setIsSavingExpense] = useState(false);
+  const [pendingApprovals, setPendingApprovals] = useState<PendingApproval[]>([]);
 
   useEffect(() => {
     dbService.getCustomizationPresets().then((presets) => {
@@ -249,6 +255,9 @@ export const AdminPage: React.FC = () => {
     });
     dbService.getExpenses().then((exps) => {
       setExpenses(exps);
+    });
+    dbService.getPendingApprovals().then((aprs) => {
+      setPendingApprovals(aprs);
     });
   }, []);
 
@@ -826,6 +835,8 @@ export const AdminPage: React.FC = () => {
       discountValue: Number(offerForm.discountValue),
       minOrderAmount: Number(offerForm.minOrderAmount || 0),
       maxDiscount: offerForm.maxDiscount ? Number(offerForm.maxDiscount) : undefined,
+      offerScope: (offerForm as any).offerScope || 'cafe',
+      targetCategory: (offerForm as any).targetCategory || 'all',
       isActive: offerForm.isActive ?? true
     };
 
@@ -1300,6 +1311,7 @@ export const AdminPage: React.FC = () => {
     { id: 'brand' as const, label: '1. Store Settings & About Us', subLabel: 'Logo, Phone, Email & Legal', icon: ImageIcon },
     { id: 'team' as const, label: '7. Team & Staff', subLabel: `Manage roles (${usersList.length} members)`, icon: Users, count: usersList.length },
     { id: 'finance' as const, label: '8. Finance & Departments', subLabel: 'Budget, Expenses & Profit', icon: TrendingUp },
+    { id: 'approvals' as const, label: 'Approvals Queue', subLabel: `Pending (${pendingApprovals.filter(a => a.status === 'pending').length})`, icon: CheckCircle2, count: pendingApprovals.filter(a => a.status === 'pending').length },
     { id: 'packages' as const, label: 'Celebration Packages', subLabel: `Party Combos (${packages.length})`, icon: Sparkles, count: packages.length },
     { id: 'franchise' as const, label: 'Franchise Formats', subLabel: `Investment Models (${franchiseModels.length})`, icon: Store, count: franchiseModels.length },
     { id: 'db' as const, label: 'Cloudflare D1 Database', subLabel: 'SQLite Edge Architecture', icon: Server }
@@ -1622,6 +1634,58 @@ export const AdminPage: React.FC = () => {
             >
               <ChefHat className="w-4 h-4" />
               <span>Dynamic Menu ({products.length})</span>
+            </button>
+
+            {/* Grocery & Mart */}
+            <button
+              onClick={() => { setActiveTab('mart'); setIsKebabOpen(false); }}
+              className={`py-2 px-3 sm:px-3.5 rounded-2xl transition items-center justify-center gap-1.5 whitespace-nowrap shrink-0 flex ${
+                activeTab === 'mart'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+              }`}
+            >
+              <ShoppingBag className="w-4 h-4" />
+              <span>Grocery &amp; Mart</span>
+            </button>
+
+            {/* Delivery Zones */}
+            <button
+              onClick={() => { setActiveTab('delivery'); setIsKebabOpen(false); }}
+              className={`py-2 px-3 sm:px-3.5 rounded-2xl transition items-center justify-center gap-1.5 whitespace-nowrap shrink-0 flex ${
+                activeTab === 'delivery'
+                  ? 'bg-amber-500 text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+              }`}
+            >
+              <Bike className="w-4 h-4" />
+              <span>Delivery Zones</span>
+            </button>
+
+            {/* Customers & Promotions */}
+            <button
+              onClick={() => { setActiveTab('customers'); setIsKebabOpen(false); }}
+              className={`py-2 px-3 sm:px-3.5 rounded-2xl transition items-center justify-center gap-1.5 whitespace-nowrap shrink-0 flex ${
+                activeTab === 'customers'
+                  ? 'bg-amber-500 text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+              }`}
+            >
+              <Users className="w-4 h-4" />
+              <span>Customers</span>
+            </button>
+
+            {/* Mart Vendors */}
+            <button
+              onClick={() => { setActiveTab('vendors'); setIsKebabOpen(false); }}
+              className={`py-2 px-3 sm:px-3.5 rounded-2xl transition items-center justify-center gap-1.5 whitespace-nowrap shrink-0 flex ${
+                activeTab === 'vendors'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+              }`}
+            >
+              <Store className="w-4 h-4" />
+              <span>Vendors</span>
             </button>
 
             {/* Offers & Promos */}
@@ -2923,6 +2987,14 @@ export const AdminPage: React.FC = () => {
         )}
 
         {/* TAB 5: 4. SET OFFERS DYNAMICALLY (PERCENTAGE & FLAT CASH BENEFIT) */}
+        {activeTab === 'mart' && <AdminGroceryTab />}
+
+        {activeTab === 'delivery' && <AdminDeliveryZonesTab />}
+
+        {activeTab === 'customers' && <AdminCustomersTab />}
+
+        {activeTab === 'vendors' && <AdminVendorsTab />}
+
         {activeTab === 'offers' && (
           <div className="p-6 space-y-6">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -3796,6 +3868,84 @@ export const AdminPage: React.FC = () => {
           );
         })()}
 
+        {/* TAB: OWNER/ADMIN APPROVALS QUEUE */}
+        {activeTab === 'approvals' && (
+          <div className="space-y-4 animate-in fade-in">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-black text-slate-900">Employee Change Approvals</h3>
+                <p className="text-xs text-slate-500">Menu &amp; outlet changes submitted by staff wait here until Owner/Admin approves them to go live.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => dbService.getPendingApprovals().then(setPendingApprovals)}
+                className="text-xs font-bold px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700"
+              >
+                Refresh Queue
+              </button>
+            </div>
+
+            {pendingApprovals.length === 0 ? (
+              <div className="text-center py-12 text-xs text-slate-400">No pending employee menu or outlet changes.</div>
+            ) : (
+              <div className="space-y-3">
+                {pendingApprovals.map(apr => (
+                  <div key={apr.id} className="p-4 rounded-2xl border border-slate-200 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
+                          apr.status === 'pending' ? 'bg-amber-100 text-amber-800' : apr.status === 'approved' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
+                        }`}>
+                          {apr.status}
+                        </span>
+                        <span className="text-[11px] font-bold uppercase text-indigo-700">{apr.entityType} • {apr.action}</span>
+                      </div>
+                      <p className="text-sm font-black text-slate-900">{apr.title}</p>
+                      <p className="text-[11px] text-slate-500">Submitted by {apr.submittedByName} ({apr.submittedByRole})</p>
+                    </div>
+                    {apr.status === 'pending' && (
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await dbService.approvePendingChange(apr.id);
+                              setPendingApprovals(prev => prev.map(x => x.id === apr.id ? { ...x, status: 'approved' } : x));
+                              loadData();
+                              showNotification(`✅ "${apr.title}" approved and published live!`);
+                            } catch (err: any) {
+                              await showAlert(err?.message || 'Failed to approve change.');
+                            }
+                          }}
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold px-4 py-2 rounded-xl"
+                        >
+                          Approve &amp; Go Live
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!await showConfirm(`Reject "${apr.title}"?`)) return;
+                            try {
+                              await dbService.rejectPendingChange(apr.id);
+                              setPendingApprovals(prev => prev.map(x => x.id === apr.id ? { ...x, status: 'rejected' } : x));
+                              showNotification(`✕ "${apr.title}" rejected.`);
+                            } catch (err: any) {
+                              await showAlert(err?.message || 'Failed to reject change.');
+                            }
+                          }}
+                          className="bg-red-50 hover:bg-red-100 text-red-600 text-xs font-extrabold px-4 py-2 rounded-xl"
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* TAB 8: CLOUDFLARE D1 ARCHITECTURE */}
         {activeTab === 'db' && (
           <div className="p-6 space-y-4 font-mono text-xs">
@@ -4397,6 +4547,41 @@ export const AdminPage: React.FC = () => {
 
             <form onSubmit={handleSaveOfferForm} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Offer Section (Café vs Mart)</label>
+                  <select
+                    value={(offerForm as any).offerScope || 'cafe'}
+                    onChange={(e) => setOfferForm(prev => ({ ...prev, offerScope: e.target.value, targetCategory: 'all' } as any))}
+                    className="w-full text-xs font-bold px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"
+                  >
+                    <option value="cafe">🍔 Café (Food Menu)</option>
+                    <option value="mart">🛒 Mart (Grocery / Bakery / Frozen / Drinks)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Target Category</label>
+                  <select
+                    value={(offerForm as any).targetCategory || 'all'}
+                    onChange={(e) => setOfferForm(prev => ({ ...prev, targetCategory: e.target.value } as any))}
+                    className="w-full text-xs font-bold px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"
+                  >
+                    <option value="all">All Categories in {((offerForm as any).offerScope || 'cafe') === 'mart' ? 'Mart' : 'Café'}</option>
+                    {((offerForm as any).offerScope || 'cafe') === 'mart' ? (
+                      <>
+                        <option value="bakery-buns">🥐 Bakery &amp; Buns</option>
+                        <option value="cool-drinks">🥤 Cool Drinks</option>
+                        <option value="frozen">🧊 Frozen Items</option>
+                        <option value="grocery">🛒 Other Grocery</option>
+                      </>
+                    ) : (
+                      categories.map((c: any) => (
+                        <option key={c.id} value={c.id}>{c.icon} {c.name}</option>
+                      ))
+                    )}
+                  </select>
+                </div>
+
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">Coupon Promo Code</label>
                   <input 

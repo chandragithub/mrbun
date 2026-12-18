@@ -5,6 +5,7 @@ import {
   CategoryItem,
   CustomizationPreset,
   ExpenseItem,
+  PendingApproval,
   User, 
   NotificationDispatch,
   StoreSettings,
@@ -675,6 +676,35 @@ export const dbService = {
     });
     if (!res.success || res.data?.success === false) {
       throw new Error(res.data?.error || res.error || 'Failed to delete expense.');
+    }
+    return true;
+  },
+
+  // 2e. Owner/Admin Approvals for Employee Menu & Outlet Changes
+  getPendingApprovals: async (): Promise<PendingApproval[]> => {
+    const res = await apiCall<{ success: boolean; approvals?: PendingApproval[] }>('/api/approvals');
+    if (res.success && Array.isArray(res.data?.approvals)) {
+      return res.data.approvals;
+    }
+    return [];
+  },
+
+  approvePendingChange: async (id: string): Promise<boolean> => {
+    const res = await apiCall<{ success: boolean; error?: string }>(`/api/approvals/${encodeURIComponent(id)}/approve`, {
+      method: 'POST'
+    });
+    if (!res.success || res.data?.success === false) {
+      throw new Error(res.data?.error || res.error || 'Failed to approve change.');
+    }
+    return true;
+  },
+
+  rejectPendingChange: async (id: string): Promise<boolean> => {
+    const res = await apiCall<{ success: boolean; error?: string }>(`/api/approvals/${encodeURIComponent(id)}/reject`, {
+      method: 'POST'
+    });
+    if (!res.success || res.data?.success === false) {
+      throw new Error(res.data?.error || res.error || 'Failed to reject change.');
     }
     return true;
   },

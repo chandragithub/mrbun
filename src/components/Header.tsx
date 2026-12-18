@@ -30,6 +30,22 @@ export const Header: React.FC = () => {
   const { settings } = useSettings();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
+  const [hasMartProducts, setHasMartProducts] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/grocery-products')
+      .then((res) => res.json())
+      .then((data) => {
+        if (active && data?.success && Array.isArray(data.products)) {
+          setHasMartProducts(data.products.some((p: any) => p.is_available !== 0));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   const userDropdownRef = useRef<HTMLDivElement>(null);
 
   const navigate = useNavigate();
@@ -167,20 +183,16 @@ export const Header: React.FC = () => {
               <NavLink to="/menu" className={navLinkClass}>
                 Menu
               </NavLink>
-              <NavLink to="/parties" className={({ isActive }) => `px-3 py-1.5 rounded-xl text-xs xl:text-sm font-bold flex items-center gap-1 transition whitespace-nowrap ${
-                isActive ? 'text-red-700 bg-red-50' : 'text-red-600 hover:bg-red-50'
-              }`}>
-                <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                <span>Bulk &amp; Parties</span>
-              </NavLink>
+              {hasMartProducts && (
+                <NavLink to="/mart" className={navLinkClass}>
+                  Mart
+                </NavLink>
+              )}
               {/* <NavLink to="/outlets" className={navLinkClass}>
                 Outlets
               </NavLink> */}
               <NavLink to="/franchise" className={navLinkClass}>
                 Franchise
-              </NavLink>
-              <NavLink to="/about" className={navLinkClass}>
-                About Us
               </NavLink>
               <NavLink to="/contact" className={navLinkClass}>
                 Contact

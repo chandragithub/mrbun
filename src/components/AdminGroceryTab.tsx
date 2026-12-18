@@ -1,0 +1,487 @@
+import React, { useEffect, useState } from 'react';
+import { Plus, Trash2, Edit2, ShoppingBag, Tag, Check, X, Upload, Image as ImageIcon } from 'lucide-react';
+import { GroceryCategory, GroceryProduct } from '../pages/GroceryPage';
+
+const UNIT_OPTIONS = ['kg', 'g', 'pc', 'pack', 'ltr', 'ml', 'dozen', 'box'];
+
+async function compressImageFile(file: File, maxDim = 800, quality = 0.72): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Failed to read image'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image file'));
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width >= height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return reject(new Error('Canvas not supported'));
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+export const AdminGroceryTab: React.FC = () => {
+  const [categories, setCategories] = useState<GroceryCategory[]>([]);
+  const [products, setProducts] = useState<GroceryProduct[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  // Category form
+  const [catName, setCatName] = useState('');
+  const [catIcon, setCatIcon] = useState('🛒');
+
+  // Product form
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [prodName, setProdName] = useState('');
+  const [prodCategory, setProdCategory] = useState('');
+  const [prodPrice, setProdPrice] = useState('');
+  const [prodOriginalPrice, setProdOriginalPrice] = useState('');
+  const [prodQtyValue, setProdQtyValue] = useState('1');
+  const [prodUnitType, setProdUnitType] = useState('pack');
+  const [prodDesc, setProdDesc] = useState('');
+  const [prodImage, setProdImage] = useState('');
+  const [compressingImg, setCompressingImg] = useState(false);
+
+  const getAuthHeaders = (): HeadersInit => {
+    const token = localStorage.getItem('mrbun_token') || '';
+    return {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
+  };
+
+  const loadData = async () => {
+    setLoading(true);
+    try {
+      const [catRes, prodRes] = await Promise.all([
+        fetch('/api/grocery-categories'),
+        fetch('/api/grocery-products'),
+      ]);
+      const catData = await catRes.json();
+      const prodData = await prodRes.json();
+      if (catData.success && Array.isArray(catData.categories)) {
+        setCategories(catData.categories);
+        if (!prodCategory && catData.categories.length > 0) {
+          setProdCategory(catData.categories[0].id);
+        }
+      }
+      if (prodData.success && Array.isArray(prodData.products)) {
+        setProducts(prodData.products);
+      }
+    } catch (err) {
+      console.error('Failed to load grocery admin data:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const flash = (msg: string) => {
+    setStatusMsg(msg);
+    setTimeout(() => setStatusMsg(null), 3000);
+  };
+
+  const handleAddCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!catName.trim()) return;
+    try {
+      const res = await fetch('/api/grocery-categories', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ name: catName.trim(), icon: catIcon || '🛒' }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setCatName('');
+        setCatIcon('🛒');
+        flash('Category added!');
+        await loadData();
+      } else {
+        flash(data.error || 'Failed to add category');
+      }
+    } catch {
+      flash('Network error adding category');
+    }
+  };
+
+  const handleDeleteCategory = async (id: string) => {
+    if (!confirm('Delete this grocery category?')) return;
+    try {
+      const res = await fetch(`/api/grocery-categories/${id}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      });
+      const data = await res.json();
+      if (data.success) {
+        flash('Category deleted');
+        await loadData();
+      }
+    } catch {
+      flash('Failed to delete category');
+    }
+  };
+
+  const resetProductForm = () => {
+    setEditingId(null);
+    setProdName('');
+    setProdPrice('');
+    setProdOriginalPrice('');
+    setProdQtyValue('1');
+    setProdUnitType('pack');
+    setProdDesc('');
+    setProdImage('');
+  };
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setCompressingImg(true);
+    try {
+      const compressed = await compressImageFile(file, 800, 0.72);
+      setProdImage(compressed);
+      flash('Photo compressed & ready!');
+    } catch {
+      flash('Could not compress image');
+    } finally {
+      setCompressingImg(false);
+    }
+  };
+
+  const handleSaveProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!prodName.trim() || !prodCategory || !prodPrice) return;
+    const combinedUnit = `${prodQtyValue.trim() || '1'} ${prodUnitType}`;
+    const payload = {
+      name: prodName.trim(),
+      category: prodCategory,
+      price: Number(prodPrice),
+      original_price: prodOriginalPrice ? Number(prodOriginalPrice) : null,
+      unit: combinedUnit,
+      description: prodDesc.trim(),
+      image:
+        prodImage.trim() ||
+        'https://images.unsplash.com/photo-1542838132-92c53300491e?w=600&auto=format&fit=crop',
+      is_available: 1,
+    };
+
+    try {
+      const url = editingId ? `/api/grocery-products/${editingId}` : '/api/grocery-products';
+      const method = editingId ? 'PUT' : 'POST';
+      const res = await fetch(url, {
+        method,
+        headers: getAuthHeaders(),
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (data.success) {
+        flash(editingId ? 'Product updated!' : 'Product added!');
+        resetProductForm();
+        await loadData();
+      } else {
+        flash(data.error || 'Failed to save product');
+      }
+    } catch {
+      flash('Network error saving product');
+    }
+  };
+
+  const startEditProduct = (p: GroceryProduct) => {
+    setEditingId(p.id);
+    setProdName(p.name);
+    setProdCategory(p.category);
+    setProdPrice(String(p.price));
+    setProdOriginalPrice(p.original_price ? String(p.original_price) : '');
+    const parts = (p.unit || '1 pack').trim().split(/\s+/);
+    if (parts.length >= 2 && UNIT_OPTIONS.includes(parts[1].toLowerCase())) {
+      setProdQtyValue(parts[0]);
+      setProdUnitType(parts[1].toLowerCase());
+    } else {
+      setProdQtyValue(parts[0] || '1');
+      setProdUnitType('pack');
+    }
+    setProdDesc(p.description || '');
+    setProdImage(p.image || '');
+  };
+
+  const handleDeleteProduct = async (id: string) => {
+    if (!confirm('Delete this grocery product?')) return;
+    try {
+      const res = await fetch(`/api/grocery-products/${id}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      });
+      const data = await res.json();
+      if (data.success) {
+        flash('Product deleted');
+        await loadData();
+      }
+    } catch {
+      flash('Failed to delete product');
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-black text-slate-900 flex items-center gap-2">
+            <ShoppingBag className="w-5 h-5 text-emerald-600" />
+            <span>Grocery, Bakery, Cool Drinks &amp; Frozen Mart</span>
+          </h2>
+          <p className="text-xs text-slate-500">
+            Manage mart categories and products separately from your main restaurant menu.
+          </p>
+        </div>
+        {statusMsg && (
+          <div className="px-3 py-1.5 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold">
+            {statusMsg}
+          </div>
+        )}
+      </div>
+
+      {/* Category Management */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
+        <h3 className="text-sm font-extrabold text-slate-800 flex items-center gap-1.5">
+          <Tag className="w-4 h-4 text-emerald-600" />
+          <span>Mart Categories (e.g., Frozen, Cool Drinks, Bakery)</span>
+        </h3>
+        <form onSubmit={handleAddCategory} className="flex flex-wrap gap-2">
+          <input
+            type="text"
+            value={catIcon}
+            onChange={(e) => setCatIcon(e.target.value)}
+            placeholder="🛒"
+            className="w-14 px-3 py-2 rounded-xl border border-slate-300 text-center text-sm"
+            title="Emoji Icon"
+          />
+          <input
+            type="text"
+            value={catName}
+            onChange={(e) => setCatName(e.target.value)}
+            placeholder="New category name (e.g. Frozen, Cool Drinks, Bakery)"
+            className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-300 text-sm"
+            required
+          />
+          <button
+            type="submit"
+            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add Category</span>
+          </button>
+        </form>
+
+        <div className="flex flex-wrap gap-2">
+          {categories.map((c) => (
+            <div
+              key={c.id}
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold text-slate-800"
+            >
+              <span>{c.icon}</span>
+              <span>{c.name}</span>
+              <button
+                type="button"
+                onClick={() => handleDeleteCategory(c.id)}
+                className="text-slate-400 hover:text-red-600 transition"
+                title="Delete category"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Add / Edit Grocery Product */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
+        <h3 className="text-sm font-extrabold text-slate-800">
+          {editingId ? 'Edit Mart Product' : 'Add New Mart Product'}
+        </h3>
+        <form onSubmit={handleSaveProduct} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <input
+            type="text"
+            value={prodName}
+            onChange={(e) => setProdName(e.target.value)}
+            placeholder="Product Name (e.g. Brioche Burger Buns)"
+            className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
+            required
+          />
+          <select
+            value={prodCategory}
+            onChange={(e) => setProdCategory(e.target.value)}
+            className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+            required
+          >
+            <option value="">Select Category</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.icon} {c.name}
+              </option>
+            ))}
+          </select>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={prodQtyValue}
+              onChange={(e) => setProdQtyValue(e.target.value)}
+              placeholder="Qty (e.g. 1, 500, 6)"
+              className="w-1/2 px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              required
+            />
+            <select
+              value={prodUnitType}
+              onChange={(e) => setProdUnitType(e.target.value)}
+              className="w-1/2 px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+            >
+              {UNIT_OPTIONS.map((u) => (
+                <option key={u} value={u}>
+                  {u}
+                </option>
+              ))}
+            </select>
+          </div>
+          <input
+            type="number"
+            step="0.01"
+            value={prodOriginalPrice}
+            onChange={(e) => setProdOriginalPrice(e.target.value)}
+            placeholder="Actual Price / MRP (₹)"
+            className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
+          />
+          <input
+            type="number"
+            step="0.01"
+            value={prodPrice}
+            onChange={(e) => setProdPrice(e.target.value)}
+            placeholder="Discounted / Selling Price (₹)"
+            className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
+            required
+          />
+          <div className="flex items-center gap-2">
+            <label className="flex-1 cursor-pointer px-3 py-2 rounded-xl border border-dashed border-emerald-400 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center justify-center gap-1.5 transition">
+              <Upload className="w-4 h-4 shrink-0" />
+              <span>{compressingImg ? 'Compressing...' : 'Upload Photo (Auto-Compressed)'}</span>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handlePhotoUpload}
+                className="hidden"
+              />
+            </label>
+            {prodImage && (
+              <img
+                src={prodImage}
+                alt="Preview"
+                className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
+              />
+            )}
+          </div>
+          <input
+            type="url"
+            value={prodImage.startsWith('data:') ? '' : prodImage}
+            onChange={(e) => setProdImage(e.target.value)}
+            placeholder="Or paste Image URL (optional)"
+            className="sm:col-span-2 lg:col-span-3 px-3 py-2 rounded-xl border border-slate-300 text-sm"
+          />
+          <textarea
+            value={prodDesc}
+            onChange={(e) => setProdDesc(e.target.value)}
+            placeholder="Product description (e.g. Freshly baked soft brioche burger buns, pack of 4)"
+            rows={2}
+            className="sm:col-span-2 lg:col-span-3 px-3 py-2 rounded-xl border border-slate-300 text-sm"
+          />
+          <div className="sm:col-span-2 lg:col-span-3 flex items-center gap-2">
+            <button
+              type="submit"
+              className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5"
+            >
+              <Check className="w-4 h-4" />
+              <span>{editingId ? 'Update Product' : 'Add Product'}</span>
+            </button>
+            {editingId && (
+              <button
+                type="button"
+                onClick={resetProductForm}
+                className="px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold"
+              >
+                Cancel
+              </button>
+            )}
+          </div>
+        </form>
+      </div>
+
+      {/* Product List */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 shadow-sm">
+        <h3 className="text-sm font-extrabold text-slate-800">
+          Mart Products ({products.length})
+        </h3>
+        {loading ? (
+          <p className="text-xs text-slate-500">Loading mart products...</p>
+        ) : products.length === 0 ? (
+          <p className="text-xs text-slate-500">No mart products added yet. Use the form above to add your first item.</p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {products.map((p) => (
+              <div
+                key={p.id}
+                className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <img
+                    src={p.image}
+                    alt={p.name}
+                    className="w-12 h-12 rounded-lg object-cover bg-slate-200 shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-slate-900 truncate">{p.name}</p>
+                    <p className="text-xs text-slate-500">
+                      ₹{p.price} • {p.unit || '1 pack'} • <span className="font-semibold">{p.category}</span>
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => startEditProduct(p)}
+                    className="p-2 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-amber-600"
+                    title="Edit"
+                  >
+                    <Edit2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteProduct(p.id)}
+                    className="p-2 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-red-600"
+                    title="Delete"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

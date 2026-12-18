@@ -48,6 +48,19 @@ export interface ExpenseItem {
   notes?: string;
 }
 
+export interface PendingApproval {
+  id: string;
+  entityType: 'product' | 'outlet';
+  action: 'create' | 'update';
+  entityId: string;
+  title: string;
+  payload: any;
+  submittedByName: string;
+  submittedByRole: string;
+  status: 'pending' | 'approved' | 'rejected';
+  createdAt: string;
+}
+
 export interface CartItem {
   cartItemId: string;
   product: Product;
@@ -194,6 +207,8 @@ export interface StoreOffer {
   discountValue: number;
   minOrderAmount: number;
   maxDiscount?: number;
+  offerScope?: 'cafe' | 'mart';
+  targetCategory?: string;
   isActive: boolean;
 }
 

@@ -15,11 +15,13 @@ import { OrderTrackingModal } from './components/OrderTrackingModal';
 import { AuthModal } from './components/AuthModal';
 import { UserProfileModal } from './components/UserProfileModal';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
+import { WhatsAppButton } from './components/WhatsAppButton';
 import { Order, Product } from './types';
 
 // Lazy loaded page components
 const HomePage = lazy(() => import('./pages/HomePage'));
 const MenuPage = lazy(() => import('./pages/MenuPage'));
+const GroceryPage = lazy(() => import('./pages/GroceryPage').then((m) => ({ default: m.GroceryPage })));
 const PartyPage = lazy(() => import('./pages/PartyPage'));
 const AdminPage = lazy(() => import('./pages/AdminPage'));
 const OrdersPage = lazy(() => import('./pages/OrdersPage'));
@@ -80,6 +82,10 @@ export const MainApp: React.FC = () => {
               }
             />
 
+            <Route
+              path="/mart"
+              element={<GroceryPage />}
+            />
             <Route
               path="/parties"
               element={<PartyPage />}
@@ -154,6 +160,9 @@ export const MainApp: React.FC = () => {
 
       {/* Floating Animated Scroll to Top Button */}
       <ScrollToTopButton />
+
+      {/* Floating WhatsApp Contact Button */}
+      <WhatsAppButton />
 
       {/* Global Modals & Drawers */}
       <ProductCustomizerModal

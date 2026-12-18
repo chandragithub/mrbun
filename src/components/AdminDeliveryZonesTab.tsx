@@ -1,0 +1,262 @@
+import React, { useEffect, useState } from 'react';
+import { MapPin, Plus, Trash2, Edit2, Check } from 'lucide-react';
+
+export interface DeliveryZone {
+  id: string;
+  pincode: string;
+  area_name: string;
+  max_km: number;
+  delivery_fee: number;
+  free_delivery_above: number;
+  is_active: number;
+}
+
+export const AdminDeliveryZonesTab: React.FC = () => {
+  const [zones, setZones] = useState<DeliveryZone[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [pincode, setPincode] = useState('');
+  const [areaName, setAreaName] = useState('');
+  const [maxKm, setMaxKm] = useState('5');
+  const [deliveryFee, setDeliveryFee] = useState('30');
+  const [freeAbove, setFreeAbove] = useState('499');
+
+  const getAuthHeaders = (): HeadersInit => {
+    const token = localStorage.getItem('mrbun_token') || '';
+    return {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
+  };
+
+  const flash = (msg: string) => {
+    setStatusMsg(msg);
+    setTimeout(() => setStatusMsg(null), 3000);
+  };
+
+  const loadZones = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/delivery-zones');
+      const data = await res.json();
+      if (data.success && Array.isArray(data.zones)) {
+        setZones(data.zones);
+      }
+    } catch (err) {
+      console.error('Failed to load delivery zones:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadZones();
+  }, []);
+
+  const resetForm = () => {
+    setEditingId(null);
+    setPincode('');
+    setAreaName('');
+    setMaxKm('5');
+    setDeliveryFee('30');
+    setFreeAbove('499');
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pincode.trim() || !areaName.trim()) return;
+    try {
+      const url = editingId ? `/api/delivery-zones/${editingId}` : '/api/delivery-zones';
+      const method = editingId ? 'PUT' : 'POST';
+      const res = await fetch(url, {
+        method,
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          pincode: pincode.trim(),
+          area_name: areaName.trim(),
+          max_km: Number(maxKm || 5),
+          delivery_fee: Number(deliveryFee || 0),
+          free_delivery_above: Number(freeAbove || 0),
+          is_active: 1,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        flash(editingId ? 'Delivery zone updated!' : 'Delivery zone added!');
+        resetForm();
+        await loadZones();
+      } else {
+        flash(data.error || 'Failed to save zone');
+      }
+    } catch {
+      flash('Network error saving zone');
+    }
+  };
+
+  const startEdit = (z: DeliveryZone) => {
+    setEditingId(z.id);
+    setPincode(z.pincode);
+    setAreaName(z.area_name);
+    setMaxKm(String(z.max_km));
+    setDeliveryFee(String(z.delivery_fee));
+    setFreeAbove(String(z.free_delivery_above));
+  };
+
+  const handleDelete = async (id: string) => {
+    if (!confirm('Delete this delivery pin code zone?')) return;
+    try {
+      const res = await fetch(`/api/delivery-zones/${id}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      });
+      const data = await res.json();
+      if (data.success) {
+        flash('Delivery zone deleted');
+        await loadZones();
+      }
+    } catch {
+      flash('Failed to delete zone');
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-black text-slate-900 flex items-center gap-2">
+            <MapPin className="w-5 h-5 text-amber-600" />
+            <span>Delivery Locations, Pin Codes &amp; KM Range</span>
+          </h2>
+          <p className="text-xs text-slate-500">
+            Configure serviceable pin codes, area names, distance in km, per-pin delivery fees, and free delivery order thresholds.
+          </p>
+        </div>
+        {statusMsg && (
+          <div className="px-3 py-1.5 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold">
+            {statusMsg}
+          </div>
+        )}
+      </div>
+
+      {/* Add / Edit Form */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
+        <h3 className="text-sm font-extrabold text-slate-800">
+          {editingId ? 'Edit Delivery Zone' : 'Add New Delivery Pin Code'}
+        </h3>
+        <form onSubmit={handleSave} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <input
+            type="text"
+            value={pincode}
+            onChange={(e) => setPincode(e.target.value)}
+            placeholder="Pin Code (e.g. 744101)"
+            className="px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono"
+            required
+          />
+          <input
+            type="text"
+            value={areaName}
+            onChange={(e) => setAreaName(e.target.value)}
+            placeholder="Area Name (e.g. Aberdeen Bazaar)"
+            className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
+            required
+          />
+          <input
+            type="number"
+            step="0.5"
+            value={maxKm}
+            onChange={(e) => setMaxKm(e.target.value)}
+            placeholder="Range (km)"
+            className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
+            required
+          />
+          <input
+            type="number"
+            step="1"
+            value={deliveryFee}
+            onChange={(e) => setDeliveryFee(e.target.value)}
+            placeholder="Delivery Fee (₹)"
+            className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
+            required
+          />
+          <input
+            type="number"
+            step="1"
+            value={freeAbove}
+            onChange={(e) => setFreeAbove(e.target.value)}
+            placeholder="Free Delivery Above (₹)"
+            className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
+            required
+          />
+          <div className="sm:col-span-2 lg:col-span-5 flex items-center gap-2">
+            <button
+              type="submit"
+              className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center gap-1.5"
+            >
+              {editingId ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+              <span>{editingId ? 'Update Zone' : 'Add Delivery Zone'}</span>
+            </button>
+            {editingId && (
+              <button
+                type="button"
+                onClick={resetForm}
+                className="px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold"
+              >
+                Cancel
+              </button>
+            )}
+          </div>
+        </form>
+      </div>
+
+      {/* Zones List */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 shadow-sm">
+        <h3 className="text-sm font-extrabold text-slate-800">
+          Configured Delivery Zones ({zones.length})
+        </h3>
+        {loading ? (
+          <p className="text-xs text-slate-500">Loading delivery zones...</p>
+        ) : zones.length === 0 ? (
+          <p className="text-xs text-slate-500">No pin codes configured yet. Add your first delivery zone above.</p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {zones.map((z) => (
+              <div
+                key={z.id}
+                className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50"
+              >
+                <div>
+                  <p className="text-sm font-black text-slate-900">
+                    <span className="font-mono text-amber-700">{z.pincode}</span> — {z.area_name}
+                  </p>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    Up to <strong>{z.max_km} km</strong> • Fee: <strong>₹{z.delivery_fee}</strong> • Free above <strong>₹{z.free_delivery_above}</strong>
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => startEdit(z)}
+                    className="p-2 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-amber-600"
+                    title="Edit"
+                  >
+                    <Edit2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(z.id)}
+                    className="p-2 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-red-600"
+                    title="Delete"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
