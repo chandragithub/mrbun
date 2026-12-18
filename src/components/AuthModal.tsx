@@ -95,6 +95,41 @@ export const AuthModal: React.FC = () => {
     return () => clearTimeout(timer);
   }, [loginCountdown]);
 
+  const verifyTokenWithServer = async (accessToken: string, phoneVal: string) => {
+    const res = await fetch('/api/auth/verify-msg91-widget', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accessToken, phone: phoneVal }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success || !data.token) {
+      throw new Error(data.error || 'OTP verification failed on server. Please retry.');
+    }
+    localStorage.setItem('mrbun_token', data.token);
+    localStorage.setItem('mrbun_user', JSON.stringify(data.user));
+    window.location.reload();
+  };
+
+  useEffect(() => {
+    if (isAuthModalOpen && mode === 'login' && loginMethod === 'otp' && loginOtpStep === 'phone') {
+      initMsg91CustomWidget({
+        captchaRenderId: 'msg91-captcha-container',
+        onSuccess: async (accessToken) => {
+          try {
+            await verifyTokenWithServer(accessToken, loginPhone);
+          } catch (err: any) {
+            setError(err?.message || 'OTP verification failed.');
+            setIsSubmitting(false);
+          }
+        },
+        onError: (msg) => {
+          setError(msg);
+          setIsSubmitting(false);
+        },
+      }).catch(() => {});
+    }
+  }, [isAuthModalOpen, mode, loginMethod, loginOtpStep]);
+
   if (!isAuthModalOpen) return null;
 
   // Clean phone string to 10 digits
@@ -246,41 +281,6 @@ export const AuthModal: React.FC = () => {
       setIsSubmitting(false);
     }
   };
-
-  const verifyTokenWithServer = async (accessToken: string, phoneVal: string) => {
-    const res = await fetch('/api/auth/verify-msg91-widget', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ accessToken, phone: phoneVal }),
-    });
-    const data = await res.json();
-    if (!res.ok || !data.success || !data.token) {
-      throw new Error(data.error || 'OTP verification failed on server. Please retry.');
-    }
-    localStorage.setItem('mrbun_token', data.token);
-    localStorage.setItem('mrbun_user', JSON.stringify(data.user));
-    window.location.reload();
-  };
-
-  useEffect(() => {
-    if (isAuthModalOpen && mode === 'login' && loginMethod === 'otp' && loginOtpStep === 'phone') {
-      initMsg91CustomWidget({
-        captchaRenderId: 'msg91-captcha-container',
-        onSuccess: async (accessToken) => {
-          try {
-            await verifyTokenWithServer(accessToken, loginPhone);
-          } catch (err: any) {
-            setError(err?.message || 'OTP verification failed.');
-            setIsSubmitting(false);
-          }
-        },
-        onError: (msg) => {
-          setError(msg);
-          setIsSubmitting(false);
-        },
-      }).catch(() => {});
-    }
-  }, [isAuthModalOpen, mode, loginMethod, loginOtpStep]);
 
   // Quick OTP Login: Step 1 (Send OTP in same modal)
   const handleSendLoginOtp = async (e: React.FormEvent) => {
