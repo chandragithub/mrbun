@@ -1,6 +1,9 @@
 declare global {
   interface Window {
     initSendOTP?: (config: Record<string, any>) => void;
+    sendOtp?: (identifier: string, onSuccess?: (data: any) => void, onError?: (err: any) => void) => void;
+    verifyOtp?: (otp: string | number, onSuccess?: (data: any) => void, onError?: (err: any) => void) => void;
+    retryOtp?: (channel?: string | null, onSuccess?: (data: any) => void, onError?: (err: any) => void) => void;
   }
 }
 
@@ -45,8 +48,8 @@ export function loadMsg91OtpScript(): Promise<void> {
   return scriptLoadPromise;
 }
 
-export async function openMsg91DefaultOtpWidget(options: {
-  phone?: string;
+export async function initMsg91CustomWidget(options: {
+  captchaRenderId: string;
   onSuccess: (accessToken: string) => Promise<void> | void;
   onError: (message: string) => void;
 }): Promise<void> {
@@ -55,24 +58,19 @@ export async function openMsg91DefaultOtpWidget(options: {
     throw new Error('MSG91 initSendOTP is not available');
   }
 
-  const cleanDigits = (options.phone || '').replace(/\D/g, '').slice(-10);
-  const identifier = cleanDigits.length === 10 ? `91${cleanDigits}` : undefined;
-
   window.initSendOTP({
     widgetId: '3667706d6550343738383031',
     tokenAuth: '551095TZsDtgzbxo16b016ebaP1',
-    ...(identifier ? { identifier } : {}),
-    exposeMethods: false,
+    exposeMethods: true,
+    captchaRenderId: options.captchaRenderId,
     success: async (data: any) => {
       const token =
         typeof data === 'string'
           ? data
           : data?.message || data?.accessToken || data?.['access-token'] || '';
-      if (!token) {
-        options.onError('OTP verified but access token was missing. Please retry.');
-        return;
+      if (token) {
+        await options.onSuccess(token);
       }
-      await options.onSuccess(token);
     },
     failure: (err: any) => {
       const msg =
@@ -80,5 +78,52 @@ export async function openMsg91DefaultOtpWidget(options: {
         'OTP verification failed or expired. Please try again.';
       options.onError(msg);
     },
+  });
+}
+
+export function sendMsg91Otp(phone: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (typeof window.sendOtp !== 'function') {
+      return reject(new Error('OTP widget is still loading. Please wait a moment.'));
+    }
+    const cleanDigits = phone.replace(/\D/g, '').slice(-10);
+    const identifier = `91${cleanDigits}`;
+    window.sendOtp(
+      identifier,
+      () => resolve(),
+      (err: any) => reject(new Error((typeof err === 'string' ? err : err?.message) || 'Failed to send OTP'))
+    );
+  });
+}
+
+export function verifyMsg91Otp(otp: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (typeof window.verifyOtp !== 'function') {
+      return reject(new Error('OTP widget is not ready.'));
+    }
+    window.verifyOtp(
+      otp,
+      (data: any) => {
+        const token =
+          typeof data === 'string'
+            ? data
+            : data?.message || data?.accessToken || data?.['access-token'] || '';
+        resolve(token);
+      },
+      (err: any) => reject(new Error((typeof err === 'string' ? err : err?.message) || 'Invalid or expired OTP'))
+    );
+  });
+}
+
+export function retryMsg91Otp(channel: string | null = null): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (typeof window.retryOtp !== 'function') {
+      return reject(new Error('OTP widget is not ready.'));
+    }
+    window.retryOtp(
+      channel,
+      () => resolve(),
+      (err: any) => reject(new Error((typeof err === 'string' ? err : err?.message) || 'Failed to resend OTP'))
+    );
   });
 }

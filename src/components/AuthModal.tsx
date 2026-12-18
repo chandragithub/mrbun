@@ -7,7 +7,12 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
-import { openMsg91DefaultOtpWidget } from '../utils/msg91Widget';
+import {
+  initMsg91CustomWidget,
+  sendMsg91Otp,
+  verifyMsg91Otp,
+  retryMsg91Otp,
+} from '../utils/msg91Widget';
 
 const isLocalDevelopment = 
   (typeof window !== 'undefined' && 
@@ -242,30 +247,30 @@ export const AuthModal: React.FC = () => {
     }
   };
 
-  const handleMsg91WidgetLogin = async () => {
-    setError('');
-    setIsSubmitting(true);
-    try {
-      await openMsg91DefaultOtpWidget({
-        phone: loginPhone,
+  const verifyTokenWithServer = async (accessToken: string, phoneVal: string) => {
+    const res = await fetch('/api/auth/verify-msg91-widget', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accessToken, phone: phoneVal }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success || !data.token) {
+      throw new Error(data.error || 'OTP verification failed on server. Please retry.');
+    }
+    localStorage.setItem('mrbun_token', data.token);
+    localStorage.setItem('mrbun_user', JSON.stringify(data.user));
+    window.location.reload();
+  };
+
+  useEffect(() => {
+    if (isAuthModalOpen && mode === 'login' && loginMethod === 'otp' && loginOtpStep === 'phone') {
+      initMsg91CustomWidget({
+        captchaRenderId: 'msg91-captcha-container',
         onSuccess: async (accessToken) => {
           try {
-            const res = await fetch('/api/auth/verify-msg91-widget', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ accessToken, phone: loginPhone }),
-            });
-            const data = await res.json();
-            if (!res.ok || !data.success || !data.token) {
-              setError(data.error || 'OTP verification failed on server. Please retry.');
-              setIsSubmitting(false);
-              return;
-            }
-            localStorage.setItem('mrbun_token', data.token);
-            localStorage.setItem('mrbun_user', JSON.stringify(data.user));
-            window.location.reload();
-          } catch {
-            setError('Network error verifying OTP. Please try again.');
+            await verifyTokenWithServer(accessToken, loginPhone);
+          } catch (err: any) {
+            setError(err?.message || 'OTP verification failed.');
             setIsSubmitting(false);
           }
         },
@@ -273,17 +278,31 @@ export const AuthModal: React.FC = () => {
           setError(msg);
           setIsSubmitting(false);
         },
-      });
-    } catch (err: any) {
-      setError(err?.message || 'Could not open MSG91 OTP widget.');
-      setIsSubmitting(false);
+      }).catch(() => {});
     }
-  };
+  }, [isAuthModalOpen, mode, loginMethod, loginOtpStep]);
 
-  // Quick OTP Login: Step 1 (Open MSG91 OTP Widget)
+  // Quick OTP Login: Step 1 (Send OTP in same modal)
   const handleSendLoginOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    await handleMsg91WidgetLogin();
+    setError(null);
+    setSuccessMsg(null);
+    const cleanPhone = sanitizePhone(loginPhone);
+    if (cleanPhone.length !== 10) {
+      setError('Please enter a valid 10-digit mobile number for OTP login.');
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      await sendMsg91Otp(cleanPhone);
+      setLoginOtpStep('otp');
+      setLoginCountdown(30);
+      setSuccessMsg(`OTP sent to +91 ${cleanPhone}`);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to send OTP. Please complete captcha if shown and try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   // Quick OTP Login: Step 2 (Verify OTP)
