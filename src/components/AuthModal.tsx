@@ -111,12 +111,15 @@ export const AuthModal: React.FC = () => {
   };
 
   useEffect(() => {
-    if (isAuthModalOpen && mode === 'login' && loginMethod === 'otp' && loginOtpStep === 'phone') {
+    const shouldInitLogin = mode === 'login' && loginMethod === 'otp' && loginOtpStep === 'phone';
+    const shouldInitReg = mode === 'register' && regStep === 'form';
+    if (isAuthModalOpen && (shouldInitLogin || shouldInitReg)) {
       initMsg91CustomWidget({
         captchaRenderId: 'msg91-captcha-container',
         onSuccess: async (accessToken) => {
           try {
-            await verifyTokenWithServer(accessToken, loginPhone);
+            const targetPhone = mode === 'register' ? phone : loginPhone;
+            await verifyTokenWithServer(accessToken, targetPhone);
           } catch (err: any) {
             setError(err?.message || 'OTP verification failed.');
             setIsSubmitting(false);
@@ -128,7 +131,7 @@ export const AuthModal: React.FC = () => {
         },
       }).catch(() => {});
     }
-  }, [isAuthModalOpen, mode, loginMethod, loginOtpStep]);
+  }, [isAuthModalOpen, mode, loginMethod, loginOtpStep, regStep]);
 
   if (!isAuthModalOpen) return null;
 
@@ -178,15 +181,10 @@ export const AuthModal: React.FC = () => {
         return;
       }
 
-      const res = await sendOtp(cleanPhone);
-      if (res.success) {
-        setDevOtp(res.devOtp || null);
-        setRegStep('otp');
-        setResendCountdown(30);
-        setSuccessMsg(res.message || `OTP sent to +91 ${cleanPhone} via MSG91 SMS`);
-      } else {
-        setError(res.error || 'Failed to dispatch OTP. Please check your phone number.');
-      }
+      await sendMsg91Otp(cleanPhone);
+      setRegStep('otp');
+      setResendCountdown(30);
+      setSuccessMsg(`OTP sent to +91 ${cleanPhone} via MSG91`);
     } catch (err: any) {
       setError(err?.message || 'Error communicating with SMS service.');
     } finally {
