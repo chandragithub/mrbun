@@ -1,6 +1,6 @@
 import React, { useState, lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import { SettingsProvider } from './context/SettingsContext';
 import { DialogProvider } from './context/DialogContext';
@@ -36,6 +36,15 @@ const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 // Helper to auto scroll to top on route change
 const ScrollToTop: React.FC = () => {
   const { pathname, search } = useLocation();
+  const { openAuthModal } = useAuth();
+
+  useEffect(() => {
+    if (pathname === '/signin') {
+      openAuthModal('login');
+    } else if (pathname === '/create_account') {
+      openAuthModal('register');
+    }
+  }, [pathname]);
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [pathname, search]);
