@@ -206,25 +206,14 @@ export const AuthModal: React.FC = () => {
 
     setIsSubmitting(true);
     try {
-      const res = await register(
-        name.trim(),
-        cleanPhone,
-        password,
-        email.trim(),
-        address.trim(),
-        otp.trim()
-      );
-
-      if (res.success) {
-        setSuccessMsg('Account registered & verified successfully! Welcome to Mr Bun & Brew.');
-        setTimeout(() => {
-          closeAuthModal();
-        }, 600);
+      const accessToken = await verifyMsg91Otp(otp.trim());
+      if (accessToken) {
+        await verifyTokenWithServer(accessToken, cleanPhone);
       } else {
-        setError(res.error || 'Invalid OTP code. Please enter the correct code.');
+        setError('Invalid OTP code. Please enter the correct code.');
       }
     } catch (err: any) {
-      setError(err?.message || 'An error occurred during registration.');
+      setError(err?.message || 'Invalid or expired OTP code.');
     } finally {
       setIsSubmitting(false);
     }
@@ -237,14 +226,9 @@ export const AuthModal: React.FC = () => {
     setIsSubmitting(true);
     const cleanPhone = sanitizePhone(phone);
     try {
-      const res = await sendOtp(cleanPhone);
-      if (res.success) {
-        setDevOtp(res.devOtp || null);
-        setResendCountdown(30);
-        setSuccessMsg(`A new OTP has been sent to +91 ${cleanPhone}`);
-      } else {
-        setError(res.error || 'Failed to resend OTP.');
-      }
+      await retryMsg91Otp(null);
+      setResendCountdown(30);
+      setSuccessMsg(`A new OTP has been sent to +91 ${cleanPhone}`);
     } catch (err: any) {
       setError('Could not resend OTP. Please try again.');
     } finally {
@@ -317,15 +301,14 @@ export const AuthModal: React.FC = () => {
 
     setIsSubmitting(true);
     try {
-      const res = await loginWithOtp(cleanPhone, loginOtp.trim());
-      if (res.success) {
-        setSuccessMsg('Logged in successfully!');
-        setTimeout(() => closeAuthModal(), 500);
+      const accessToken = await verifyMsg91Otp(loginOtp.trim());
+      if (accessToken) {
+        await verifyTokenWithServer(accessToken, cleanPhone);
       } else {
-        setError(res.error || 'Invalid OTP code.');
+        setError('Invalid OTP code.');
       }
     } catch (err: any) {
-      setError('Failed to verify OTP.');
+      setError(err?.message || 'Failed to verify OTP.');
     } finally {
       setIsSubmitting(false);
     }
@@ -529,7 +512,9 @@ export const AuthModal: React.FC = () => {
                   </div>
 
                   {/* Primary CTA */}
-                  <button
+                  <div id="msg91-captcha-container" className="my-2 flex justify-center" />
+<div id="msg91-captcha-container" className="my-2 flex justify-center" />
+<button
                     type="submit"
                     disabled={isSubmitting}
                     className="w-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-extrabold py-3 px-4 rounded-xl text-xs sm:text-sm shadow-md transition disabled:opacity-50 mt-3 flex items-center justify-center gap-2"
@@ -845,11 +830,9 @@ export const AuthModal: React.FC = () => {
                           <button
                             type="button"
                             onClick={async () => {
-                              const res = await sendOtp(sanitizePhone(loginPhone));
-                              if (res.success) {
-                                setLoginDevOtp(res.devOtp || null);
-                                setLoginCountdown(30);
-                              }
+                              await retryMsg91Otp(null);
+                              setLoginCountdown(30);
+                              setSuccessMsg('OTP resent via SMS.');
                             }}
                             className="font-bold text-amber-700 hover:underline"
                           >
