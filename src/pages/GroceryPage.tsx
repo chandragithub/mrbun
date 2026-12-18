@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Search, ShoppingBag, Plus, Check, Sparkles, Package } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { Product } from '../types';
+import { PageLoader } from '../components/PageLoader';
 
 export interface GroceryCategory {
   id: string;
@@ -167,11 +168,7 @@ export const GroceryPage: React.FC = () => {
 
         {/* Product Grid */}
         {loading ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
-            {[1, 2, 3, 4].map((n) => (
-              <div key={n} className="h-72 rounded-2xl bg-slate-900/70 border border-slate-800 animate-pulse" />
-            ))}
-          </div>
+          <PageLoader message="Loading fresh mart items..." />
         ) : filteredProducts.length === 0 ? (
           <div className="text-center py-16 px-4 rounded-3xl bg-slate-900/60 border border-slate-800 space-y-3">
             <Package className="w-12 h-12 text-slate-600 mx-auto" />
