@@ -62,6 +62,10 @@ export const AuthModal: React.FC = () => {
   const [loginOtpStep, setLoginOtpStep] = useState<'phone' | 'otp'>('phone');
   const [loginDevOtp, setLoginDevOtp] = useState<string | null>(null);
   const [loginCountdown, setLoginCountdown] = useState(0);
+  const [forgotMode, setForgotMode] = useState<false | "phone" | "otp">(false);
+  const [forgotPhone, setForgotPhone] = useState("");
+  const [forgotOtp, setForgotOtp] = useState("");
+  const [forgotNewPassword, setForgotNewPassword] = useState("");
 
   // Status & Feedback
   const [error, setError] = useState<string | null>(null);
@@ -99,7 +103,18 @@ export const AuthModal: React.FC = () => {
     const res = await fetch('/api/auth/verify-msg91-widget', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ accessToken, phone: phoneVal }),
+      body: JSON.stringify({
+        accessToken,
+        phone: phoneVal,
+        ...(mode === 'register'
+          ? {
+              name: name.trim(),
+              email: email.trim(),
+              address: address.trim(),
+              password,
+            }
+          : {}),
+      }),
     });
     const data = await res.json();
     if (!res.ok || !data.success || !data.token) {
@@ -114,8 +129,9 @@ export const AuthModal: React.FC = () => {
 
   useEffect(() => {
     const shouldInitLogin = mode === 'login' && loginMethod === 'otp' && loginOtpStep === 'phone';
-    const shouldInitReg = mode === 'register' && regStep === 'form';
-    if (isAuthModalOpen && (shouldInitLogin || shouldInitReg)) {
+    const shouldInitReg = mode === "register" && regStep === "form";
+    const shouldInitForgot = mode === "login" && forgotMode === "phone";
+    if (isAuthModalOpen && (shouldInitLogin || shouldInitReg || shouldInitForgot)) {
       const raf = requestAnimationFrame(() => {
         initMsg91CustomWidget({
           captchaRenderId: 'msg91-captcha-container',
@@ -136,7 +152,7 @@ export const AuthModal: React.FC = () => {
       });
       return () => cancelAnimationFrame(raf);
     }
-  }, [isAuthModalOpen, mode, loginMethod, loginOtpStep, regStep]);
+  }, [isAuthModalOpen, mode, loginMethod, loginOtpStep, regStep, forgotMode]);
 
   if (!isAuthModalOpen) return null;
 
@@ -183,6 +199,14 @@ export const AuthModal: React.FC = () => {
         } else {
           setError(res.error || 'Registration failed. Please check your details.');
         }
+        return;
+      }
+
+      const checkRes = await fetch(`/api/auth/check-phone?phone=${cleanPhone}`);
+      const checkData = await checkRes.json().catch(() => ({}));
+      if (checkData?.exists) {
+        setError('This mobile number is already registered. Please Sign In instead.');
+        setIsSubmitting(false);
         return;
       }
 
@@ -281,6 +305,14 @@ export const AuthModal: React.FC = () => {
     }
     setIsSubmitting(true);
     try {
+      const checkRes = await fetch(`/api/auth/check-phone?phone=${cleanPhone}`);
+      const checkData = await checkRes.json().catch(() => ({}));
+      if (checkData?.exists) {
+        setError('This mobile number is already registered. Please Sign In instead.');
+        setIsSubmitting(false);
+        return;
+      }
+
       await sendMsg91Otp(cleanPhone);
       setLoginOtpStep('otp');
       setLoginCountdown(30);
@@ -676,7 +708,7 @@ export const AuthModal: React.FC = () => {
                 <form onSubmit={handlePasswordLogin} className="space-y-3.5">
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Mobile Phone Number or Email
+                      Mobile Phone Number
                     </label>
                     <div className="relative">
                       <UserIcon className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -684,7 +716,7 @@ export const AuthModal: React.FC = () => {
                         type="text"
                         value={loginIdentifier}
                         onChange={(e) => setLoginIdentifier(e.target.value)}
-                        placeholder="e.g. 9876543210 or admin@mrbun.in"
+                        placeholder="e.g. 9876543210"
                         className="w-full text-xs pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-amber-500 font-medium"
                         required
                       />
@@ -733,6 +765,21 @@ export const AuthModal: React.FC = () => {
                       </>
                     )}
                   </button>
+                
+                  <div className="text-center pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForgotMode("phone");
+                        setForgotPhone(loginIdentifier.replace(/\D/g, "").slice(0, 10));
+                        setError(null);
+                        setSuccessMsg(null);
+                      }}
+                      className="text-xs font-bold text-amber-700 hover:underline"
+                    >
+                      Forgot Password? Reset via OTP
+                    </button>
+                  </div>
                 </form>
               )}
 

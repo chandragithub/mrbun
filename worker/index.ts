@@ -3689,6 +3689,56 @@ export default {
     }
 
     // 8e. QUICK LOGIN VIA OTP
+    if (url.pathname === '/api/auth/reset-password' && request.method === 'POST') {
+      await ensureTables(env.DB);
+      try {
+        const body: any = await request.json();
+        const accessToken = String(body.accessToken || '').trim();
+        const newPassword = String(body.newPassword || '');
+        const cleanPhone = String(body.phone || '').replace(/\D/g, '').slice(-10);
+
+        if (!accessToken || cleanPhone.length !== 10 || newPassword.length < 4) {
+          return jsonResponse({ success: false, error: 'Valid phone, OTP token, and password (min 4 chars) are required' }, 400);
+        }
+
+        const authKey = env.MSG91_AUTHKEY || env.MSG91_AUTH_KEY;
+        if (!authKey) {
+          return jsonResponse({ success: false, error: 'MSG91_AUTHKEY is not configured on the server' }, 500);
+        }
+
+        const verifyRes = await fetch('https://control.msg91.com/api/v5/widget/verifyAccessToken', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ authkey: authKey, 'access-token': accessToken }),
+        });
+        const verifyData: any = await verifyRes.json().catch(() => ({}));
+        if (!verifyRes.ok || (verifyData.type !== 'success' && verifyData.status !== 'success')) {
+          return jsonResponse({ success: false, error: verifyData.message || 'OTP verification failed or expired' }, 401);
+        }
+
+        const existing: any = await env.DB.prepare('SELECT id FROM users WHERE phone = ? LIMIT 1').bind(cleanPhone).first();
+        if (!existing) {
+          return jsonResponse({ success: false, error: 'No account found with this mobile number' }, 404);
+        }
+
+        const hashed = await hashPassword(newPassword);
+        await env.DB.prepare('UPDATE users SET password_hash = ? WHERE phone = ?').bind(hashed, cleanPhone).run();
+        return jsonResponse({ success: true, message: 'Password reset successfully! You can now sign in.' });
+      } catch (err: any) {
+        return jsonResponse({ success: false, error: err.message || 'Failed to reset password' }, 500);
+      }
+    }
+
+    if (url.pathname === '/api/auth/check-phone' && request.method === 'GET') {
+      await ensureTables(env.DB);
+      const rawPhone = (url.searchParams.get('phone') || '').replace(/\D/g, '').slice(-10);
+      if (rawPhone.length !== 10) {
+        return jsonResponse({ success: false, exists: false, error: 'Invalid phone number' }, 400);
+      }
+      const existing = await env.DB.prepare('SELECT id FROM users WHERE phone = ? LIMIT 1').bind(rawPhone).first();
+      return jsonResponse({ success: true, exists: Boolean(existing) });
+    }
+
     if (url.pathname === '/api/auth/verify-msg91-widget' && request.method === 'POST') {
       await ensureTables(env.DB);
       try {
