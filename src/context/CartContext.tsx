@@ -62,6 +62,39 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (e) {
       console.error(e);
     }
+
+    const timer = setTimeout(() => {
+      try {
+        const rawUser = localStorage.getItem('mrbun_user');
+        const parsedUser = rawUser ? JSON.parse(rawUser) : null;
+        let guestId = localStorage.getItem('mrbun_guest_session');
+        if (!guestId) {
+          guestId = `guest-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+          localStorage.setItem('mrbun_guest_session', guestId);
+        }
+        const sessionKey = parsedUser?.id || guestId;
+        const cartTotal = items.reduce((s, i) => s + Number(i.totalPrice || 0), 0);
+        fetch('/api/cart-presence', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sessionKey,
+            userId: parsedUser?.id || '',
+            userName: parsedUser?.name || 'Guest Visitor',
+            userPhone: parsedUser?.phone || '',
+            isLoggedIn: Boolean(parsedUser?.id),
+            items: items.map((i) => ({
+              name: i.product?.name || 'Item',
+              quantity: i.quantity,
+              price: i.totalPrice,
+            })),
+            cartTotal,
+          }),
+        }).catch(() => {});
+      } catch {}
+    }, 800);
+
+    return () => clearTimeout(timer);
   }, [items]);
 
   const addToCart = (

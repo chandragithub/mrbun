@@ -106,15 +106,14 @@ export const AboutPage: React.FC = () => {
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 pt-3">
             <div className="bg-amber-50/70 p-3.5 rounded-2xl border border-amber-200">
-              <p className="text-2xl font-black text-amber-950 font-display">10,000+</p>
+              <p className="text-2xl font-black text-amber-950 font-display">1000+</p>
               <p className="text-[11px] font-semibold text-slate-500">Orders Delivered</p>
             </div>
             <div className="bg-amber-50/70 p-3.5 rounded-2xl border border-amber-200">
-              <p className="text-2xl font-black text-amber-950 font-display">4.9 ★</p>
-              <p className="text-[11px] font-semibold text-slate-500">Google Rating</p>
+              <p className="text-2xl font-black text-amber-950 font-display">4.2 ★</p>
             </div>
             <div className="bg-amber-50/70 p-3.5 rounded-2xl border border-amber-200 col-span-2 sm:col-span-1">
-              <p className="text-2xl font-black text-amber-950 font-display">250+</p>
+              <p className="text-2xl font-black text-amber-950 font-display">10+</p>
               <p className="text-[11px] font-semibold text-slate-500">Parties Catered</p>
             </div>
           </div>

@@ -2143,6 +2143,61 @@ export default {
       }
     }
 
+    // 2E. LIVE USER SESSIONS & ACTIVE CARTS (Admin Visibility)
+    if (url.pathname === '/api/cart-presence') {
+      try {
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS user_sessions_cart (
+            session_key TEXT PRIMARY KEY,
+            user_id TEXT,
+            user_name TEXT,
+            user_phone TEXT,
+            is_logged_in INTEGER DEFAULT 0,
+            cart_items_json TEXT DEFAULT '[]',
+            cart_total REAL DEFAULT 0,
+            last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        `).run();
+      } catch {}
+
+      if (request.method === 'POST') {
+        try {
+          const body: any = await request.json();
+          const sessionKey = String(body.sessionKey || body.userId || '').trim();
+          if (!sessionKey) return jsonResponse({ success: false, error: 'sessionKey required' }, 400);
+          await env.DB.prepare(
+            `INSERT OR REPLACE INTO user_sessions_cart
+             (session_key, user_id, user_name, user_phone, is_logged_in, cart_items_json, cart_total, last_seen)
+             VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`
+          ).bind(
+            sessionKey,
+            String(body.userId || ''),
+            String(body.userName || 'Guest'),
+            String(body.userPhone || ''),
+            body.isLoggedIn ? 1 : 0,
+            JSON.stringify(Array.isArray(body.items) ? body.items : []),
+            Number(body.cartTotal || 0)
+          ).run();
+          return jsonResponse({ success: true });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+
+      if (request.method === 'GET') {
+        const auth = await requireAuth(request, env, ['admin', 'owner', 'manager', 'employee']);
+        if ('error' in auth) return auth.error;
+        try {
+          const { results } = await env.DB.prepare(
+            `SELECT * FROM user_sessions_cart ORDER BY last_seen DESC LIMIT 50`
+          ).all();
+          return jsonResponse({ success: true, sessions: results || [] });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+    }
+
     // 3. FEATURE 4: DYNAMIC OFFERS & DISCOUNTS (CRUD in D1)
     if (url.pathname === '/api/offers' || url.pathname.startsWith('/api/offers/')) {
       await ensureTables(env.DB);

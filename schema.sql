@@ -51,6 +51,18 @@ CREATE TABLE IF NOT EXISTS mart_vendors (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 15. Live User Sessions & Active Cart Tracking (For Admin Visibility)
+CREATE TABLE IF NOT EXISTS user_sessions_cart (
+    session_key TEXT PRIMARY KEY,
+    user_id TEXT,
+    user_name TEXT,
+    user_phone TEXT,
+    is_logged_in INTEGER DEFAULT 0,
+    cart_items_json TEXT DEFAULT '[]',
+    cart_total REAL DEFAULT 0,
+    last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS products (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -99,6 +111,18 @@ CREATE TABLE IF NOT EXISTS mart_vendors (
     total_order_value REAL DEFAULT 0,
     notes TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 15. Live User Sessions & Active Cart Tracking (For Admin Visibility)
+CREATE TABLE IF NOT EXISTS user_sessions_cart (
+    session_key TEXT PRIMARY KEY,
+    user_id TEXT,
+    user_name TEXT,
+    user_phone TEXT,
+    is_logged_in INTEGER DEFAULT 0,
+    cart_items_json TEXT DEFAULT '[]',
+    cart_total REAL DEFAULT 0,
+    last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
 -- 4. Multiple Outlets & Kitchens Table
@@ -253,6 +277,18 @@ CREATE TABLE IF NOT EXISTS mart_vendors (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 15. Live User Sessions & Active Cart Tracking (For Admin Visibility)
+CREATE TABLE IF NOT EXISTS user_sessions_cart (
+    session_key TEXT PRIMARY KEY,
+    user_id TEXT,
+    user_name TEXT,
+    user_phone TEXT,
+    is_logged_in INTEGER DEFAULT 0,
+    cart_items_json TEXT DEFAULT '[]',
+    cart_total REAL DEFAULT 0,
+    last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- 9. Customer Food & Service Reviews
 CREATE TABLE IF NOT EXISTS reviews (
     id TEXT PRIMARY KEY,
@@ -312,6 +348,18 @@ CREATE TABLE IF NOT EXISTS mart_vendors (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 15. Live User Sessions & Active Cart Tracking (For Admin Visibility)
+CREATE TABLE IF NOT EXISTS user_sessions_cart (
+    session_key TEXT PRIMARY KEY,
+    user_id TEXT,
+    user_name TEXT,
+    user_phone TEXT,
+    is_logged_in INTEGER DEFAULT 0,
+    cart_items_json TEXT DEFAULT '[]',
+    cart_total REAL DEFAULT 0,
+    last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS grocery_products (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -352,4 +400,16 @@ CREATE TABLE IF NOT EXISTS mart_vendors (
     total_order_value REAL DEFAULT 0,
     notes TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 15. Live User Sessions & Active Cart Tracking (For Admin Visibility)
+CREATE TABLE IF NOT EXISTS user_sessions_cart (
+    session_key TEXT PRIMARY KEY,
+    user_id TEXT,
+    user_name TEXT,
+    user_phone TEXT,
+    is_logged_in INTEGER DEFAULT 0,
+    cart_items_json TEXT DEFAULT '[]',
+    cart_total REAL DEFAULT 0,
+    last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );

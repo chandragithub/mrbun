@@ -27,6 +27,7 @@ const ACTIVE_STATUSES = new Set(['pending', 'confirmed', 'preparing', 'ready', '
 export const AdminCustomersTab: React.FC = () => {
   const [users, setUsers] = useState<UserRecord[]>([]);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [liveSessions, setLiveSessions] = useState<any[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [refundedIds, setRefundedIds] = useState<Record<string, boolean>>({});
@@ -49,14 +50,17 @@ export const AdminCustomersTab: React.FC = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [uRes, oRes] = await Promise.all([
+      const [uRes, oRes, sRes] = await Promise.all([
         fetch('/api/users', { headers: getAuthHeaders() }),
         fetch('/api/orders', { headers: getAuthHeaders() }),
+        fetch('/api/cart-presence', { headers: getAuthHeaders() }),
       ]);
       const uData = await uRes.json();
       const oData = await oRes.json();
+      const sData = await sRes.json().catch(() => ({}));
       if (uData.success && Array.isArray(uData.users)) setUsers(uData.users);
       if (oData.success && Array.isArray(oData.orders)) setOrders(oData.orders);
+      if (sData.success && Array.isArray(sData.sessions)) setLiveSessions(sData.sessions);
     } catch (err) {
       console.error('Failed to load customers:', err);
     } finally {
@@ -252,6 +256,46 @@ export const AdminCustomersTab: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      {/* Live Logged-In Users & Active Carts */}
+      {liveSessions.length > 0 && (
+        <div className="bg-white rounded-2xl border border-emerald-200 p-4 space-y-3 shadow-sm">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span>Live Logged-In Users &amp; Active Carts ({liveSessions.length})</span>
+            </h3>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {liveSessions.map((s) => {
+              let cartItems: any[] = [];
+              try { cartItems = JSON.parse(s.cart_items_json || '[]'); } catch {}
+              return (
+                <div key={s.session_key} className="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-black text-slate-900">
+                      {s.user_name || 'Guest'} {s.user_phone ? `(+91 ${s.user_phone})` : ''}
+                    </span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      s.is_logged_in ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'
+                    }`}>
+                      {s.is_logged_in ? 'Logged In' : 'Guest'}
+                    </span>
+                  </div>
+                  {cartItems.length > 0 ? (
+                    <div className="text-xs text-slate-600">
+                      <span className="font-bold text-amber-700">Cart (₹{s.cart_total || 0}): </span>
+                      {cartItems.map((ci, idx) => `${ci.name} ×${ci.quantity}`).join(', ')}
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-slate-400">Cart is empty</p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-black text-slate-900 flex items-center gap-2">
@@ -286,6 +330,46 @@ export const AdminCustomersTab: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Live Logged-In Users & Active Carts */}
+      {liveSessions.length > 0 && (
+        <div className="bg-white rounded-2xl border border-emerald-200 p-4 space-y-3 shadow-sm">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span>Live Logged-In Users &amp; Active Carts ({liveSessions.length})</span>
+            </h3>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {liveSessions.map((s) => {
+              let cartItems: any[] = [];
+              try { cartItems = JSON.parse(s.cart_items_json || '[]'); } catch {}
+              return (
+                <div key={s.session_key} className="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-black text-slate-900">
+                      {s.user_name || 'Guest'} {s.user_phone ? `(+91 ${s.user_phone})` : ''}
+                    </span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      s.is_logged_in ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'
+                    }`}>
+                      {s.is_logged_in ? 'Logged In' : 'Guest'}
+                    </span>
+                  </div>
+                  {cartItems.length > 0 ? (
+                    <div className="text-xs text-slate-600">
+                      <span className="font-bold text-amber-700">Cart (₹{s.cart_total || 0}): </span>
+                      {cartItems.map((ci, idx) => `${ci.name} ×${ci.quantity}`).join(', ')}
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-slate-400">Cart is empty</p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative flex-1 min-w-[240px] max-w-md">
