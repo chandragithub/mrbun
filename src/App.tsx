@@ -36,15 +36,16 @@ const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 // Helper to auto scroll to top on route change
 const ScrollToTop: React.FC = () => {
   const { pathname, search } = useLocation();
-  const { openAuthModal } = useAuth();
+  const { user, openAuthModal } = useAuth();
 
   useEffect(() => {
+    if (user) return;
     if (pathname === '/signin') {
       openAuthModal('login');
     } else if (pathname === '/create_account') {
       openAuthModal('register');
     }
-  }, [pathname]);
+  }, [pathname, user]);
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [pathname, search]);

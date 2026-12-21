@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { MapPin, Plus, Trash2, Edit2, Check } from 'lucide-react';
 import { ConfirmModal } from './ConfirmModal';
+import { RightSideDrawer } from './RightSideDrawer';
 
 export interface DeliveryZone {
   id: string;
@@ -25,6 +26,7 @@ export const AdminDeliveryZonesTab: React.FC = () => {
   const [deliveryFee, setDeliveryFee] = useState('30');
   const [minOrderAmount, setMinOrderAmount] = useState('0');
   const [freeAbove, setFreeAbove] = useState('499');
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [modalState, setModalState] = useState<{
     isOpen: boolean;
     message: string;
@@ -96,6 +98,7 @@ export const AdminDeliveryZonesTab: React.FC = () => {
       if (data.success) {
         flash(editingId ? 'Delivery zone updated!' : 'Delivery zone added!');
         resetForm();
+        setIsDrawerOpen(false);
         await loadZones();
       } else {
         flash(data.error || 'Failed to save zone');
@@ -113,6 +116,7 @@ export const AdminDeliveryZonesTab: React.FC = () => {
     setDeliveryFee(String(z.delivery_fee));
     setMinOrderAmount(String(z.min_order_amount ?? 0));
     setFreeAbove(String(z.free_delivery_above));
+    setIsDrawerOpen(true);
   };
 
   const handleDelete = (id: string) => {
@@ -150,19 +154,29 @@ export const AdminDeliveryZonesTab: React.FC = () => {
             Configure serviceable pin codes, area names, distance in km, per-pin delivery fees, and free delivery order thresholds.
           </p>
         </div>
-        {statusMsg && (
-          <div className="px-3 py-1.5 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold">
-            {statusMsg}
-          </div>
-        )}
+        <div className="flex items-center gap-2">
+          {statusMsg && (
+            <div className="px-3 py-1.5 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold">
+              {statusMsg}
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => { resetForm(); setIsDrawerOpen(true); }}
+            className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center gap-1.5"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add Delivery Zone</span>
+          </button>
+        </div>
       </div>
 
-      {/* Add / Edit Form */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
-        <h3 className="text-sm font-extrabold text-slate-800">
-          {editingId ? 'Edit Delivery Zone' : 'Add New Delivery Pin Code'}
-        </h3>
-        <form onSubmit={handleSave} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+      <RightSideDrawer
+        isOpen={isDrawerOpen}
+        title={editingId ? 'Edit Delivery Zone' : 'Add New Delivery Pin Code'}
+        onClose={() => setIsDrawerOpen(false)}
+      >
+        <form onSubmit={handleSave} className="space-y-3">
           <input
             type="text"
             value={pincode}
@@ -225,7 +239,7 @@ export const AdminDeliveryZonesTab: React.FC = () => {
             {editingId && (
               <button
                 type="button"
-                onClick={resetForm}
+                onClick={() => { resetForm(); setIsDrawerOpen(false); }}
                 className="px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold"
               >
                 Cancel
@@ -233,7 +247,7 @@ export const AdminDeliveryZonesTab: React.FC = () => {
             )}
           </div>
         </form>
-      </div>
+      </RightSideDrawer>
 
       {/* Zones List */}
       <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 shadow-sm">

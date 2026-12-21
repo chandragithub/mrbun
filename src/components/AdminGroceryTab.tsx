@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Plus, Trash2, Edit2, ShoppingBag, Tag, Check, X, Upload, Image as ImageIcon } from 'lucide-react';
 import { GroceryCategory, GroceryProduct } from '../pages/GroceryPage';
 import { ConfirmModal } from './ConfirmModal';
+import { RightSideDrawer } from './RightSideDrawer';
 
 const UNIT_OPTIONS = ['kg', 'g', 'pc', 'pack', 'ltr', 'ml', 'dozen', 'box'];
 
@@ -58,6 +59,8 @@ export const AdminGroceryTab: React.FC = () => {
   const [prodDesc, setProdDesc] = useState('');
   const [prodImage, setProdImage] = useState('');
   const [compressingImg, setCompressingImg] = useState(false);
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [isCatDrawerOpen, setIsCatDrawerOpen] = useState(false);
   const [modalState, setModalState] = useState<{
     isOpen: boolean;
     message: string;
@@ -119,6 +122,7 @@ export const AdminGroceryTab: React.FC = () => {
       if (data.success) {
         setCatName('');
         setCatIcon('🛒');
+        setIsCatDrawerOpen(false);
         flash('Category added!');
         await loadData();
       } else {
@@ -207,6 +211,7 @@ export const AdminGroceryTab: React.FC = () => {
       if (data.success) {
         flash(editingId ? 'Product updated!' : 'Product added!');
         resetProductForm();
+        setIsDrawerOpen(false);
         await loadData();
       } else {
         flash(data.error || 'Failed to save product');
@@ -232,6 +237,7 @@ export const AdminGroceryTab: React.FC = () => {
     }
     setProdDesc(p.description || '');
     setProdImage(p.image || '');
+    setIsDrawerOpen(true);
   };
 
   const handleDeleteProduct = (id: string) => {
@@ -269,44 +275,39 @@ export const AdminGroceryTab: React.FC = () => {
             Manage mart categories and products separately from your main restaurant menu.
           </p>
         </div>
-        {statusMsg && (
-          <div className="px-3 py-1.5 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold">
-            {statusMsg}
-          </div>
-        )}
-      </div>
-
-      {/* Category Management */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
-        <h3 className="text-sm font-extrabold text-slate-800 flex items-center gap-1.5">
-          <Tag className="w-4 h-4 text-emerald-600" />
-          <span>Mart Categories (e.g., Frozen, Cool Drinks, Bakery)</span>
-        </h3>
-        <form onSubmit={handleAddCategory} className="flex flex-wrap gap-2">
-          <input
-            type="text"
-            value={catIcon}
-            onChange={(e) => setCatIcon(e.target.value)}
-            placeholder="🛒"
-            className="w-14 px-3 py-2 rounded-xl border border-slate-300 text-center text-sm"
-            title="Emoji Icon"
-          />
-          <input
-            type="text"
-            value={catName}
-            onChange={(e) => setCatName(e.target.value)}
-            placeholder="New category name (e.g. Frozen, Cool Drinks, Bakery)"
-            className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-300 text-sm"
-            required
-          />
+        <div className="flex items-center gap-2">
+          {statusMsg && (
+            <div className="px-3 py-1.5 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold">
+              {statusMsg}
+            </div>
+          )}
           <button
-            type="submit"
+            type="button"
+            onClick={() => { resetProductForm(); setIsDrawerOpen(true); }}
             className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5"
           >
             <Plus className="w-4 h-4" />
+            <span>Add Mart Product</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Category Management */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 shadow-sm">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-extrabold text-slate-800 flex items-center gap-1.5">
+            <Tag className="w-4 h-4 text-emerald-600" />
+            <span>Mart Categories ({categories.length})</span>
+          </h3>
+          <button
+            type="button"
+            onClick={() => setIsCatDrawerOpen(true)}
+            className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5"
+          >
+            <Plus className="w-3.5 h-3.5" />
             <span>Add Category</span>
           </button>
-        </form>
+        </div>
 
         <div className="flex flex-wrap gap-2">
           {categories.map((c) => (
@@ -329,12 +330,46 @@ export const AdminGroceryTab: React.FC = () => {
         </div>
       </div>
 
-      {/* Add / Edit Grocery Product */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
-        <h3 className="text-sm font-extrabold text-slate-800">
-          {editingId ? 'Edit Mart Product' : 'Add New Mart Product'}
-        </h3>
-        <form onSubmit={handleSaveProduct} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+      <RightSideDrawer
+        isOpen={isCatDrawerOpen}
+        title="Add Mart Category"
+        onClose={() => setIsCatDrawerOpen(false)}
+      >
+        <form onSubmit={handleAddCategory} className="space-y-3">
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={catIcon}
+              onChange={(e) => setCatIcon(e.target.value)}
+              placeholder="🛒"
+              className="w-16 px-3 py-2 rounded-xl border border-slate-300 text-center text-sm"
+              title="Emoji Icon"
+            />
+            <input
+              type="text"
+              value={catName}
+              onChange={(e) => setCatName(e.target.value)}
+              placeholder="Category name (e.g. Frozen, Cool Drinks, Bakery)"
+              className="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              required
+            />
+          </div>
+          <button
+            type="submit"
+            className="w-full px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Save Category</span>
+          </button>
+        </form>
+      </RightSideDrawer>
+
+      <RightSideDrawer
+        isOpen={isDrawerOpen}
+        title={editingId ? 'Edit Mart Product' : 'Add New Mart Product'}
+        onClose={() => setIsDrawerOpen(false)}
+      >
+        <form onSubmit={handleSaveProduct} className="space-y-3">
           <input
             type="text"
             value={prodName}
@@ -438,7 +473,7 @@ export const AdminGroceryTab: React.FC = () => {
             {editingId && (
               <button
                 type="button"
-                onClick={resetProductForm}
+                onClick={() => { resetProductForm(); setIsDrawerOpen(false); }}
                 className="px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold"
               >
                 Cancel
@@ -446,7 +481,7 @@ export const AdminGroceryTab: React.FC = () => {
             )}
           </div>
         </form>
-      </div>
+      </RightSideDrawer>
 
       {/* Product List */}
       <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 shadow-sm">

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Store, Plus, Trash2, Edit2, Check, Download, Upload, Search } from 'lucide-react';
 import { ConfirmModal } from './ConfirmModal';
 import { AdminStockAndProcurement } from './AdminStockAndProcurement';
+import { RightSideDrawer } from './RightSideDrawer';
 
 export interface MartVendor {
   id: string;
@@ -38,6 +39,7 @@ export const AdminVendorsTab: React.FC = () => {
   const [totalOrders, setTotalOrders] = useState('0');
   const [totalOrderValue, setTotalOrderValue] = useState('0');
   const [notes, setNotes] = useState('');
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   const getAuthHeaders = (): HeadersInit => {
     const token = localStorage.getItem('mrbun_token') || '';
@@ -109,6 +111,7 @@ export const AdminVendorsTab: React.FC = () => {
       if (data.success) {
         flash(editingId ? 'Vendor updated!' : 'Vendor added!');
         resetForm();
+        setIsDrawerOpen(false);
         await loadVendors();
       } else {
         flash(data.error || 'Failed to save vendor');
@@ -129,6 +132,7 @@ export const AdminVendorsTab: React.FC = () => {
     setTotalOrders(String(v.total_orders ?? 0));
     setTotalOrderValue(String(v.total_order_value ?? 0));
     setNotes(v.notes || '');
+    setIsDrawerOpen(true);
   };
 
   const handleDelete = (id: string) => {
@@ -262,6 +266,14 @@ export const AdminVendorsTab: React.FC = () => {
           )}
           <button
             type="button"
+            onClick={() => { resetForm(); setIsDrawerOpen(true); }}
+            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Vendor</span>
+          </button>
+          <button
+            type="button"
             onClick={handleExportCsv}
             className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5"
           >
@@ -276,12 +288,12 @@ export const AdminVendorsTab: React.FC = () => {
         </div>
       </div>
 
-      {/* Add / Edit Vendor Form */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
-        <h3 className="text-sm font-extrabold text-slate-800">
-          {editingId ? 'Edit Vendor' : 'Add New Mart Vendor'}
-        </h3>
-        <form onSubmit={handleSave} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <RightSideDrawer
+        isOpen={isDrawerOpen}
+        title={editingId ? 'Edit Vendor' : 'Add New Mart Vendor'}
+        onClose={() => setIsDrawerOpen(false)}
+      >
+        <form onSubmit={handleSave} className="space-y-3">
           <input
             type="text"
             value={name}
@@ -360,7 +372,7 @@ export const AdminVendorsTab: React.FC = () => {
             {editingId && (
               <button
                 type="button"
-                onClick={resetForm}
+                onClick={() => { resetForm(); setIsDrawerOpen(false); }}
                 className="px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold"
               >
                 Cancel
@@ -368,7 +380,7 @@ export const AdminVendorsTab: React.FC = () => {
             )}
           </div>
         </form>
-      </div>
+      </RightSideDrawer>
 
       {/* Search & Bulk Actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
