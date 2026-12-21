@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Store, Plus, Trash2, Edit2, Check, Download, Upload, Search } from 'lucide-react';
 import { ConfirmModal } from './ConfirmModal';
+import { AdminStockAndProcurement } from './AdminStockAndProcurement';
 
 export interface MartVendor {
   id: string;
@@ -444,6 +445,8 @@ export const AdminVendorsTab: React.FC = () => {
           ))
         )}
       </div>
+      <AdminStockAndProcurement vendors={vendors} />
+
       <ConfirmModal
         isOpen={modalState.isOpen}
         title="Confirm Delete"

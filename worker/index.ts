@@ -2198,6 +2198,107 @@ export default {
       }
     }
 
+    // 2F. STOCK INVENTORY & VENDOR RAW PRODUCTS
+    if (url.pathname === '/api/stock-inventory' || url.pathname.startsWith('/api/stock-inventory/')) {
+      try {
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS stock_inventory (
+            id TEXT PRIMARY KEY,
+            item_name TEXT NOT NULL,
+            category TEXT DEFAULT 'Raw Material',
+            quantity REAL DEFAULT 0,
+            unit TEXT DEFAULT 'kg',
+            min_threshold REAL DEFAULT 5,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        `).run();
+      } catch {}
+
+      const auth = await requireAuth(request, env, ['admin', 'owner', 'manager', 'employee']);
+      if ('error' in auth) return auth.error;
+
+      if (request.method === 'GET') {
+        const { results } = await env.DB.prepare('SELECT * FROM stock_inventory ORDER BY item_name ASC').all();
+        return jsonResponse({ success: true, items: results || [] });
+      }
+      if (request.method === 'POST' || request.method === 'PUT') {
+        const body: any = await request.json();
+        const itemName = String(body.item_name || '').trim();
+        if (!itemName) return jsonResponse({ success: false, error: 'Item name required' }, 400);
+        const idFromPath = url.pathname.startsWith('/api/stock-inventory/')
+          ? url.pathname.replace('/api/stock-inventory/', '').replace(/\/$/, '').trim()
+          : '';
+        const id = idFromPath || String(body.id || `stk-${Date.now()}`);
+        await env.DB.prepare(
+          `INSERT OR REPLACE INTO stock_inventory (id, item_name, category, quantity, unit, min_threshold, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`
+        ).bind(
+          id,
+          itemName,
+          String(body.category || 'Raw Material'),
+          Number(body.quantity ?? 0),
+          String(body.unit || 'kg'),
+          Number(body.min_threshold ?? 5)
+        ).run();
+        return jsonResponse({ success: true, id });
+      }
+      if (request.method === 'DELETE') {
+        const id = url.pathname.replace('/api/stock-inventory/', '').replace(/\/$/, '').trim();
+        await env.DB.prepare('DELETE FROM stock_inventory WHERE id = ?').bind(id).run();
+        return jsonResponse({ success: true });
+      }
+    }
+
+    if (url.pathname === '/api/vendor-raw-products' || url.pathname.startsWith('/api/vendor-raw-products/')) {
+      try {
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS vendor_raw_products (
+            id TEXT PRIMARY KEY,
+            vendor_id TEXT NOT NULL,
+            vendor_name TEXT,
+            product_name TEXT NOT NULL,
+            unit TEXT DEFAULT 'kg',
+            unit_price REAL DEFAULT 0,
+            min_order_qty REAL DEFAULT 1,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        `).run();
+      } catch {}
+
+      const auth = await requireAuth(request, env, ['admin', 'owner', 'manager', 'employee']);
+      if ('error' in auth) return auth.error;
+
+      if (request.method === 'GET') {
+        const { results } = await env.DB.prepare('SELECT * FROM vendor_raw_products ORDER BY created_at DESC').all();
+        return jsonResponse({ success: true, products: results || [] });
+      }
+      if (request.method === 'POST') {
+        const body: any = await request.json();
+        const productName = String(body.product_name || '').trim();
+        const vendorId = String(body.vendor_id || '').trim();
+        if (!productName || !vendorId) return jsonResponse({ success: false, error: 'Vendor and product name required' }, 400);
+        const id = String(body.id || `vrp-${Date.now()}`);
+        await env.DB.prepare(
+          `INSERT OR REPLACE INTO vendor_raw_products (id, vendor_id, vendor_name, product_name, unit, unit_price, min_order_qty)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`
+        ).bind(
+          id,
+          vendorId,
+          String(body.vendor_name || ''),
+          productName,
+          String(body.unit || 'kg'),
+          Number(body.unit_price ?? 0),
+          Number(body.min_order_qty ?? 1)
+        ).run();
+        return jsonResponse({ success: true, id });
+      }
+      if (request.method === 'DELETE') {
+        const id = url.pathname.replace('/api/vendor-raw-products/', '').replace(/\/$/, '').trim();
+        await env.DB.prepare('DELETE FROM vendor_raw_products WHERE id = ?').bind(id).run();
+        return jsonResponse({ success: true });
+      }
+    }
+
     // 3. FEATURE 4: DYNAMIC OFFERS & DISCOUNTS (CRUD in D1)
     if (url.pathname === '/api/offers' || url.pathname.startsWith('/api/offers/')) {
       await ensureTables(env.DB);

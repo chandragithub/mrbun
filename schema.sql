@@ -63,6 +63,28 @@ CREATE TABLE IF NOT EXISTS user_sessions_cart (
     last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 16. Stock Inventory & Vendor Raw Products (For Restocking & Procurement)
+CREATE TABLE IF NOT EXISTS stock_inventory (
+    id TEXT PRIMARY KEY,
+    item_name TEXT NOT NULL,
+    category TEXT DEFAULT 'Raw Material',
+    quantity REAL DEFAULT 0,
+    unit TEXT DEFAULT 'kg',
+    min_threshold REAL DEFAULT 5,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS vendor_raw_products (
+    id TEXT PRIMARY KEY,
+    vendor_id TEXT NOT NULL,
+    vendor_name TEXT,
+    product_name TEXT NOT NULL,
+    unit TEXT DEFAULT 'kg',
+    unit_price REAL DEFAULT 0,
+    min_order_qty REAL DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS products (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -123,6 +145,28 @@ CREATE TABLE IF NOT EXISTS user_sessions_cart (
     cart_items_json TEXT DEFAULT '[]',
     cart_total REAL DEFAULT 0,
     last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 16. Stock Inventory & Vendor Raw Products (For Restocking & Procurement)
+CREATE TABLE IF NOT EXISTS stock_inventory (
+    id TEXT PRIMARY KEY,
+    item_name TEXT NOT NULL,
+    category TEXT DEFAULT 'Raw Material',
+    quantity REAL DEFAULT 0,
+    unit TEXT DEFAULT 'kg',
+    min_threshold REAL DEFAULT 5,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS vendor_raw_products (
+    id TEXT PRIMARY KEY,
+    vendor_id TEXT NOT NULL,
+    vendor_name TEXT,
+    product_name TEXT NOT NULL,
+    unit TEXT DEFAULT 'kg',
+    unit_price REAL DEFAULT 0,
+    min_order_qty REAL DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
 -- 4. Multiple Outlets & Kitchens Table
@@ -289,6 +333,28 @@ CREATE TABLE IF NOT EXISTS user_sessions_cart (
     last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 16. Stock Inventory & Vendor Raw Products (For Restocking & Procurement)
+CREATE TABLE IF NOT EXISTS stock_inventory (
+    id TEXT PRIMARY KEY,
+    item_name TEXT NOT NULL,
+    category TEXT DEFAULT 'Raw Material',
+    quantity REAL DEFAULT 0,
+    unit TEXT DEFAULT 'kg',
+    min_threshold REAL DEFAULT 5,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS vendor_raw_products (
+    id TEXT PRIMARY KEY,
+    vendor_id TEXT NOT NULL,
+    vendor_name TEXT,
+    product_name TEXT NOT NULL,
+    unit TEXT DEFAULT 'kg',
+    unit_price REAL DEFAULT 0,
+    min_order_qty REAL DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- 9. Customer Food & Service Reviews
 CREATE TABLE IF NOT EXISTS reviews (
     id TEXT PRIMARY KEY,
@@ -360,6 +426,28 @@ CREATE TABLE IF NOT EXISTS user_sessions_cart (
     last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 16. Stock Inventory & Vendor Raw Products (For Restocking & Procurement)
+CREATE TABLE IF NOT EXISTS stock_inventory (
+    id TEXT PRIMARY KEY,
+    item_name TEXT NOT NULL,
+    category TEXT DEFAULT 'Raw Material',
+    quantity REAL DEFAULT 0,
+    unit TEXT DEFAULT 'kg',
+    min_threshold REAL DEFAULT 5,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS vendor_raw_products (
+    id TEXT PRIMARY KEY,
+    vendor_id TEXT NOT NULL,
+    vendor_name TEXT,
+    product_name TEXT NOT NULL,
+    unit TEXT DEFAULT 'kg',
+    unit_price REAL DEFAULT 0,
+    min_order_qty REAL DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS grocery_products (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -412,4 +500,26 @@ CREATE TABLE IF NOT EXISTS user_sessions_cart (
     cart_items_json TEXT DEFAULT '[]',
     cart_total REAL DEFAULT 0,
     last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 16. Stock Inventory & Vendor Raw Products (For Restocking & Procurement)
+CREATE TABLE IF NOT EXISTS stock_inventory (
+    id TEXT PRIMARY KEY,
+    item_name TEXT NOT NULL,
+    category TEXT DEFAULT 'Raw Material',
+    quantity REAL DEFAULT 0,
+    unit TEXT DEFAULT 'kg',
+    min_threshold REAL DEFAULT 5,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS vendor_raw_products (
+    id TEXT PRIMARY KEY,
+    vendor_id TEXT NOT NULL,
+    vendor_name TEXT,
+    product_name TEXT NOT NULL,
+    unit TEXT DEFAULT 'kg',
+    unit_price REAL DEFAULT 0,
+    min_order_qty REAL DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );

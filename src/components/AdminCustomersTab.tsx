@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Users, Search, MessageCircle, RefreshCw, IndianRupee, ShoppingBag, AlertCircle, Download, Upload, Trash2 } from 'lucide-react';
+import { Users, Search, MessageCircle, RefreshCw, IndianRupee, ShoppingBag, AlertCircle, Download, Upload, Trash2, Mail, Send } from 'lucide-react';
 import { ConfirmModal } from './ConfirmModal';
 
 interface UserRecord {
@@ -32,6 +32,8 @@ export const AdminCustomersTab: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [refundedIds, setRefundedIds] = useState<Record<string, boolean>>({});
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
+  const [promoSubject, setPromoSubject] = useState('Special Offer from Mr Bun & Brew!');
+  const [promoMessage, setPromoMessage] = useState('Hi! Enjoy fresh sourdough pizzas, brioche burgers & mart essentials with exclusive discounts today at Mr Bun & Brew!');
   const [modalState, setModalState] = useState<{
     isOpen: boolean;
     mode: 'confirm' | 'alert';
@@ -256,6 +258,99 @@ export const AdminCustomersTab: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      {/* Bulk Promotional Campaign (Email & Phone/WhatsApp) */}
+      <div className="bg-white rounded-2xl border border-amber-200 p-4 space-y-3 shadow-sm">
+        <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+          <Send className="w-4 h-4 text-amber-600" />
+          <span>Bulk Promotional Message (Email &amp; Phone)</span>
+        </h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <input
+            type="text"
+            value={promoSubject}
+            onChange={(e) => setPromoSubject(e.target.value)}
+            placeholder="Email Subject"
+            className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
+          />
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setPromoSubject('🍔 Café Special Offer at Mr Bun & Brew!');
+                setPromoMessage('Hi! Order fresh sourdough pizzas, smash burgers & mocktails today at Mr Bun & Brew!');
+              }}
+              className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold"
+            >
+              Café Template
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPromoSubject('🛒 Mart & Grocery Deals at Mr Bun!');
+                setPromoMessage('Hi! Fresh buns, cool drinks, frozen items & groceries are now available on Mr Bun Mart!');
+              }}
+              className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold"
+            >
+              Mart Template
+            </button>
+          </div>
+        </div>
+        <textarea
+          value={promoMessage}
+          onChange={(e) => setPromoMessage(e.target.value)}
+          rows={2}
+          className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+          placeholder="Write your promotional message..."
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const targets = selectedCount > 0
+                ? customerSummaries.filter((c) => selectedIds[c.user.id])
+                : customerSummaries;
+              const emails = targets.map((c) => c.user.email).filter(Boolean);
+              if (emails.length === 0) {
+                setModalState({
+                  isOpen: true,
+                  mode: 'alert',
+                  message: 'No customer email addresses found in the selected list.',
+                  onConfirm: () => setModalState((prev) => ({ ...prev, isOpen: false })),
+                });
+                return;
+              }
+              window.location.href = `mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent(promoSubject)}&body=${encodeURIComponent(promoMessage)}`;
+            }}
+            className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5"
+          >
+            <Mail className="w-3.5 h-3.5" />
+            <span>Send Bulk Email ({selectedCount > 0 ? `${selectedCount} selected` : 'All'})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const targets = selectedCount > 0
+                ? customerSummaries.filter((c) => selectedIds[c.user.id])
+                : customerSummaries;
+              const phones = targets.map((c) => c.user.phone).filter(Boolean);
+              if (phones.length === 0) return;
+              navigator.clipboard?.writeText(phones.join(', '));
+              openWhatsApp(phones[0], promoMessage);
+              setModalState({
+                isOpen: true,
+                mode: 'alert',
+                message: `Copied ${phones.length} phone number(s) to clipboard and opened WhatsApp for the first recipient.`,
+                onConfirm: () => setModalState((prev) => ({ ...prev, isOpen: false })),
+              });
+            }}
+            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5"
+          >
+            <MessageCircle className="w-3.5 h-3.5" />
+            <span>Bulk WhatsApp / Copy Phones ({selectedCount > 0 ? `${selectedCount} selected` : 'All'})</span>
+          </button>
+        </div>
+      </div>
+
       {/* Live Logged-In Users & Active Carts */}
       {liveSessions.length > 0 && (
         <div className="bg-white rounded-2xl border border-emerald-200 p-4 space-y-3 shadow-sm">
@@ -327,6 +422,99 @@ export const AdminCustomersTab: React.FC = () => {
           >
             <RefreshCw className="w-3.5 h-3.5" />
             <span>Refresh</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Bulk Promotional Campaign (Email & Phone/WhatsApp) */}
+      <div className="bg-white rounded-2xl border border-amber-200 p-4 space-y-3 shadow-sm">
+        <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+          <Send className="w-4 h-4 text-amber-600" />
+          <span>Bulk Promotional Message (Email &amp; Phone)</span>
+        </h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <input
+            type="text"
+            value={promoSubject}
+            onChange={(e) => setPromoSubject(e.target.value)}
+            placeholder="Email Subject"
+            className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
+          />
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setPromoSubject('🍔 Café Special Offer at Mr Bun & Brew!');
+                setPromoMessage('Hi! Order fresh sourdough pizzas, smash burgers & mocktails today at Mr Bun & Brew!');
+              }}
+              className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold"
+            >
+              Café Template
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPromoSubject('🛒 Mart & Grocery Deals at Mr Bun!');
+                setPromoMessage('Hi! Fresh buns, cool drinks, frozen items & groceries are now available on Mr Bun Mart!');
+              }}
+              className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold"
+            >
+              Mart Template
+            </button>
+          </div>
+        </div>
+        <textarea
+          value={promoMessage}
+          onChange={(e) => setPromoMessage(e.target.value)}
+          rows={2}
+          className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+          placeholder="Write your promotional message..."
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const targets = selectedCount > 0
+                ? customerSummaries.filter((c) => selectedIds[c.user.id])
+                : customerSummaries;
+              const emails = targets.map((c) => c.user.email).filter(Boolean);
+              if (emails.length === 0) {
+                setModalState({
+                  isOpen: true,
+                  mode: 'alert',
+                  message: 'No customer email addresses found in the selected list.',
+                  onConfirm: () => setModalState((prev) => ({ ...prev, isOpen: false })),
+                });
+                return;
+              }
+              window.location.href = `mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent(promoSubject)}&body=${encodeURIComponent(promoMessage)}`;
+            }}
+            className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5"
+          >
+            <Mail className="w-3.5 h-3.5" />
+            <span>Send Bulk Email ({selectedCount > 0 ? `${selectedCount} selected` : 'All'})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const targets = selectedCount > 0
+                ? customerSummaries.filter((c) => selectedIds[c.user.id])
+                : customerSummaries;
+              const phones = targets.map((c) => c.user.phone).filter(Boolean);
+              if (phones.length === 0) return;
+              navigator.clipboard?.writeText(phones.join(', '));
+              openWhatsApp(phones[0], promoMessage);
+              setModalState({
+                isOpen: true,
+                mode: 'alert',
+                message: `Copied ${phones.length} phone number(s) to clipboard and opened WhatsApp for the first recipient.`,
+                onConfirm: () => setModalState((prev) => ({ ...prev, isOpen: false })),
+              });
+            }}
+            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5"
+          >
+            <MessageCircle className="w-3.5 h-3.5" />
+            <span>Bulk WhatsApp / Copy Phones ({selectedCount > 0 ? `${selectedCount} selected` : 'All'})</span>
           </button>
         </div>
       </div>

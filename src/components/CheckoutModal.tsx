@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   X, 
   MapPin, 
@@ -62,6 +62,21 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [phone, setPhone] = useState(user?.phone || '');
   const [email, setEmail] = useState(user?.email || '');
   const [address, setAddress] = useState(user?.address || '');
+  const [pincode, setPincode] = useState('');
+  const [city, setCity] = useState('Port Blair');
+  const [stateName, setStateName] = useState('Andaman & Nicobar Islands');
+  const [deliveryZones, setDeliveryZones] = useState<any[]>([]);
+
+  useEffect(() => {
+    fetch('/api/delivery-zones')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.success && Array.isArray(d.zones)) {
+          setDeliveryZones(d.zones.filter((z: any) => z.is_active !== 0));
+        }
+      })
+      .catch(() => {});
+  }, []);
   const [landmark, setLandmark] = useState('');
   const [orderNotes, setOrderNotes] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'card' | 'cod'>(defaultMethod);
@@ -184,7 +199,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     try {
       const fullAddress = deliveryType === 'pickup' 
         ? `Store Takeaway - ${settings.brandName} Central Counter` 
-        : `${address} ${landmark ? `(Landmark: ${landmark})` : ''}`.trim();
+        : `${address}${landmark ? ` (Landmark: ${landmark})` : ''}, ${city}, ${stateName}${pincode ? ` - ${pincode}` : ''}`.trim();
 
       const orderId = 'ORD-' + Math.floor(10000 + Math.random() * 90000);
 
@@ -494,6 +509,55 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       className="w-full text-xs px-3.5 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-amber-500"
                     />
                   </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Pin Code *</label>
+                      <input
+                        type="text"
+                        value={pincode}
+                        onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        placeholder="e.g. 744101"
+                        className="w-full text-xs font-mono px-3.5 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-amber-500"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">City *</label>
+                      <input
+                        type="text"
+                        value={city}
+                        onChange={(e) => setCity(e.target.value)}
+                        placeholder="City"
+                        className="w-full text-xs px-3.5 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-amber-500"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">State *</label>
+                      <input
+                        type="text"
+                        value={stateName}
+                        onChange={(e) => setStateName(e.target.value)}
+                        placeholder="State"
+                        className="w-full text-xs px-3.5 py-2 rounded-xl border border-slate-200 focus:outline-none focus:border-amber-500"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  {pincode.length === 6 && deliveryZones.length > 0 && (() => {
+                    const matched = deliveryZones.find((z) => String(z.pincode).trim() === pincode);
+                    return matched ? (
+                      <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800">
+                        ✓ Deliverable to {matched.area_name} ({matched.pincode}) • Fee: ₹{matched.delivery_fee} (Free above ₹{matched.free_delivery_above})
+                      </div>
+                    ) : (
+                      <div className="px-3 py-2 rounded-xl bg-red-50 border border-red-200 text-[11px] font-bold text-red-700">
+                        ⚠️ Sorry, delivery is currently not available for pin code {pincode}.
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
             )}

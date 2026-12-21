@@ -3,6 +3,7 @@ import { AdminGroceryTab } from '../components/AdminGroceryTab';
 import { AdminDeliveryZonesTab } from '../components/AdminDeliveryZonesTab';
 import { AdminCustomersTab } from '../components/AdminCustomersTab';
 import { AdminVendorsTab } from '../components/AdminVendorsTab';
+import { AdminAnalyticsTab } from '../components/AdminAnalyticsTab';
 import { 
   Database, 
   Menu, 
@@ -105,7 +106,7 @@ export const AdminPage: React.FC = () => {
   } = useSettings();
   const { showConfirm, showAlert } = useDialog();
   
-  const [activeTab, setActiveTab] = useState<'orders' | 'parties' | 'packages' | 'franchise' | 'brand' | 'menu' | 'mart' | 'delivery' | 'customers' | 'vendors' | 'offers' | 'outlets' | 'payments' | 'team' | 'messages' | 'db' | 'finance' | 'approvals'>('orders');
+  const [activeTab, setActiveTab] = useState<'orders' | 'parties' | 'packages' | 'franchise' | 'brand' | 'menu' | 'mart' | 'delivery' | 'customers' | 'vendors' | 'analytics' | 'offers' | 'outlets' | 'payments' | 'team' | 'messages' | 'db' | 'finance' | 'approvals'>('orders');
   const [orders, setOrders] = useState<Order[]>([]);
   const [parties, setParties] = useState<PartyOrderBooking[]>([]);
   const [contactMessages, setContactMessages] = useState<ContactMessage[]>([]);
@@ -1636,6 +1637,7 @@ export const AdminPage: React.FC = () => {
                   { id: "delivery", label: "Delivery Zones", icon: Bike },
                   { id: "customers", label: "Customers & Promos", icon: Users },
                   { id: "vendors", label: "Mart Vendors", icon: Store },
+                  { id: "analytics", label: "Analytics & Performance", icon: TrendingUp },
                   { id: "offers", label: `Offers (${offers.length})`, icon: Tag },
                   { id: "outlets", label: `Outlets (${outlets.length})`, icon: Building2 },
                   ...settingsTabsList,
@@ -2724,6 +2726,8 @@ export const AdminPage: React.FC = () => {
         {activeTab === 'customers' && <AdminCustomersTab />}
 
         {activeTab === 'vendors' && <AdminVendorsTab />}
+
+        {activeTab === 'analytics' && <AdminAnalyticsTab />}
 
         {activeTab === 'offers' && (
           <div className="p-6 space-y-6">
