@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { IndianRupee, Plus, Trash2, TrendingUp, TrendingDown, Download, Landmark } from 'lucide-react';
+import { IndianRupee, Plus, Trash2, Edit2, TrendingUp, TrendingDown, Download, Landmark } from 'lucide-react';
 import { RightSideDrawer } from './RightSideDrawer';
 
 interface FinanceEntry {
@@ -45,6 +45,9 @@ export const AdminBalanceSheetTab: React.FC = () => {
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
   const [entryDate, setEntryDate] = useState(new Date().toISOString().slice(0, 10));
+  const [vendors, setVendors] = useState<Array<{ id: string; name: string; phone: string }>>([]);
+  const [selectedVendor, setSelectedVendor] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const getAuthHeaders = (): HeadersInit => {
     const token = localStorage.getItem('mrbun_token') || '';
@@ -65,6 +68,12 @@ export const AdminBalanceSheetTab: React.FC = () => {
 
   useEffect(() => {
     loadEntries();
+    fetch('/api/mart-vendors', { headers: getAuthHeaders() })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.success && Array.isArray(d.vendors)) setVendors(d.vendors);
+      })
+      .catch(() => {});
   }, []);
 
   const handleTypeChange = (t: 'expenditure' | 'tax' | 'credit') => {
@@ -77,21 +86,39 @@ export const AdminBalanceSheetTab: React.FC = () => {
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!amount || Number.isNaN(Number(amount))) return;
-    await fetch('/api/finance-entries', {
-      method: 'POST',
+    const vendorObj = vendors.find((v) => v.id === selectedVendor);
+    const fullDesc = [vendorObj ? `Vendor: ${vendorObj.name} (${vendorObj.phone})` : '', description.trim()]
+      .filter(Boolean)
+      .join(' • ');
+    const url = editingId ? `/api/finance-entries/${editingId}` : '/api/finance-entries';
+    const method = editingId ? 'PUT' : 'POST';
+    await fetch(url, {
+      method,
       headers: getAuthHeaders(),
       body: JSON.stringify({
         entry_type: entryType,
         category,
         amount: Number(amount),
-        description: description.trim(),
+        description: fullDesc,
         entry_date: entryDate,
       }),
     });
+    setEditingId(null);
     setAmount('');
     setDescription('');
+    setSelectedVendor('');
     setIsDrawerOpen(false);
     await loadEntries();
+  };
+
+  const startEdit = (e: FinanceEntry) => {
+    setEditingId(e.id);
+    setEntryType(e.entry_type);
+    setCategory(e.category);
+    setAmount(String(e.amount));
+    setDescription(e.description || '');
+    setEntryDate(e.entry_date);
+    setIsDrawerOpen(true);
   };
 
   const handleDelete = async (id: string) => {
@@ -165,7 +192,7 @@ export const AdminBalanceSheetTab: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => setIsDrawerOpen(true)}
+            onClick={() => { setEditingId(null); setAmount(''); setDescription(''); setSelectedVendor(''); setIsDrawerOpen(true); }}
             className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5"
           >
             <Plus className="w-4 h-4" />
@@ -260,7 +287,10 @@ export const AdminBalanceSheetTab: React.FC = () => {
                   <span className={`font-black ${e.entry_type === 'credit' ? 'text-emerald-700' : 'text-red-700'}`}>
                     {e.entry_type === 'credit' ? '+' : '-'}₹{Number(e.amount).toLocaleString('en-IN')}
                   </span>
-                  <button type="button" onClick={() => handleDelete(e.id)} className="p-1 text-slate-400 hover:text-red-600">
+                  <button type="button" onClick={() => startEdit(e)} className="p-1 text-slate-400 hover:text-amber-600" title="Edit">
+                    <Edit2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button type="button" onClick={() => handleDelete(e.id)} className="p-1 text-slate-400 hover:text-red-600" title="Delete">
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -271,7 +301,7 @@ export const AdminBalanceSheetTab: React.FC = () => {
       </div>
 
       {/* Right Side Drawer for Adding Entry */}
-      <RightSideDrawer isOpen={isDrawerOpen} title="Add Balance Sheet Entry" onClose={() => setIsDrawerOpen(false)}>
+      <RightSideDrawer isOpen={isDrawerOpen} title={editingId ? 'Edit Balance Sheet Entry' : 'Add Balance Sheet Entry'} onClose={() => { setIsDrawerOpen(false); setEditingId(null); }}>
         <form onSubmit={handleAdd} className="space-y-4">
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">Entry Type *</label>
@@ -294,6 +324,21 @@ export const AdminBalanceSheetTab: React.FC = () => {
             >
               {categoryOptions.map((c) => (
                 <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Vendor (Optional)</label>
+            <select
+              value={selectedVendor}
+              onChange={(e) => setSelectedVendor(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+            >
+              <option value="">-- Select Vendor (Optional) --</option>
+              {vendors.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.name} (+91 {v.phone})
+                </option>
               ))}
             </select>
           </div>
@@ -333,7 +378,7 @@ export const AdminBalanceSheetTab: React.FC = () => {
             type="submit"
             className="w-full px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
           >
-            Save Entry
+            {editingId ? 'Update Entry' : 'Save Entry'}
           </button>
         </form>
       </RightSideDrawer>

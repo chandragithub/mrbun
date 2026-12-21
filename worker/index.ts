@@ -2322,7 +2322,7 @@ export default {
         const { results } = await env.DB.prepare('SELECT * FROM finance_entries ORDER BY entry_date DESC, created_at DESC').all();
         return jsonResponse({ success: true, entries: results || [] });
       }
-      if (request.method === 'POST') {
+      if (request.method === 'POST' || request.method === 'PUT') {
         const body: any = await request.json();
         const entryType = String(body.entry_type || 'expenditure');
         const category = String(body.category || '').trim();
@@ -2330,9 +2330,12 @@ export default {
         if (!category || Number.isNaN(amount)) {
           return jsonResponse({ success: false, error: 'Category and valid amount are required' }, 400);
         }
-        const id = String(body.id || `fin-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
+        const idFromPath = url.pathname.startsWith('/api/finance-entries/')
+          ? url.pathname.replace('/api/finance-entries/', '').replace(/\/$/, '').trim()
+          : '';
+        const id = idFromPath || String(body.id || `fin-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
         await env.DB.prepare(
-          `INSERT INTO finance_entries (id, entry_type, category, description, amount, entry_date)
+          `INSERT OR REPLACE INTO finance_entries (id, entry_type, category, description, amount, entry_date)
            VALUES (?, ?, ?, ?, ?, ?)`
         ).bind(
           id,
