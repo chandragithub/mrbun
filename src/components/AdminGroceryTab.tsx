@@ -369,112 +369,148 @@ export const AdminGroceryTab: React.FC = () => {
         title={editingId ? 'Edit Mart Product' : 'Add New Mart Product'}
         onClose={() => setIsDrawerOpen(false)}
       >
-        <form onSubmit={handleSaveProduct} className="space-y-3">
-          <input
-            type="text"
-            value={prodName}
-            onChange={(e) => setProdName(e.target.value)}
-            placeholder="Product Name (e.g. Brioche Burger Buns)"
-            className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
-            required
-          />
-          <select
-            value={prodCategory}
-            onChange={(e) => setProdCategory(e.target.value)}
-            className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
-            required
-          >
-            <option value="">Select Category</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.icon} {c.name}
-              </option>
-            ))}
-          </select>
-          <div className="flex gap-2">
+        <form onSubmit={handleSaveProduct} className="space-y-4">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Product Name *</label>
             <input
               type="text"
-              value={prodQtyValue}
-              onChange={(e) => setProdQtyValue(e.target.value)}
-              placeholder="Qty (e.g. 1, 500, 6)"
-              className="w-1/2 px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              value={prodName}
+              onChange={(e) => setProdName(e.target.value)}
+              placeholder="e.g. Brioche Burger Buns"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-emerald-500"
               required
             />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Category *</label>
             <select
-              value={prodUnitType}
-              onChange={(e) => setProdUnitType(e.target.value)}
-              className="w-1/2 px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+              value={prodCategory}
+              onChange={(e) => setProdCategory(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:border-emerald-500"
+              required
             >
-              {UNIT_OPTIONS.map((u) => (
-                <option key={u} value={u}>
-                  {u}
+              <option value="">Select Category</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.icon} {c.name}
                 </option>
               ))}
             </select>
           </div>
-          <input
-            type="number"
-            step="0.01"
-            value={prodOriginalPrice}
-            onChange={(e) => setProdOriginalPrice(e.target.value)}
-            placeholder="Actual Price / MRP (₹)"
-            className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
-          />
-          <input
-            type="number"
-            step="0.01"
-            value={prodPrice}
-            onChange={(e) => setProdPrice(e.target.value)}
-            placeholder="Discounted / Selling Price (₹)"
-            className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
-            required
-          />
-          <div className="flex items-center gap-2">
-            <label className="flex-1 cursor-pointer px-3 py-2 rounded-xl border border-dashed border-emerald-400 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center justify-center gap-1.5 transition">
-              <Upload className="w-4 h-4 shrink-0" />
-              <span>{compressingImg ? 'Compressing...' : 'Upload Photo (Auto-Compressed)'}</span>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Quantity *</label>
               <input
-                type="file"
-                accept="image/*"
-                onChange={handlePhotoUpload}
-                className="hidden"
+                type="text"
+                value={prodQtyValue}
+                onChange={(e) => setProdQtyValue(e.target.value)}
+                placeholder="e.g. 1, 500, 6"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-emerald-500"
+                required
               />
-            </label>
-            {prodImage && (
-              <img
-                src={prodImage}
-                alt="Preview"
-                className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
-              />
-            )}
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Unit *</label>
+              <select
+                value={prodUnitType}
+                onChange={(e) => setProdUnitType(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:border-emerald-500"
+              >
+                {UNIT_OPTIONS.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
-          <input
-            type="url"
-            value={prodImage.startsWith('data:') ? '' : prodImage}
-            onChange={(e) => setProdImage(e.target.value)}
-            placeholder="Or paste Image URL (optional)"
-            className="sm:col-span-2 lg:col-span-3 px-3 py-2 rounded-xl border border-slate-300 text-sm"
-          />
-          <textarea
-            value={prodDesc}
-            onChange={(e) => setProdDesc(e.target.value)}
-            placeholder="Product description (e.g. Freshly baked soft brioche burger buns, pack of 4)"
-            rows={2}
-            className="sm:col-span-2 lg:col-span-3 px-3 py-2 rounded-xl border border-slate-300 text-sm"
-          />
-          <div className="sm:col-span-2 lg:col-span-3 flex items-center gap-2">
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Actual Price / MRP (₹)</label>
+              <input
+                type="number"
+                step="0.01"
+                value={prodOriginalPrice}
+                onChange={(e) => setProdOriginalPrice(e.target.value)}
+                placeholder="e.g. 120"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Discounted Price (₹) *</label>
+              <input
+                type="number"
+                step="0.01"
+                value={prodPrice}
+                onChange={(e) => setProdPrice(e.target.value)}
+                placeholder="e.g. 99"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-emerald-500"
+                required
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Product Photo (Auto-Compressed)</label>
+            <div className="flex items-center gap-3">
+              <label className="flex-1 cursor-pointer px-3.5 py-2.5 rounded-xl border border-dashed border-emerald-400 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center justify-center gap-1.5 transition">
+                <Upload className="w-4 h-4 shrink-0" />
+                <span>{compressingImg ? "Compressing..." : "Upload Photo"}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePhotoUpload}
+                  className="hidden"
+                />
+              </label>
+              {prodImage && (
+                <img
+                  src={prodImage}
+                  alt="Preview"
+                  className="w-11 h-11 rounded-xl object-cover border border-slate-200 shrink-0"
+                />
+              )}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Or Image URL (optional)</label>
+            <input
+              type="url"
+              value={prodImage.startsWith("data:") ? "" : prodImage}
+              onChange={(e) => setProdImage(e.target.value)}
+              placeholder="https://..."
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-emerald-500"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Description</label>
+            <textarea
+              value={prodDesc}
+              onChange={(e) => setProdDesc(e.target.value)}
+              placeholder="Freshly baked soft brioche burger buns, pack of 4"
+              rows={3}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-emerald-500"
+            />
+          </div>
+
+          <div className="flex items-center gap-2 pt-2">
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5"
+              className="flex-1 px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm"
             >
               <Check className="w-4 h-4" />
-              <span>{editingId ? 'Update Product' : 'Add Product'}</span>
+              <span>{editingId ? "Update Product" : "Add Product"}</span>
             </button>
             {editingId && (
               <button
                 type="button"
                 onClick={() => { resetProductForm(); setIsDrawerOpen(false); }}
-                className="px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold"
+                className="px-4 py-3 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold"
               >
                 Cancel
               </button>

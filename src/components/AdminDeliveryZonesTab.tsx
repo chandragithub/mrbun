@@ -176,71 +176,93 @@ export const AdminDeliveryZonesTab: React.FC = () => {
         title={editingId ? 'Edit Delivery Zone' : 'Add New Delivery Pin Code'}
         onClose={() => setIsDrawerOpen(false)}
       >
-        <form onSubmit={handleSave} className="space-y-3">
-          <input
-            type="text"
-            value={pincode}
-            onChange={(e) => setPincode(e.target.value)}
-            placeholder="Pin Code (e.g. 744101)"
-            className="px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono"
-            required
-          />
-          <input
-            type="text"
-            value={areaName}
-            onChange={(e) => setAreaName(e.target.value)}
-            placeholder="Area Name (e.g. Aberdeen Bazaar)"
-            className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
-            required
-          />
-          <input
-            type="number"
-            step="0.5"
-            value={maxKm}
-            onChange={(e) => setMaxKm(e.target.value)}
-            placeholder="Range (km)"
-            className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
-            required
-          />
-          <input
-            type="number"
-            step="1"
-            value={deliveryFee}
-            onChange={(e) => setDeliveryFee(e.target.value)}
-            placeholder="Delivery Fee (₹)"
-            className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
-            required
-          />
-          <input
-            type="number"
-            step="1"
-            value={minOrderAmount}
-            onChange={(e) => setMinOrderAmount(e.target.value)}
-            placeholder="Min Order Price (₹)"
-            className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
-          />
-          <input
-            type="number"
-            step="1"
-            value={freeAbove}
-            onChange={(e) => setFreeAbove(e.target.value)}
-            placeholder="Free Delivery Above (₹)"
-            className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
-            required
-          />
-          <div className="sm:col-span-2 lg:col-span-5 flex items-center gap-2">
+        <form onSubmit={handleSave} className="space-y-4">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Pin Code *</label>
+            <input
+              type="text"
+              value={pincode}
+              onChange={(e) => setPincode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              placeholder="e.g. 744101"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:outline-none focus:border-amber-500"
+              required
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Area Name *</label>
+            <input
+              type="text"
+              value={areaName}
+              onChange={(e) => setAreaName(e.target.value)}
+              placeholder="e.g. Aberdeen Bazaar"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-amber-500"
+              required
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Range (km) *</label>
+              <input
+                type="number"
+                step="0.5"
+                value={maxKm}
+                onChange={(e) => setMaxKm(e.target.value)}
+                placeholder="5"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-amber-500"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Delivery Fee (₹) *</label>
+              <input
+                type="number"
+                step="1"
+                value={deliveryFee}
+                onChange={(e) => setDeliveryFee(e.target.value)}
+                placeholder="30"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-amber-500"
+                required
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Min Order Price (₹)</label>
+              <input
+                type="number"
+                step="1"
+                value={minOrderAmount}
+                onChange={(e) => setMinOrderAmount(e.target.value)}
+                placeholder="0"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-amber-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Free Delivery Above (₹) *</label>
+              <input
+                type="number"
+                step="1"
+                value={freeAbove}
+                onChange={(e) => setFreeAbove(e.target.value)}
+                placeholder="499"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-amber-500"
+                required
+              />
+            </div>
+          </div>
+          <div className="flex items-center gap-2 pt-2">
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center gap-1.5"
+              className="flex-1 px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm"
             >
               {editingId ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-              <span>{editingId ? 'Update Zone' : 'Add Delivery Zone'}</span>
+              <span>{editingId ? "Update Zone" : "Add Delivery Zone"}</span>
             </button>
             {editingId && (
               <button
                 type="button"
                 onClick={() => { resetForm(); setIsDrawerOpen(false); }}
-                className="px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold"
+                className="px-4 py-3 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold"
               >
                 Cancel
               </button>

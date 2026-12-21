@@ -85,6 +85,17 @@ CREATE TABLE IF NOT EXISTS vendor_raw_products (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 17. Finance & Balance Sheet Ledger (Expenditures, Taxes Paid, Business Credits)
+CREATE TABLE IF NOT EXISTS finance_entries (
+    id TEXT PRIMARY KEY,
+    entry_type TEXT NOT NULL, -- 'expenditure', 'tax', 'credit'
+    category TEXT NOT NULL,
+    description TEXT,
+    amount REAL NOT NULL,
+    entry_date TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS products (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -166,6 +177,17 @@ CREATE TABLE IF NOT EXISTS vendor_raw_products (
     unit TEXT DEFAULT 'kg',
     unit_price REAL DEFAULT 0,
     min_order_qty REAL DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 17. Finance & Balance Sheet Ledger (Expenditures, Taxes Paid, Business Credits)
+CREATE TABLE IF NOT EXISTS finance_entries (
+    id TEXT PRIMARY KEY,
+    entry_type TEXT NOT NULL, -- 'expenditure', 'tax', 'credit'
+    category TEXT NOT NULL,
+    description TEXT,
+    amount REAL NOT NULL,
+    entry_date TEXT NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -355,6 +377,17 @@ CREATE TABLE IF NOT EXISTS vendor_raw_products (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 17. Finance & Balance Sheet Ledger (Expenditures, Taxes Paid, Business Credits)
+CREATE TABLE IF NOT EXISTS finance_entries (
+    id TEXT PRIMARY KEY,
+    entry_type TEXT NOT NULL, -- 'expenditure', 'tax', 'credit'
+    category TEXT NOT NULL,
+    description TEXT,
+    amount REAL NOT NULL,
+    entry_date TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- 9. Customer Food & Service Reviews
 CREATE TABLE IF NOT EXISTS reviews (
     id TEXT PRIMARY KEY,
@@ -448,6 +481,17 @@ CREATE TABLE IF NOT EXISTS vendor_raw_products (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 17. Finance & Balance Sheet Ledger (Expenditures, Taxes Paid, Business Credits)
+CREATE TABLE IF NOT EXISTS finance_entries (
+    id TEXT PRIMARY KEY,
+    entry_type TEXT NOT NULL, -- 'expenditure', 'tax', 'credit'
+    category TEXT NOT NULL,
+    description TEXT,
+    amount REAL NOT NULL,
+    entry_date TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS grocery_products (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -521,5 +565,16 @@ CREATE TABLE IF NOT EXISTS vendor_raw_products (
     unit TEXT DEFAULT 'kg',
     unit_price REAL DEFAULT 0,
     min_order_qty REAL DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 17. Finance & Balance Sheet Ledger (Expenditures, Taxes Paid, Business Credits)
+CREATE TABLE IF NOT EXISTS finance_entries (
+    id TEXT PRIMARY KEY,
+    entry_type TEXT NOT NULL, -- 'expenditure', 'tax', 'credit'
+    category TEXT NOT NULL,
+    description TEXT,
+    amount REAL NOT NULL,
+    entry_date TEXT NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );

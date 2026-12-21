@@ -2299,6 +2299,58 @@ export default {
       }
     }
 
+    // 2G. FINANCE & BALANCE SHEET LEDGER
+    if (url.pathname === '/api/finance-entries' || url.pathname.startsWith('/api/finance-entries/')) {
+      try {
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS finance_entries (
+            id TEXT PRIMARY KEY,
+            entry_type TEXT NOT NULL,
+            category TEXT NOT NULL,
+            description TEXT,
+            amount REAL NOT NULL,
+            entry_date TEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        `).run();
+      } catch {}
+
+      const auth = await requireAuth(request, env, ['admin', 'owner', 'manager']);
+      if ('error' in auth) return auth.error;
+
+      if (request.method === 'GET') {
+        const { results } = await env.DB.prepare('SELECT * FROM finance_entries ORDER BY entry_date DESC, created_at DESC').all();
+        return jsonResponse({ success: true, entries: results || [] });
+      }
+      if (request.method === 'POST') {
+        const body: any = await request.json();
+        const entryType = String(body.entry_type || 'expenditure');
+        const category = String(body.category || '').trim();
+        const amount = Number(body.amount);
+        if (!category || Number.isNaN(amount)) {
+          return jsonResponse({ success: false, error: 'Category and valid amount are required' }, 400);
+        }
+        const id = String(body.id || `fin-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
+        await env.DB.prepare(
+          `INSERT INTO finance_entries (id, entry_type, category, description, amount, entry_date)
+           VALUES (?, ?, ?, ?, ?, ?)`
+        ).bind(
+          id,
+          entryType,
+          category,
+          String(body.description || ''),
+          amount,
+          String(body.entry_date || new Date().toISOString().slice(0, 10))
+        ).run();
+        return jsonResponse({ success: true, id });
+      }
+      if (request.method === 'DELETE') {
+        const id = url.pathname.replace('/api/finance-entries/', '').replace(/\/$/, '').trim();
+        await env.DB.prepare('DELETE FROM finance_entries WHERE id = ?').bind(id).run();
+        return jsonResponse({ success: true });
+      }
+    }
+
     // 3. FEATURE 4: DYNAMIC OFFERS & DISCOUNTS (CRUD in D1)
     if (url.pathname === '/api/offers' || url.pathname.startsWith('/api/offers/')) {
       await ensureTables(env.DB);

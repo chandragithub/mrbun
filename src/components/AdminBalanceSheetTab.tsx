@@ -1,0 +1,342 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { IndianRupee, Plus, Trash2, TrendingUp, TrendingDown, Download, Landmark } from 'lucide-react';
+import { RightSideDrawer } from './RightSideDrawer';
+
+interface FinanceEntry {
+  id: string;
+  entry_type: 'expenditure' | 'tax' | 'credit';
+  category: string;
+  description?: string;
+  amount: number;
+  entry_date: string;
+}
+
+const EXPENDITURE_CATEGORIES = [
+  'Raw Materials',
+  'Packaging',
+  'Instruments & Equipment',
+  'FSSAI / GST Registration',
+  'Swiggy / Zomato Registration',
+  'Website Maintenance',
+  'Pest Control',
+  'Cleaning & Hygiene',
+  'Rent & Utilities',
+  'Staff & Other',
+];
+
+const TAX_CATEGORIES = ['GST', 'CGST', 'SGST / UTGST', 'TDS / Other Tax'];
+
+const CREDIT_CATEGORIES = [
+  'Zomato Payout',
+  'Swiggy Payout',
+  'Cash / Dine-In',
+  'Bulk / Party Order',
+  'Online (UPI / Cashfree)',
+  'Mart / Grocery Sales',
+];
+
+export const AdminBalanceSheetTab: React.FC = () => {
+  const [entries, setEntries] = useState<FinanceEntry[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+
+  const [entryType, setEntryType] = useState<'expenditure' | 'tax' | 'credit'>('expenditure');
+  const [category, setCategory] = useState(EXPENDITURE_CATEGORIES[0]);
+  const [amount, setAmount] = useState('');
+  const [description, setDescription] = useState('');
+  const [entryDate, setEntryDate] = useState(new Date().toISOString().slice(0, 10));
+
+  const getAuthHeaders = (): HeadersInit => {
+    const token = localStorage.getItem('mrbun_token') || '';
+    return { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+  };
+
+  const loadEntries = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/finance-entries', { headers: getAuthHeaders() });
+      const data = await res.json();
+      if (data.success && Array.isArray(data.entries)) {
+        setEntries(data.entries);
+      }
+    } catch {}
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    loadEntries();
+  }, []);
+
+  const handleTypeChange = (t: 'expenditure' | 'tax' | 'credit') => {
+    setEntryType(t);
+    if (t === 'expenditure') setCategory(EXPENDITURE_CATEGORIES[0]);
+    else if (t === 'tax') setCategory(TAX_CATEGORIES[0]);
+    else setCategory(CREDIT_CATEGORIES[0]);
+  };
+
+  const handleAdd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!amount || Number.isNaN(Number(amount))) return;
+    await fetch('/api/finance-entries', {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({
+        entry_type: entryType,
+        category,
+        amount: Number(amount),
+        description: description.trim(),
+        entry_date: entryDate,
+      }),
+    });
+    setAmount('');
+    setDescription('');
+    setIsDrawerOpen(false);
+    await loadEntries();
+  };
+
+  const handleDelete = async (id: string) => {
+    await fetch(`/api/finance-entries/${id}`, { method: 'DELETE', headers: getAuthHeaders() });
+    await loadEntries();
+  };
+
+  const summary = useMemo(() => {
+    const totalCredits = entries.filter((e) => e.entry_type === 'credit').reduce((s, e) => s + Number(e.amount || 0), 0);
+    const totalExpenditures = entries.filter((e) => e.entry_type === 'expenditure').reduce((s, e) => s + Number(e.amount || 0), 0);
+    const totalTaxes = entries.filter((e) => e.entry_type === 'tax').reduce((s, e) => s + Number(e.amount || 0), 0);
+    const netProfit = totalCredits - totalExpenditures - totalTaxes;
+    const maxVal = Math.max(totalCredits, totalExpenditures, totalTaxes, Math.abs(netProfit), 1);
+
+    const byCategory: Record<string, { type: string; total: number }> = {};
+    entries.forEach((e) => {
+      const key = `${e.entry_type}:${e.category}`;
+      if (!byCategory[key]) byCategory[key] = { type: e.entry_type, total: 0 };
+      byCategory[key].total += Number(e.amount || 0);
+    });
+
+    return { totalCredits, totalExpenditures, totalTaxes, netProfit, maxVal, byCategory };
+  }, [entries]);
+
+  const exportCsv = () => {
+    const headers = ['Date', 'Type', 'Category', 'Description', 'Amount'];
+    const rows = entries.map((e) => [
+      e.entry_date,
+      e.entry_type,
+      `"${e.category}"`,
+      `"${(e.description || '').replace(/"/g, '""')}"`,
+      e.amount,
+    ]);
+    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `mrbun-balance-sheet-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const categoryOptions =
+    entryType === 'expenditure'
+      ? EXPENDITURE_CATEGORIES
+      : entryType === 'tax'
+      ? TAX_CATEGORIES
+      : CREDIT_CATEGORIES;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-black text-slate-900 flex items-center gap-2">
+            <Landmark className="w-5 h-5 text-emerald-600" />
+            <span>Finance Manager &amp; Balance Sheet</span>
+          </h2>
+          <p className="text-xs text-slate-500">
+            Track raw materials, packaging, setup &amp; compliance costs, GST/UTGST taxes, and Zomato/Swiggy/Cash/Bulk credits.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={exportCsv}
+            className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Export CSV</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsDrawerOpen(true)}
+            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add Entry</span>
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white rounded-2xl border border-emerald-200 p-4 shadow-sm">
+          <p className="text-xs font-bold text-emerald-700 flex items-center gap-1">
+            <TrendingUp className="w-3.5 h-3.5" /> Business Credits
+          </p>
+          <p className="text-2xl font-black text-slate-900 mt-1">₹{summary.totalCredits.toLocaleString('en-IN')}</p>
+        </div>
+        <div className="bg-white rounded-2xl border border-red-200 p-4 shadow-sm">
+          <p className="text-xs font-bold text-red-700 flex items-center gap-1">
+            <TrendingDown className="w-3.5 h-3.5" /> Expenditures
+          </p>
+          <p className="text-2xl font-black text-slate-900 mt-1">₹{summary.totalExpenditures.toLocaleString('en-IN')}</p>
+        </div>
+        <div className="bg-white rounded-2xl border border-amber-200 p-4 shadow-sm">
+          <p className="text-xs font-bold text-amber-700 flex items-center gap-1">
+            <IndianRupee className="w-3.5 h-3.5" /> Taxes Paid (GST/UTGST)
+          </p>
+          <p className="text-2xl font-black text-slate-900 mt-1">₹{summary.totalTaxes.toLocaleString('en-IN')}</p>
+        </div>
+        <div className={`rounded-2xl border p-4 shadow-sm ${summary.netProfit >= 0 ? 'bg-emerald-50 border-emerald-300' : 'bg-red-50 border-red-300'}`}>
+          <p className="text-xs font-bold text-slate-700">Net Profit / Loss</p>
+          <p className={`text-2xl font-black mt-1 ${summary.netProfit >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
+            {summary.netProfit >= 0 ? '+' : '-'}₹{Math.abs(summary.netProfit).toLocaleString('en-IN')}
+          </p>
+        </div>
+      </div>
+
+      {/* Overall Revenue & Balance Sheet Graph */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
+        <h3 className="text-sm font-black text-slate-900">Overall Revenue &amp; Balance Sheet Graph</h3>
+        <div className="space-y-3">
+          {[
+            { label: 'Money Credited (Zomato, Swiggy, Cash, Bulk)', val: summary.totalCredits, color: 'bg-emerald-500' },
+            { label: 'Expenditures (Raw Materials, Packaging, Setup, Maintenance)', val: summary.totalExpenditures, color: 'bg-red-500' },
+            { label: 'Taxes Paid (GST, CGST, SGST / UTGST)', val: summary.totalTaxes, color: 'bg-amber-500' },
+            { label: 'Net Profit', val: Math.max(summary.netProfit, 0), color: 'bg-blue-600' },
+          ].map((bar) => {
+            const pct = Math.round((bar.val / summary.maxVal) * 100);
+            return (
+              <div key={bar.label} className="space-y-1">
+                <div className="flex justify-between text-xs font-bold">
+                  <span className="text-slate-700">{bar.label}</span>
+                  <span className="text-slate-900">₹{bar.val.toLocaleString('en-IN')}</span>
+                </div>
+                <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+                  <div className={`h-full ${bar.color} rounded-full transition-all`} style={{ width: `${pct}%` }} />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Ledger Entries */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 shadow-sm">
+        <h3 className="text-sm font-black text-slate-900">Balance Sheet Ledger ({entries.length})</h3>
+        {loading ? (
+          <p className="text-xs text-slate-500">Loading ledger...</p>
+        ) : entries.length === 0 ? (
+          <p className="text-xs text-slate-500">No entries yet. Click "Add Entry" to record expenditures, taxes, or business credits.</p>
+        ) : (
+          <div className="space-y-2">
+            {entries.map((e) => (
+              <div key={e.id} className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs">
+                <div>
+                  <p className="font-black text-slate-900">
+                    <span className={`uppercase mr-2 px-2 py-0.5 rounded-md text-[10px] ${
+                      e.entry_type === 'credit'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : e.entry_type === 'tax'
+                        ? 'bg-amber-100 text-amber-800'
+                        : 'bg-red-100 text-red-800'
+                    }`}>
+                      {e.entry_type}
+                    </span>
+                    {e.category}
+                  </p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    {e.entry_date} {e.description ? `• ${e.description}` : ''}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className={`font-black ${e.entry_type === 'credit' ? 'text-emerald-700' : 'text-red-700'}`}>
+                    {e.entry_type === 'credit' ? '+' : '-'}₹{Number(e.amount).toLocaleString('en-IN')}
+                  </span>
+                  <button type="button" onClick={() => handleDelete(e.id)} className="p-1 text-slate-400 hover:text-red-600">
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Right Side Drawer for Adding Entry */}
+      <RightSideDrawer isOpen={isDrawerOpen} title="Add Balance Sheet Entry" onClose={() => setIsDrawerOpen(false)}>
+        <form onSubmit={handleAdd} className="space-y-4">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Entry Type *</label>
+            <select
+              value={entryType}
+              onChange={(e) => handleTypeChange(e.target.value as any)}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+            >
+              <option value="expenditure">Expenditure (Raw Materials, Setup, Maintenance)</option>
+              <option value="tax">Tax Paid (GST, CGST, SGST / UTGST)</option>
+              <option value="credit">Money Credited (Zomato, Swiggy, Cash, Bulk)</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Category *</label>
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+            >
+              {categoryOptions.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Amount (₹) *</label>
+            <input
+              type="number"
+              step="0.01"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="e.g. 2500"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+              required
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Date *</label>
+            <input
+              type="date"
+              value={entryDate}
+              onChange={(e) => setEntryDate(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+              required
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Description / Reference</label>
+            <textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={2}
+              placeholder="Invoice #, vendor name, or payout reference"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+            />
+          </div>
+          <button
+            type="submit"
+            className="w-full px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+          >
+            Save Entry
+          </button>
+        </form>
+      </RightSideDrawer>
+    </div>
+  );
+};

@@ -293,87 +293,117 @@ export const AdminVendorsTab: React.FC = () => {
         title={editingId ? 'Edit Vendor' : 'Add New Mart Vendor'}
         onClose={() => setIsDrawerOpen(false)}
       >
-        <form onSubmit={handleSave} className="space-y-3">
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Vendor / Business Name"
-            className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
-            required
-          />
-          <input
-            type="text"
-            value={contactPerson}
-            onChange={(e) => setContactPerson(e.target.value)}
-            placeholder="Contact Person"
-            className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
-          />
-          <input
-            type="text"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="Phone Number"
-            className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
-            required
-          />
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="Email (optional)"
-            className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
-          />
-          <input
-            type="text"
-            value={gstNumber}
-            onChange={(e) => setGstNumber(e.target.value)}
-            placeholder="GST Number (optional)"
-            className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
-          />
-          <input
-            type="number"
-            step="0.5"
-            value={discountPercent}
-            onChange={(e) => setDiscountPercent(e.target.value)}
-            placeholder="Bulk Discount (%)"
-            className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
-          />
-          <input
-            type="number"
-            value={totalOrders}
-            onChange={(e) => setTotalOrders(e.target.value)}
-            placeholder="Total Orders"
-            className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
-          />
-          <input
-            type="number"
-            step="0.01"
-            value={totalOrderValue}
-            onChange={(e) => setTotalOrderValue(e.target.value)}
-            placeholder="Total Order Value (₹)"
-            className="px-3 py-2 rounded-xl border border-slate-300 text-sm"
-          />
-          <input
-            type="text"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="Notes / Bulk Terms"
-            className="sm:col-span-2 lg:col-span-4 px-3 py-2 rounded-xl border border-slate-300 text-sm"
-          />
-          <div className="sm:col-span-2 lg:col-span-4 flex items-center gap-2">
+        <form onSubmit={handleSave} className="space-y-4">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Vendor / Business Name *</label>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Andaman Fresh Mart"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-emerald-500"
+              required
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Contact Person</label>
+              <input
+                type="text"
+                value={contactPerson}
+                onChange={(e) => setContactPerson(e.target.value)}
+                placeholder="Name"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Phone Number *</label>
+              <input
+                type="text"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="10-digit phone"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-emerald-500"
+                required
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Email (optional)</label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="vendor@email.com"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">GST Number (optional)</label>
+              <input
+                type="text"
+                value={gstNumber}
+                onChange={(e) => setGstNumber(e.target.value)}
+                placeholder="GSTIN"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Bulk Discount (%)</label>
+              <input
+                type="number"
+                step="0.5"
+                value={discountPercent}
+                onChange={(e) => setDiscountPercent(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Total Orders</label>
+              <input
+                type="number"
+                value={totalOrders}
+                onChange={(e) => setTotalOrders(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Order Value (₹)</label>
+              <input
+                type="number"
+                step="0.01"
+                value={totalOrderValue}
+                onChange={(e) => setTotalOrderValue(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Notes / Bulk Terms</label>
+            <textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              rows={2}
+              placeholder="Payment terms, delivery schedule..."
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-emerald-500"
+            />
+          </div>
+          <div className="flex items-center gap-2 pt-2">
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5"
+              className="flex-1 px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm"
             >
               {editingId ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-              <span>{editingId ? 'Update Vendor' : 'Add Vendor'}</span>
+              <span>{editingId ? "Update Vendor" : "Add Vendor"}</span>
             </button>
             {editingId && (
               <button
                 type="button"
                 onClick={() => { resetForm(); setIsDrawerOpen(false); }}
-                className="px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold"
+                className="px-4 py-3 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold"
               >
                 Cancel
               </button>

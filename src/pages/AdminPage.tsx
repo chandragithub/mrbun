@@ -4,8 +4,11 @@ import { AdminDeliveryZonesTab } from '../components/AdminDeliveryZonesTab';
 import { AdminCustomersTab } from '../components/AdminCustomersTab';
 import { AdminVendorsTab } from '../components/AdminVendorsTab';
 import { AdminAnalyticsTab } from '../components/AdminAnalyticsTab';
+import { AdminBalanceSheetTab } from '../components/AdminBalanceSheetTab';
+import { printPosReceipt } from '../utils/printPosReceipt';
 import { 
   Database, 
+  Printer, 
   Menu, 
   ShoppingBag, 
   PartyPopper, 
@@ -106,7 +109,7 @@ export const AdminPage: React.FC = () => {
   } = useSettings();
   const { showConfirm, showAlert } = useDialog();
   
-  const [activeTab, setActiveTab] = useState<'orders' | 'parties' | 'packages' | 'franchise' | 'brand' | 'menu' | 'mart' | 'delivery' | 'customers' | 'vendors' | 'analytics' | 'offers' | 'outlets' | 'payments' | 'team' | 'messages' | 'db' | 'finance' | 'approvals'>('orders');
+  const [activeTab, setActiveTab] = useState<'orders' | 'parties' | 'packages' | 'franchise' | 'brand' | 'menu' | 'mart' | 'delivery' | 'customers' | 'vendors' | 'analytics' | 'balance' | 'offers' | 'outlets' | 'payments' | 'team' | 'messages' | 'db' | 'finance' | 'approvals'>('orders');
   const [orders, setOrders] = useState<Order[]>([]);
   const [parties, setParties] = useState<PartyOrderBooking[]>([]);
   const [contactMessages, setContactMessages] = useState<ContactMessage[]>([]);
@@ -1638,6 +1641,7 @@ export const AdminPage: React.FC = () => {
                   { id: "customers", label: "Customers & Promos", icon: Users },
                   { id: "vendors", label: "Mart Vendors", icon: Store },
                   { id: "analytics", label: "Analytics & Performance", icon: TrendingUp },
+                  { id: "balance", label: "Balance Sheet & Tax", icon: TrendingUp },
                   { id: "offers", label: `Offers (${offers.length})`, icon: Tag },
                   { id: "outlets", label: `Outlets (${outlets.length})`, icon: Building2 },
                   ...settingsTabsList,
@@ -2728,6 +2732,8 @@ export const AdminPage: React.FC = () => {
         {activeTab === 'vendors' && <AdminVendorsTab />}
 
         {activeTab === 'analytics' && <AdminAnalyticsTab />}
+
+        {activeTab === 'balance' && <AdminBalanceSheetTab />}
 
         {activeTab === 'offers' && (
           <div className="p-6 space-y-6">
