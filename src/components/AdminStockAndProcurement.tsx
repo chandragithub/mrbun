@@ -21,7 +21,7 @@ interface VendorRawProduct {
   min_order_qty: number;
 }
 
-export const AdminStockAndProcurement: React.FC<{ vendors: MartVendor[] }> = ({ vendors }) => {
+export const AdminStockAndProcurement: React.FC<{ vendors: MartVendor[]; section?: 'stock' | 'raw' | 'all' }> = ({ vendors, section = 'all' }) => {
   const [stock, setStock] = useState<StockItem[]>([]);
   const [rawProducts, setRawProducts] = useState<VendorRawProduct[]>([]);
 
@@ -104,8 +104,9 @@ export const AdminStockAndProcurement: React.FC<{ vendors: MartVendor[] }> = ({ 
   };
 
   return (
-    <div className="space-y-6 pt-4 border-t border-slate-200">
+    <div className="space-y-6">
       {/* Stock Inventory */}
+      {(section === 'all' || section === 'stock') && (
       <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
         <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
           <Package className="w-4 h-4 text-amber-600" />
@@ -166,8 +167,10 @@ export const AdminStockAndProcurement: React.FC<{ vendors: MartVendor[] }> = ({ 
           })}
         </div>
       </div>
+      )}
 
       {/* Vendor Raw Products to Order From */}
+      {(section === 'all' || section === 'raw') && (
       <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
         <h3 className="text-sm font-black text-slate-900">Vendor Raw Products to Order From ({rawProducts.length})</h3>
         <form onSubmit={handleAddRawProduct} className="grid grid-cols-1 sm:grid-cols-5 gap-2">
@@ -234,6 +237,7 @@ export const AdminStockAndProcurement: React.FC<{ vendors: MartVendor[] }> = ({ 
           ))}
         </div>
       </div>
+      )}
     </div>
   );
 };

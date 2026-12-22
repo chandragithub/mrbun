@@ -3,6 +3,7 @@ import { Plus, Trash2, Edit2, ShoppingBag, Tag, Check, X, Upload, Image as Image
 import { GroceryCategory, GroceryProduct } from '../pages/GroceryPage';
 import { ConfirmModal } from './ConfirmModal';
 import { RightSideDrawer } from './RightSideDrawer';
+import { ViewToggle } from './ViewToggle';
 
 const UNIT_OPTIONS = ['kg', 'g', 'pc', 'pack', 'ltr', 'ml', 'dozen', 'box'];
 
@@ -61,6 +62,7 @@ export const AdminGroceryTab: React.FC = () => {
   const [compressingImg, setCompressingImg] = useState(false);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isCatDrawerOpen, setIsCatDrawerOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<'list' | 'table'>('list');
   const [modalState, setModalState] = useState<{
     isOpen: boolean;
     message: string;
@@ -521,13 +523,47 @@ export const AdminGroceryTab: React.FC = () => {
 
       {/* Product List */}
       <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 shadow-sm">
-        <h3 className="text-sm font-extrabold text-slate-800">
-          Mart Products ({products.length})
-        </h3>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-extrabold text-slate-800">
+            Mart Products ({products.length})
+          </h3>
+          <ViewToggle viewMode={viewMode} onChange={setViewMode} />
+        </div>
         {loading ? (
           <p className="text-xs text-slate-500">Loading mart products...</p>
         ) : products.length === 0 ? (
           <p className="text-xs text-slate-500">No mart products added yet. Use the form above to add your first item.</p>
+        ) : viewMode === 'table' ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-slate-500">
+                  <th className="py-2 pr-3">Product</th>
+                  <th className="py-2 pr-3">Category</th>
+                  <th className="py-2 pr-3">Qty / Unit</th>
+                  <th className="py-2 pr-3">Price</th>
+                  <th className="py-2 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {products.map((p) => (
+                  <tr key={p.id} className="hover:bg-slate-50">
+                    <td className="py-2.5 pr-3 font-bold text-slate-900 flex items-center gap-2">
+                      <img src={p.image} alt={p.name} className="w-8 h-8 rounded-lg object-cover bg-slate-200" />
+                      <span>{p.name}</span>
+                    </td>
+                    <td className="py-2.5 pr-3 text-slate-600">{p.category}</td>
+                    <td className="py-2.5 pr-3 text-slate-600">{p.unit || '1 pack'}</td>
+                    <td className="py-2.5 pr-3 font-bold text-emerald-700">₹{p.price}</td>
+                    <td className="py-2.5 text-right space-x-1">
+                      <button type="button" onClick={() => startEditProduct(p)} className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-amber-600"><Edit2 className="w-3.5 h-3.5" /></button>
+                      <button type="button" onClick={() => handleDeleteProduct(p.id)} className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-red-600"><Trash2 className="w-3.5 h-3.5" /></button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {products.map((p) => (

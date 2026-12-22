@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { MapPin, Plus, Trash2, Edit2, Check } from 'lucide-react';
 import { ConfirmModal } from './ConfirmModal';
 import { RightSideDrawer } from './RightSideDrawer';
+import { ViewToggle } from './ViewToggle';
 
 export interface DeliveryZone {
   id: string;
@@ -27,6 +28,7 @@ export const AdminDeliveryZonesTab: React.FC = () => {
   const [minOrderAmount, setMinOrderAmount] = useState('0');
   const [freeAbove, setFreeAbove] = useState('499');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<'list' | 'table'>('list');
   const [modalState, setModalState] = useState<{
     isOpen: boolean;
     message: string;
@@ -273,13 +275,48 @@ export const AdminDeliveryZonesTab: React.FC = () => {
 
       {/* Zones List */}
       <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 shadow-sm">
-        <h3 className="text-sm font-extrabold text-slate-800">
-          Configured Delivery Zones ({zones.length})
-        </h3>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-extrabold text-slate-800">
+            Configured Delivery Zones ({zones.length})
+          </h3>
+          <ViewToggle viewMode={viewMode} onChange={setViewMode} />
+        </div>
         {loading ? (
           <p className="text-xs text-slate-500">Loading delivery zones...</p>
         ) : zones.length === 0 ? (
           <p className="text-xs text-slate-500">No pin codes configured yet. Add your first delivery zone above.</p>
+        ) : viewMode === 'table' ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-slate-500">
+                  <th className="py-2 pr-3">Pin Code</th>
+                  <th className="py-2 pr-3">Area</th>
+                  <th className="py-2 pr-3">Range</th>
+                  <th className="py-2 pr-3">Fee</th>
+                  <th className="py-2 pr-3">Min Order</th>
+                  <th className="py-2 pr-3">Free Above</th>
+                  <th className="py-2 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {zones.map((z) => (
+                  <tr key={z.id} className="hover:bg-slate-50">
+                    <td className="py-2.5 pr-3 font-mono font-bold text-amber-700">{z.pincode}</td>
+                    <td className="py-2.5 pr-3 font-bold text-slate-900">{z.area_name}</td>
+                    <td className="py-2.5 pr-3">{z.max_km} km</td>
+                    <td className="py-2.5 pr-3">₹{z.delivery_fee}</td>
+                    <td className="py-2.5 pr-3">₹{z.min_order_amount ?? 0}</td>
+                    <td className="py-2.5 pr-3 text-emerald-700 font-bold">₹{z.free_delivery_above}</td>
+                    <td className="py-2.5 text-right space-x-1">
+                      <button type="button" onClick={() => startEdit(z)} className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-amber-600"><Edit2 className="w-3.5 h-3.5" /></button>
+                      <button type="button" onClick={() => handleDelete(z.id)} className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-red-600"><Trash2 className="w-3.5 h-3.5" /></button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {zones.map((z) => (

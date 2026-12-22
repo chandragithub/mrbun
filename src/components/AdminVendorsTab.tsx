@@ -40,6 +40,7 @@ export const AdminVendorsTab: React.FC = () => {
   const [totalOrderValue, setTotalOrderValue] = useState('0');
   const [notes, setNotes] = useState('');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [subTab, setSubTab] = useState<'vendors' | 'stock' | 'raw'>('vendors');
 
   const getAuthHeaders = (): HeadersInit => {
     const token = localStorage.getItem('mrbun_token') || '';
@@ -412,6 +413,30 @@ export const AdminVendorsTab: React.FC = () => {
         </form>
       </RightSideDrawer>
 
+      {/* 3 Sub-Tabs */}
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+        {[
+          { id: 'vendors' as const, label: `Mart Vendors (${vendors.length})` },
+          { id: 'stock' as const, label: 'Stock Inventory' },
+          { id: 'raw' as const, label: 'Vendor Raw Products' },
+        ].map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setSubTab(t.id)}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition ${
+              subTab === t.id
+                ? 'bg-emerald-600 text-white shadow-sm'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {subTab === 'vendors' && (
+      <>
       {/* Search & Bulk Actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative flex-1 min-w-[240px] max-w-md">
@@ -487,7 +512,11 @@ export const AdminVendorsTab: React.FC = () => {
           ))
         )}
       </div>
-      <AdminStockAndProcurement vendors={vendors} />
+      </>
+      )}
+
+      {subTab === 'stock' && <AdminStockAndProcurement vendors={vendors} section="stock" />}
+      {subTab === 'raw' && <AdminStockAndProcurement vendors={vendors} section="raw" />}
 
       <ConfirmModal
         isOpen={modalState.isOpen}

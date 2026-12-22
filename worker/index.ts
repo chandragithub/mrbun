@@ -2144,7 +2144,7 @@ export default {
     }
 
     // 2E. LIVE USER SESSIONS & ACTIVE CARTS (Admin Visibility)
-    if (url.pathname === '/api/cart-presence') {
+    if (url.pathname === '/api/cart-presence' || url.pathname.startsWith('/api/cart-presence/')) {
       try {
         await env.DB.prepare(`
           CREATE TABLE IF NOT EXISTS user_sessions_cart (
@@ -2188,6 +2188,7 @@ export default {
         const auth = await requireAuth(request, env, ['admin', 'owner', 'manager', 'employee']);
         if ('error' in auth) return auth.error;
         try {
+          await env.DB.prepare(`DELETE FROM user_sessions_cart WHERE last_seen < datetime('now', '-24 hours')`).run();
           const { results } = await env.DB.prepare(
             `SELECT * FROM user_sessions_cart ORDER BY last_seen DESC LIMIT 50`
           ).all();
@@ -2195,6 +2196,20 @@ export default {
         } catch (err: any) {
           return jsonResponse({ success: false, error: err.message }, 500);
         }
+      }
+
+      if (request.method === 'DELETE') {
+        const auth = await requireAuth(request, env, ['admin', 'owner', 'manager', 'employee']);
+        if ('error' in auth) return auth.error;
+        const key = url.pathname.startsWith('/api/cart-presence/')
+          ? url.pathname.replace('/api/cart-presence/', '').replace(/\/$/, '').trim()
+          : '';
+        if (key) {
+          await env.DB.prepare('DELETE FROM user_sessions_cart WHERE session_key = ?').bind(key).run();
+        } else {
+          await env.DB.prepare('DELETE FROM user_sessions_cart').run();
+        }
+        return jsonResponse({ success: true });
       }
     }
 

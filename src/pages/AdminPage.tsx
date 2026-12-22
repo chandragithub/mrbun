@@ -1421,7 +1421,109 @@ export const AdminPage: React.FC = () => {
     <div className="py-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
       
       {/* Top Banner & Company Compliance Info */}
-      <div className="bg-slate-950 text-white rounded-3xl p-6 sm:p-8 shadow-xl flex flex-col md:flex-row items-center justify-between gap-6 border border-slate-800">
+      {/* Management Navigation Bar + Right Slide-Over Drawer */}
+      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm">
+        <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/70 px-3 py-2.5 gap-2 relative z-30 rounded-t-3xl text-xs font-bold">
+          <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
+            <span className="px-3 py-2 rounded-2xl bg-amber-500 text-white shadow-sm flex items-center gap-1.5 whitespace-nowrap">
+              <ChefHat className="w-4 h-4 shrink-0" />
+              <span className="capitalize">{activeTab === "mart" ? "Grocery & Mart" : activeTab === "delivery" ? "Delivery Zones" : activeTab}</span>
+            </span>
+            <button
+              onClick={() => setActiveTab("orders")}
+              className={`hidden md:flex py-2 px-3 rounded-2xl transition items-center gap-1.5 whitespace-nowrap ${activeTab === "orders" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+            >
+              <ShoppingBag className="w-3.5 h-3.5" />
+              <span>Orders ({orders.length})</span>
+            </button>
+            <button
+              onClick={() => setActiveTab("menu")}
+              className={`hidden md:flex py-2 px-3 rounded-2xl transition items-center gap-1.5 whitespace-nowrap ${activeTab === "menu" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+            >
+              <ChefHat className="w-3.5 h-3.5" />
+              <span>Menu ({products.length})</span>
+            </button>
+            <button
+              onClick={() => setActiveTab("mart")}
+              className={`hidden lg:flex py-2 px-3 rounded-2xl transition items-center gap-1.5 whitespace-nowrap ${activeTab === "mart" ? "bg-emerald-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+            >
+              <ShoppingBag className="w-3.5 h-3.5" />
+              <span>Mart</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setIsKebabOpen(true)}
+            className="px-3.5 py-2 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white flex items-center gap-2 whitespace-nowrap shrink-0 shadow-sm transition"
+          >
+            <Menu className="w-4 h-4" />
+            <span>Menu</span>
+          </button>
+        </div>
+
+        {/* Right Slide-Over Navigation Drawer */}
+        {isKebabOpen && (
+          <div className="fixed inset-0 z-50 flex justify-end">
+            <div
+              className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs"
+              onClick={() => setIsKebabOpen(false)}
+            />
+            <div className="relative z-10 w-80 max-w-[85vw] bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col">
+              <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 bg-slate-50">
+                <div className="flex items-center gap-2">
+                  <ChefHat className="w-4 h-4 text-amber-600" />
+                  <span className="text-sm font-black text-slate-900">Admin Navigation</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsKebabOpen(false)}
+                  className="p-1.5 rounded-xl text-slate-500 hover:bg-slate-200 transition"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto p-3 space-y-1.5 text-xs font-bold">
+                {[
+                  { id: "orders", label: `Food Orders (${orders.length})`, icon: ShoppingBag },
+                  { id: "parties", label: `Parties (${parties.length})`, icon: PartyPopper },
+                  { id: "messages", label: `Inquiries (${contactMessages.length})`, icon: MessageSquare },
+                  { id: "menu", label: `Dynamic Menu (${products.length})`, icon: ChefHat },
+                  { id: "mart", label: "Grocery & Mart", icon: ShoppingBag },
+                  { id: "delivery", label: "Delivery Zones", icon: Bike },
+                  { id: "customers", label: "Customers & Promos", icon: Users },
+                  { id: "vendors", label: "Mart Vendors", icon: Store },
+                  { id: "analytics", label: "Analytics & Performance", icon: TrendingUp },
+                  { id: "balance", label: "Balance Sheet & Tax", icon: TrendingUp },
+                  { id: "offers", label: `Offers (${offers.length})`, icon: Tag },
+                  { id: "outlets", label: `Outlets (${outlets.length})`, icon: Building2 },
+                  ...settingsTabsList,
+                ].map((item: any) => {
+                  const IconComp = item.icon || Menu;
+                  const isActive = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveTab(item.id);
+                        setIsKebabOpen(false);
+                      }}
+                      className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl transition text-left ${isActive ? "bg-amber-500 text-white shadow-sm" : "text-slate-700 hover:bg-slate-100"}`}
+                    >
+                      <IconComp className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === "orders" && (
+<>
+<div className="bg-slate-950 text-white rounded-3xl p-6 sm:p-8 shadow-xl flex flex-col md:flex-row items-center justify-between gap-6 border border-slate-800">
         <div className="space-y-1 text-center md:text-left">
           <div className="flex flex-wrap items-center justify-center md:justify-start gap-2">
             <span className="font-mono text-xs bg-emerald-950 text-emerald-400 border border-emerald-800 px-2.5 py-0.5 rounded-full font-bold">
@@ -1568,108 +1670,11 @@ export const AdminPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Management Navigation Bar + Right Slide-Over Drawer */}
-      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm">
-        <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/70 px-3 py-2.5 gap-2 relative z-30 rounded-t-3xl text-xs font-bold">
-          <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
-            <span className="px-3 py-2 rounded-2xl bg-amber-500 text-white shadow-sm flex items-center gap-1.5 whitespace-nowrap">
-              <ChefHat className="w-4 h-4 shrink-0" />
-              <span className="capitalize">{activeTab === "mart" ? "Grocery & Mart" : activeTab === "delivery" ? "Delivery Zones" : activeTab}</span>
-            </span>
-            <button
-              onClick={() => setActiveTab("orders")}
-              className={`hidden md:flex py-2 px-3 rounded-2xl transition items-center gap-1.5 whitespace-nowrap ${activeTab === "orders" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
-            >
-              <ShoppingBag className="w-3.5 h-3.5" />
-              <span>Orders ({orders.length})</span>
-            </button>
-            <button
-              onClick={() => setActiveTab("menu")}
-              className={`hidden md:flex py-2 px-3 rounded-2xl transition items-center gap-1.5 whitespace-nowrap ${activeTab === "menu" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
-            >
-              <ChefHat className="w-3.5 h-3.5" />
-              <span>Menu ({products.length})</span>
-            </button>
-            <button
-              onClick={() => setActiveTab("mart")}
-              className={`hidden lg:flex py-2 px-3 rounded-2xl transition items-center gap-1.5 whitespace-nowrap ${activeTab === "mart" ? "bg-emerald-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}
-            >
-              <ShoppingBag className="w-3.5 h-3.5" />
-              <span>Mart</span>
-            </button>
-          </div>
+      
+</>
+)}
 
-          <button
-            type="button"
-            onClick={() => setIsKebabOpen(true)}
-            className="px-3.5 py-2 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white flex items-center gap-2 whitespace-nowrap shrink-0 shadow-sm transition"
-          >
-            <Menu className="w-4 h-4" />
-            <span>Menu</span>
-          </button>
-        </div>
-
-        {/* Right Slide-Over Navigation Drawer */}
-        {isKebabOpen && (
-          <div className="fixed inset-0 z-50 flex justify-end">
-            <div
-              className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs"
-              onClick={() => setIsKebabOpen(false)}
-            />
-            <div className="relative z-10 w-80 max-w-[85vw] bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col">
-              <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 bg-slate-50">
-                <div className="flex items-center gap-2">
-                  <ChefHat className="w-4 h-4 text-amber-600" />
-                  <span className="text-sm font-black text-slate-900">Admin Navigation</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsKebabOpen(false)}
-                  className="p-1.5 rounded-xl text-slate-500 hover:bg-slate-200 transition"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="flex-1 overflow-y-auto p-3 space-y-1.5 text-xs font-bold">
-                {[
-                  { id: "orders", label: `Food Orders (${orders.length})`, icon: ShoppingBag },
-                  { id: "parties", label: `Parties (${parties.length})`, icon: PartyPopper },
-                  { id: "messages", label: `Inquiries (${contactMessages.length})`, icon: MessageSquare },
-                  { id: "menu", label: `Dynamic Menu (${products.length})`, icon: ChefHat },
-                  { id: "mart", label: "Grocery & Mart", icon: ShoppingBag },
-                  { id: "delivery", label: "Delivery Zones", icon: Bike },
-                  { id: "customers", label: "Customers & Promos", icon: Users },
-                  { id: "vendors", label: "Mart Vendors", icon: Store },
-                  { id: "analytics", label: "Analytics & Performance", icon: TrendingUp },
-                  { id: "balance", label: "Balance Sheet & Tax", icon: TrendingUp },
-                  { id: "offers", label: `Offers (${offers.length})`, icon: Tag },
-                  { id: "outlets", label: `Outlets (${outlets.length})`, icon: Building2 },
-                  ...settingsTabsList,
-                  ...overflowTabsList,
-                ].map((item: any) => {
-                  const IconComp = item.icon || Menu;
-                  const isActive = activeTab === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        setActiveTab(item.id);
-                        setIsKebabOpen(false);
-                      }}
-                      className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl transition text-left ${isActive ? "bg-amber-500 text-white shadow-sm" : "text-slate-700 hover:bg-slate-100"}`}
-                    >
-                      <IconComp className="w-4 h-4 shrink-0" />
-                      <span className="truncate">{item.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'orders' && (
+{activeTab === 'orders' && (
           <div className="p-4 sm:p-6 space-y-4">
             
             {/* Toolbar */}
@@ -2723,17 +2728,17 @@ export const AdminPage: React.FC = () => {
         )}
 
         {/* TAB 5: 4. SET OFFERS DYNAMICALLY (PERCENTAGE & FLAT CASH BENEFIT) */}
-        {activeTab === 'mart' && <AdminGroceryTab />}
+        {activeTab === 'mart' && <div className="p-5 sm:p-6"><AdminGroceryTab /></div>}
 
-        {activeTab === 'delivery' && <AdminDeliveryZonesTab />}
+        {activeTab === 'delivery' && <div className="p-5 sm:p-6"><AdminDeliveryZonesTab /></div>}
 
-        {activeTab === 'customers' && <AdminCustomersTab />}
+        {activeTab === 'customers' && <div className="p-5 sm:p-6"><AdminCustomersTab /></div>}
 
-        {activeTab === 'vendors' && <AdminVendorsTab />}
+        {activeTab === 'vendors' && <div className="p-5 sm:p-6"><AdminVendorsTab /></div>}
 
-        {activeTab === 'analytics' && <AdminAnalyticsTab />}
+        {activeTab === 'analytics' && <div className="p-5 sm:p-6"><AdminAnalyticsTab /></div>}
 
-        {activeTab === 'balance' && <AdminBalanceSheetTab />}
+        {activeTab === 'balance' && <div className="p-5 sm:p-6"><AdminBalanceSheetTab /></div>}
 
         {activeTab === 'offers' && (
           <div className="p-6 space-y-6">

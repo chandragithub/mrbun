@@ -359,6 +359,16 @@ export const AdminCustomersTab: React.FC = () => {
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
               <span>Live Logged-In Users &amp; Active Carts ({liveSessions.length})</span>
             </h3>
+            <button
+              type="button"
+              onClick={async () => {
+                await fetch('/api/cart-presence', { method: 'DELETE', headers: getAuthHeaders() });
+                await loadData();
+              }}
+              className="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-[11px] font-bold"
+            >
+              Clear All
+            </button>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {liveSessions.map((s) => {
@@ -370,11 +380,27 @@ export const AdminCustomersTab: React.FC = () => {
                     <span className="text-xs font-black text-slate-900">
                       {s.user_name || 'Guest'} {s.user_phone ? `(+91 ${s.user_phone})` : ''}
                     </span>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                      s.is_logged_in ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'
-                    }`}>
-                      {s.is_logged_in ? 'Logged In' : 'Guest'}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        s.is_logged_in ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'
+                      }`}>
+                        {s.is_logged_in ? 'Logged In' : 'Guest'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await fetch(`/api/cart-presence/${encodeURIComponent(s.session_key)}`, {
+                            method: 'DELETE',
+                            headers: getAuthHeaders(),
+                          });
+                          await loadData();
+                        }}
+                        className="p-1 text-slate-400 hover:text-red-600"
+                        title="Delete session"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                   {cartItems.length > 0 ? (
                     <div className="text-xs text-slate-600">
@@ -527,6 +553,16 @@ export const AdminCustomersTab: React.FC = () => {
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
               <span>Live Logged-In Users &amp; Active Carts ({liveSessions.length})</span>
             </h3>
+            <button
+              type="button"
+              onClick={async () => {
+                await fetch('/api/cart-presence', { method: 'DELETE', headers: getAuthHeaders() });
+                await loadData();
+              }}
+              className="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-[11px] font-bold"
+            >
+              Clear All
+            </button>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {liveSessions.map((s) => {
@@ -538,11 +574,27 @@ export const AdminCustomersTab: React.FC = () => {
                     <span className="text-xs font-black text-slate-900">
                       {s.user_name || 'Guest'} {s.user_phone ? `(+91 ${s.user_phone})` : ''}
                     </span>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                      s.is_logged_in ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'
-                    }`}>
-                      {s.is_logged_in ? 'Logged In' : 'Guest'}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        s.is_logged_in ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'
+                      }`}>
+                        {s.is_logged_in ? 'Logged In' : 'Guest'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await fetch(`/api/cart-presence/${encodeURIComponent(s.session_key)}`, {
+                            method: 'DELETE',
+                            headers: getAuthHeaders(),
+                          });
+                          await loadData();
+                        }}
+                        className="p-1 text-slate-400 hover:text-red-600"
+                        title="Delete session"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                   {cartItems.length > 0 ? (
                     <div className="text-xs text-slate-600">
