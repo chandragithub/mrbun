@@ -1450,6 +1450,41 @@ export const AdminPage: React.FC = () => {
               <ShoppingBag className="w-3.5 h-3.5" />
               <span>Mart</span>
             </button>
+            <button
+              onClick={() => setActiveTab("parties")}
+              className={`hidden lg:flex py-2 px-3 rounded-2xl transition items-center gap-1.5 whitespace-nowrap ${activeTab === "parties" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+            >
+              <PartyPopper className="w-3.5 h-3.5" />
+              <span>Parties ({parties.length})</span>
+            </button>
+            <button
+              onClick={() => setActiveTab("delivery")}
+              className={`hidden xl:flex py-2 px-3 rounded-2xl transition items-center gap-1.5 whitespace-nowrap ${activeTab === "delivery" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+            >
+              <Bike className="w-3.5 h-3.5" />
+              <span>Delivery</span>
+            </button>
+            <button
+              onClick={() => setActiveTab("customers")}
+              className={`hidden xl:flex py-2 px-3 rounded-2xl transition items-center gap-1.5 whitespace-nowrap ${activeTab === "customers" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Customers</span>
+            </button>
+            <button
+              onClick={() => setActiveTab("vendors")}
+              className={`hidden xl:flex py-2 px-3 rounded-2xl transition items-center gap-1.5 whitespace-nowrap ${activeTab === "vendors" ? "bg-emerald-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+            >
+              <Store className="w-3.5 h-3.5" />
+              <span>Vendors</span>
+            </button>
+            <button
+              onClick={() => setActiveTab("balance")}
+              className={`hidden xl:flex py-2 px-3 rounded-2xl transition items-center gap-1.5 whitespace-nowrap ${activeTab === "balance" ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+            >
+              <TrendingUp className="w-3.5 h-3.5" />
+              <span>Balance Sheet</span>
+            </button>
           </div>
 
           <button
@@ -1522,7 +1557,7 @@ export const AdminPage: React.FC = () => {
         )}
 
         {activeTab === "orders" && (
-<>
+<div className="p-4 sm:p-6 pb-0 space-y-5">
 <div className="bg-slate-950 text-white rounded-3xl p-6 sm:p-8 shadow-xl flex flex-col md:flex-row items-center justify-between gap-6 border border-slate-800">
         <div className="space-y-1 text-center md:text-left">
           <div className="flex flex-wrap items-center justify-center md:justify-start gap-2">
@@ -1671,11 +1706,111 @@ export const AdminPage: React.FC = () => {
       </div>
 
       
-</>
+</div>
 )}
 
 {activeTab === 'orders' && (
-          <div className="p-4 sm:p-6 space-y-4">
+          <div className="p-4 sm:p-6 space-y-5">
+
+            {/* Enhanced Dashboard Overview: Party Orders, Complaints & Graphical Analytics */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              {/* Quick Action Summary Cards */}
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('parties')}
+                  className="text-left p-4 rounded-2xl bg-amber-50/70 hover:bg-amber-50 border border-amber-200 transition shadow-2xs"
+                >
+                  <p className="text-[11px] font-bold text-amber-800 uppercase tracking-wide flex items-center gap-1.5">
+                    <PartyPopper className="w-3.5 h-3.5" />
+                    <span>Party Orders</span>
+                  </p>
+                  <p className="text-2xl font-black text-slate-900 mt-1">{parties.length}</p>
+                  <p className="text-[11px] text-amber-700 mt-0.5 font-semibold">View inquiries →</p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('messages')}
+                  className="text-left p-4 rounded-2xl bg-red-50/70 hover:bg-red-50 border border-red-200 transition shadow-2xs"
+                >
+                  <p className="text-[11px] font-bold text-red-800 uppercase tracking-wide flex items-center gap-1.5">
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    <span>Complaints</span>
+                  </p>
+                  <p className="text-2xl font-black text-slate-900 mt-1">{contactMessages.length}</p>
+                  <p className="text-[11px] text-red-700 mt-0.5 font-semibold">Open inbox →</p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('analytics')}
+                  className="text-left p-4 rounded-2xl bg-blue-50/70 hover:bg-blue-50 border border-blue-200 transition shadow-2xs"
+                >
+                  <p className="text-[11px] font-bold text-blue-800 uppercase tracking-wide flex items-center gap-1.5">
+                    <TrendingUp className="w-3.5 h-3.5" />
+                    <span>Analytics</span>
+                  </p>
+                  <p className="text-lg font-black text-slate-900 mt-1">Full Report</p>
+                  <p className="text-[11px] text-blue-700 mt-0.5 font-semibold">Open charts →</p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('balance')}
+                  className="text-left p-4 rounded-2xl bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-200 transition shadow-2xs"
+                >
+                  <p className="text-[11px] font-bold text-emerald-800 uppercase tracking-wide flex items-center gap-1.5">
+                    <ShoppingBag className="w-3.5 h-3.5" />
+                    <span>Revenue</span>
+                  </p>
+                  <p className="text-lg font-black text-emerald-700 mt-1">₹{totalRevenue.toLocaleString('en-IN')}</p>
+                  <p className="text-[11px] text-emerald-700 mt-0.5 font-semibold">Balance sheet →</p>
+                </button>
+              </div>
+
+              {/* Graphical Activity & Revenue Breakdown */}
+              <div className="lg:col-span-2 bg-slate-50 rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                    <TrendingUp className="w-4 h-4 text-amber-600" />
+                    <span>Live Operations &amp; Revenue Overview</span>
+                  </h3>
+                  <span className="text-[11px] font-bold text-slate-500">
+                    Total Tickets: {orders.length + parties.length}
+                  </span>
+                </div>
+                {(() => {
+                  const maxCount = Math.max(orders.length, parties.length, contactMessages.length, 1);
+                  const pendingCnt = orders.filter((o: any) => (o.orderStatus || o.status) === 'pending').length;
+                  const activeCnt = orders.filter((o: any) => ['confirmed', 'preparing', 'ready', 'out_for_delivery'].includes(o.orderStatus || o.status)).length;
+                  const deliveredCnt = orders.filter((o: any) => (o.orderStatus || o.status) === 'delivered').length;
+                  const bars = [
+                    { label: 'Food Orders', value: orders.length, color: 'bg-amber-500', detail: `${pendingCnt} pending • ${activeCnt} active • ${deliveredCnt} done` },
+                    { label: 'Party Orders', value: parties.length, color: 'bg-purple-500', detail: 'Bulk & event catering inquiries' },
+                    { label: 'Complaints & Inquiries', value: contactMessages.length, color: 'bg-red-500', detail: 'Customer messages needing review' },
+                  ];
+                  return (
+                    <div className="space-y-3 pt-1">
+                      {bars.map((b) => {
+                        const pct = Math.max(b.value > 0 ? Math.round((b.value / maxCount) * 100) : 0, b.value > 0 ? 6 : 0);
+                        return (
+                          <div key={b.label} className="space-y-1">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-bold text-slate-800">{b.label}</span>
+                              <span className="font-black text-slate-900">{b.value} <span className="font-normal text-slate-500 text-[11px]">({b.detail})</span></span>
+                            </div>
+                            <div className="w-full h-2.5 bg-slate-200/80 rounded-full overflow-hidden">
+                              <div className={`h-full ${b.color} rounded-full transition-all duration-300`} style={{ width: `${pct}%` }} />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+              </div>
+            </div>
             
             {/* Toolbar */}
             <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-50 p-3 rounded-2xl border border-slate-200">

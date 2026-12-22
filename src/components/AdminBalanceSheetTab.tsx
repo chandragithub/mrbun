@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { IndianRupee, Plus, Trash2, Edit2, TrendingUp, TrendingDown, Download, Landmark } from 'lucide-react';
+import { IndianRupee, Plus, Trash2, Edit2, TrendingUp, TrendingDown, Download, Landmark, ChevronDown, ChevronUp } from 'lucide-react';
 import { RightSideDrawer } from './RightSideDrawer';
+import { ViewToggle } from './ViewToggle';
 
 interface FinanceEntry {
   id: string;
@@ -48,6 +49,10 @@ export const AdminBalanceSheetTab: React.FC = () => {
   const [vendors, setVendors] = useState<Array<{ id: string; name: string; phone: string }>>([]);
   const [selectedVendor, setSelectedVendor] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [ledgerFilter, setLedgerFilter] = useState<'all' | 'credited' | 'debited'>('all');
+  const [viewMode, setViewMode] = useState<'list' | 'table'>('list');
+  const [showDashboard, setShowDashboard] = useState(true);
+  const [showLedger, setShowLedger] = useState(true);
 
   const getAuthHeaders = (): HeadersInit => {
     const token = localStorage.getItem('mrbun_token') || '';
@@ -143,6 +148,12 @@ export const AdminBalanceSheetTab: React.FC = () => {
     return { totalCredits, totalExpenditures, totalTaxes, netProfit, maxVal, byCategory };
   }, [entries]);
 
+  const filteredEntries = useMemo(() => {
+    if (ledgerFilter === 'credited') return entries.filter((e) => e.entry_type === 'credit');
+    if (ledgerFilter === 'debited') return entries.filter((e) => e.entry_type === 'expenditure' || e.entry_type === 'tax');
+    return entries;
+  }, [entries, ledgerFilter]);
+
   const exportCsv = () => {
     const headers = ['Date', 'Type', 'Category', 'Description', 'Amount'];
     const rows = entries.map((e) => [
@@ -229,10 +240,18 @@ export const AdminBalanceSheetTab: React.FC = () => {
         </div>
       </div>
 
-      {/* Overall Revenue & Balance Sheet Graph */}
+      {/* Overall Revenue & Balance Sheet Dashboard (Collapsible) */}
       <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
-        <h3 className="text-sm font-black text-slate-900">Overall Revenue &amp; Balance Sheet Graph</h3>
-        <div className="space-y-3">
+        <button
+          type="button"
+          onClick={() => setShowDashboard((v) => !v)}
+          className="w-full flex items-center justify-between text-left"
+        >
+          <h3 className="text-sm font-black text-slate-900">Overall Revenue &amp; Balance Sheet Dashboard</h3>
+          {showDashboard ? <ChevronUp className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-slate-500" />}
+        </button>
+        {showDashboard && (
+        <div className="space-y-3 pt-1">
           {[
             { label: 'Money Credited (Zomato, Swiggy, Cash, Bulk)', val: summary.totalCredits, color: 'bg-emerald-500' },
             { label: 'Expenditures (Raw Materials, Packaging, Setup, Maintenance)', val: summary.totalExpenditures, color: 'bg-red-500' },
@@ -253,18 +272,85 @@ export const AdminBalanceSheetTab: React.FC = () => {
             );
           })}
         </div>
+        )}
       </div>
 
-      {/* Ledger Entries */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 shadow-sm">
-        <h3 className="text-sm font-black text-slate-900">Balance Sheet Ledger ({entries.length})</h3>
-        {loading ? (
+      {/* Ledger Entries (Collapsible + Credited/Debited Tabs + List/Table View) */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => setShowLedger((v) => !v)}
+            className="flex items-center gap-2 text-left"
+          >
+            <h3 className="text-sm font-black text-slate-900">Balance Sheet Ledger ({filteredEntries.length})</h3>
+            {showLedger ? <ChevronUp className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-slate-500" />}
+          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-bold">
+              {([
+                { id: 'all', label: 'All' },
+                { id: 'credited', label: 'Credited' },
+                { id: 'debited', label: 'Debited' },
+              ] as const).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setLedgerFilter(tab.id)}
+                  className={`px-3 py-1 rounded-lg transition ${
+                    ledgerFilter === tab.id ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            <ViewToggle viewMode={viewMode} onChange={setViewMode} />
+          </div>
+        </div>
+        {!showLedger ? null : loading ? (
           <p className="text-xs text-slate-500">Loading ledger...</p>
-        ) : entries.length === 0 ? (
-          <p className="text-xs text-slate-500">No entries yet. Click "Add Entry" to record expenditures, taxes, or business credits.</p>
+        ) : filteredEntries.length === 0 ? (
+          <p className="text-xs text-slate-500">No entries found for this filter.</p>
+        ) : viewMode === 'table' ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-slate-500">
+                  <th className="py-2 pr-3">Date</th>
+                  <th className="py-2 pr-3">Type</th>
+                  <th className="py-2 pr-3">Category</th>
+                  <th className="py-2 pr-3">Description</th>
+                  <th className="py-2 pr-3 text-right">Amount</th>
+                  <th className="py-2 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredEntries.map((e) => (
+                  <tr key={e.id} className="hover:bg-slate-50">
+                    <td className="py-2.5 pr-3 text-slate-600 whitespace-nowrap">{e.entry_date}</td>
+                    <td className="py-2.5 pr-3">
+                      <span className={`uppercase px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                        e.entry_type === 'credit' ? 'bg-emerald-100 text-emerald-800' : e.entry_type === 'tax' ? 'bg-amber-100 text-amber-800' : 'bg-red-100 text-red-800'
+                      }`}>{e.entry_type}</span>
+                    </td>
+                    <td className="py-2.5 pr-3 font-bold text-slate-900">{e.category}</td>
+                    <td className="py-2.5 pr-3 text-slate-500">{e.description || '-'}</td>
+                    <td className={`py-2.5 pr-3 text-right font-black whitespace-nowrap ${e.entry_type === 'credit' ? 'text-emerald-700' : 'text-red-700'}`}>
+                      {e.entry_type === 'credit' ? '+' : '-'}₹{Number(e.amount).toLocaleString('en-IN')}
+                    </td>
+                    <td className="py-2.5 text-right whitespace-nowrap space-x-1">
+                      <button type="button" onClick={() => startEdit(e)} className="p-1 text-slate-400 hover:text-amber-600" title="Edit"><Edit2 className="w-3.5 h-3.5" /></button>
+                      <button type="button" onClick={() => handleDelete(e.id)} className="p-1 text-slate-400 hover:text-red-600" title="Delete"><Trash2 className="w-3.5 h-3.5" /></button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : (
           <div className="space-y-2">
-            {entries.map((e) => (
+            {filteredEntries.map((e) => (
               <div key={e.id} className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs">
                 <div>
                   <p className="font-black text-slate-900">
