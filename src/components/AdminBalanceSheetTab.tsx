@@ -53,6 +53,8 @@ export const AdminBalanceSheetTab: React.FC = () => {
   const [viewMode, setViewMode] = useState<'list' | 'table'>('list');
   const [showDashboard, setShowDashboard] = useState(true);
   const [showLedger, setShowLedger] = useState(true);
+  const [visibleCount, setVisibleCount] = useState(15);
+  const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
 
   const getAuthHeaders = (): HeadersInit => {
     const token = localStorage.getItem('mrbun_token') || '';
@@ -153,6 +155,42 @@ export const AdminBalanceSheetTab: React.FC = () => {
     if (ledgerFilter === 'debited') return entries.filter((e) => e.entry_type === 'expenditure' || e.entry_type === 'tax');
     return entries;
   }, [entries, ledgerFilter]);
+
+  const visibleEntries = useMemo(
+    () => filteredEntries.slice(0, visibleCount),
+    [filteredEntries, visibleCount]
+  );
+
+  const selectedCount = filteredEntries.filter((e) => selectedIds[e.id]).length;
+
+  const toggleSelectAll = () => {
+    if (selectedCount === filteredEntries.length && filteredEntries.length > 0) {
+      setSelectedIds({});
+    } else {
+      const next: Record<string, boolean> = {};
+      filteredEntries.forEach((e) => { next[e.id] = true; });
+      setSelectedIds(next);
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    const ids = filteredEntries.filter((e) => selectedIds[e.id]).map((e) => e.id);
+    if (ids.length === 0) return;
+    for (const id of ids) {
+      try {
+        await fetch(`/api/finance-entries/${id}`, { method: 'DELETE', headers: getAuthHeaders() });
+      } catch {}
+    }
+    setSelectedIds({});
+    await loadEntries();
+  };
+
+  const handleLedgerScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 40 && visibleCount < filteredEntries.length) {
+      setVisibleCount((c) => c + 15);
+    }
+  };
 
   const exportCsv = () => {
     const headers = ['Date', 'Type', 'Category', 'Description', 'Amount'];
@@ -306,6 +344,16 @@ export const AdminBalanceSheetTab: React.FC = () => {
               ))}
             </div>
             <ViewToggle viewMode={viewMode} onChange={setViewMode} />
+            {selectedCount > 0 && (
+              <button
+                type="button"
+                onClick={handleBulkDelete}
+                className="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold flex items-center gap-1"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Delete ({selectedCount})</span>
+              </button>
+            )}
           </div>
         </div>
         {!showLedger ? null : loading ? (
@@ -313,10 +361,18 @@ export const AdminBalanceSheetTab: React.FC = () => {
         ) : filteredEntries.length === 0 ? (
           <p className="text-xs text-slate-500">No entries found for this filter.</p>
         ) : viewMode === 'table' ? (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto max-h-[520px] overflow-y-auto" onScroll={handleLedgerScroll}>
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 text-slate-500">
+                  <th className="py-2 pr-2 w-6">
+                    <input
+                      type="checkbox"
+                      checked={selectedCount === filteredEntries.length && filteredEntries.length > 0}
+                      onChange={toggleSelectAll}
+                      className="rounded border-slate-300"
+                    />
+                  </th>
                   <th className="py-2 pr-3">Date</th>
                   <th className="py-2 pr-3">Type</th>
                   <th className="py-2 pr-3">Category</th>
@@ -326,8 +382,16 @@ export const AdminBalanceSheetTab: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredEntries.map((e) => (
+                {visibleEntries.map((e) => (
                   <tr key={e.id} className="hover:bg-slate-50">
+                    <td className="py-2.5 pr-2">
+                      <input
+                        type="checkbox"
+                        checked={!!selectedIds[e.id]}
+                        onChange={(ev) => setSelectedIds((prev) => ({ ...prev, [e.id]: ev.target.checked }))}
+                        className="rounded border-slate-300"
+                      />
+                    </td>
                     <td className="py-2.5 pr-3 text-slate-600 whitespace-nowrap">{e.entry_date}</td>
                     <td className="py-2.5 pr-3">
                       <span className={`uppercase px-2 py-0.5 rounded-md text-[10px] font-bold ${
@@ -349,10 +413,17 @@ export const AdminBalanceSheetTab: React.FC = () => {
             </table>
           </div>
         ) : (
-          <div className="space-y-2">
-            {filteredEntries.map((e) => (
+          <div className="space-y-2 max-h-[520px] overflow-y-auto" onScroll={handleLedgerScroll}>
+            {visibleEntries.map((e) => (
               <div key={e.id} className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs">
-                <div>
+                <div className="flex items-start gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={!!selectedIds[e.id]}
+                    onChange={(ev) => setSelectedIds((prev) => ({ ...prev, [e.id]: ev.target.checked }))}
+                    className="mt-0.5 rounded border-slate-300"
+                  />
+                  <div>
                   <p className="font-black text-slate-900">
                     <span className={`uppercase mr-2 px-2 py-0.5 rounded-md text-[10px] ${
                       e.entry_type === 'credit'
@@ -368,6 +439,7 @@ export const AdminBalanceSheetTab: React.FC = () => {
                   <p className="text-[11px] text-slate-500 mt-0.5">
                     {e.entry_date} {e.description ? `• ${e.description}` : ''}
                   </p>
+                </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <span className={`font-black ${e.entry_type === 'credit' ? 'text-emerald-700' : 'text-red-700'}`}>

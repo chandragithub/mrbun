@@ -1,5 +1,21 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Users, Search, MessageCircle, RefreshCw, IndianRupee, ShoppingBag, AlertCircle, Download, Upload, Trash2, Mail, Send } from 'lucide-react';
+import {
+  Users,
+  Search,
+  MessageCircle,
+  RefreshCw,
+  IndianRupee,
+  ShoppingBag,
+  AlertCircle,
+  Download,
+  Upload,
+  Trash2,
+  Mail,
+  Send,
+  Eye,
+  CheckCircle2,
+  Image as ImageIcon,
+} from 'lucide-react';
 import { ConfirmModal } from './ConfirmModal';
 
 interface UserRecord {
@@ -22,9 +38,19 @@ interface OrderRecord {
   createdAt?: string;
 }
 
+interface DeliveryLogItem {
+  id: string;
+  channel: 'Email' | 'WhatsApp';
+  subject: string;
+  recipients: number;
+  status: 'Dispatched' | 'Opened in Client';
+  timestamp: string;
+}
+
 const ACTIVE_STATUSES = new Set(['pending', 'confirmed', 'preparing', 'ready', 'out_for_delivery']);
 
 export const AdminCustomersTab: React.FC = () => {
+  const [subTab, setSubTab] = useState<'customers' | 'marketing'>('customers');
   const [users, setUsers] = useState<UserRecord[]>([]);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [liveSessions, setLiveSessions] = useState<any[]>([]);
@@ -32,14 +58,22 @@ export const AdminCustomersTab: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [refundedIds, setRefundedIds] = useState<Record<string, boolean>>({});
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
-  const [promoSubject, setPromoSubject] = useState('Special Offer from Mr Bun & Brew!');
-  const [promoMessage, setPromoMessage] = useState('Hi! Enjoy fresh sourdough pizzas, brioche burgers & mart essentials with exclusive discounts today at Mr Bun & Brew!');
   const [modalState, setModalState] = useState<{
     isOpen: boolean;
     mode: 'confirm' | 'alert';
     message: string;
     onConfirm: () => void;
   }>({ isOpen: false, mode: 'confirm', message: '', onConfirm: () => {} });
+
+  // Marketing Zone state
+  const [promoSubject, setPromoSubject] = useState('Special Offer from Mr Bun & Brew!');
+  const [promoMessage, setPromoMessage] = useState(
+    'Hi! Enjoy fresh sourdough pizzas, brioche burgers & mart essentials with exclusive discounts today at Mr Bun & Brew!'
+  );
+  const [promoImage, setPromoImage] = useState('');
+  const [promoTheme, setPromoTheme] = useState<'amber' | 'emerald' | 'dark'>('amber');
+  const [promoChannel, setPromoChannel] = useState<'email' | 'whatsapp'>('email');
+  const [deliveryLogs, setDeliveryLogs] = useState<DeliveryLogItem[]>([]);
 
   const getAuthHeaders = (): HeadersInit => {
     const token = localStorage.getItem('mrbun_token') || '';
@@ -106,13 +140,7 @@ export const AdminCustomersTab: React.FC = () => {
             (o.paymentMethod || '').toLowerCase().includes('upi') ||
             (o.paymentMethod || '').toLowerCase().includes('cashfree'))
       );
-      return {
-        user,
-        orderCount: custOrders.length,
-        totalValue,
-        activeOrder,
-        cancelledPaidOrder,
-      };
+      return { user, orderCount: custOrders.length, totalValue, activeOrder, cancelledPaidOrder };
     });
 
     const q = search.trim().toLowerCase();
@@ -126,6 +154,12 @@ export const AdminCustomersTab: React.FC = () => {
       )
       .sort((a, b) => b.totalValue - a.totalValue);
   }, [users, orders, search]);
+
+  const selectableIds = customerSummaries
+    .map((c) => c.user.id)
+    .filter((id) => !id.startsWith('guest-'));
+
+  const selectedCount = selectableIds.filter((id) => selectedIds[id]).length;
 
   const openWhatsApp = (phone: string, text: string) => {
     const clean = phone.replace(/\D/g, '').slice(-10);
@@ -215,20 +249,12 @@ export const AdminCustomersTab: React.FC = () => {
     });
   };
 
-  const selectableIds = customerSummaries
-    .map((c) => c.user.id)
-    .filter((id) => !id.startsWith('guest-'));
-
-  const selectedCount = selectableIds.filter((id) => selectedIds[id]).length;
-
   const toggleSelectAll = () => {
     if (selectedCount === selectableIds.length && selectableIds.length > 0) {
       setSelectedIds({});
     } else {
       const next: Record<string, boolean> = {};
-      selectableIds.forEach((id) => {
-        next[id] = true;
-      });
+      selectableIds.forEach((id) => { next[id] = true; });
       setSelectedIds(next);
     }
   };
@@ -244,10 +270,7 @@ export const AdminCustomersTab: React.FC = () => {
         setModalState((prev) => ({ ...prev, isOpen: false }));
         for (const id of idsToDelete) {
           try {
-            await fetch(`/api/users/${id}`, {
-              method: 'DELETE',
-              headers: getAuthHeaders(),
-            });
+            await fetch(`/api/users/${id}`, { method: 'DELETE', headers: getAuthHeaders() });
           } catch {}
         }
         setSelectedIds({});
@@ -256,183 +279,74 @@ export const AdminCustomersTab: React.FC = () => {
     });
   };
 
+  const logCampaign = (channel: 'Email' | 'WhatsApp', recipients: number) => {
+    setDeliveryLogs((prev) => [
+      {
+        id: `log-${Date.now()}`,
+        channel,
+        subject: promoSubject,
+        recipients,
+        status: 'Opened in Client',
+        timestamp: new Date().toLocaleString('en-IN'),
+      },
+      ...prev,
+    ]);
+  };
+
+  const sendCampaignEmail = () => {
+    const targets = selectedCount > 0 ? customerSummaries.filter((c) => selectedIds[c.user.id]) : customerSummaries;
+    const emails = targets.map((c) => c.user.email).filter(Boolean);
+    if (emails.length === 0) {
+      setModalState({
+        isOpen: true,
+        mode: 'alert',
+        message: 'No customer email addresses found in the selected list.',
+        onConfirm: () => setModalState((prev) => ({ ...prev, isOpen: false })),
+      });
+      return;
+    }
+    const body = promoImage ? `${promoMessage}\n\nImage: ${promoImage}` : promoMessage;
+    window.location.href = `mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent(promoSubject)}&body=${encodeURIComponent(body)}`;
+    logCampaign('Email', emails.length);
+  };
+
+  const sendCampaignWhatsApp = () => {
+    const targets = selectedCount > 0 ? customerSummaries.filter((c) => selectedIds[c.user.id]) : customerSummaries;
+    const phones = targets.map((c) => c.user.phone).filter(Boolean);
+    if (phones.length === 0) return;
+    const text = promoImage ? `${promoSubject}\n\n${promoMessage}\n\n${promoImage}` : `${promoSubject}\n\n${promoMessage}`;
+    navigator.clipboard?.writeText(phones.join(', '));
+    openWhatsApp(phones[0], text);
+    logCampaign('WhatsApp', phones.length);
+    setModalState({
+      isOpen: true,
+      mode: 'alert',
+      message: `Copied ${phones.length} phone number(s) to clipboard and opened WhatsApp for the first recipient.`,
+      onConfirm: () => setModalState((prev) => ({ ...prev, isOpen: false })),
+    });
+  };
+
+  const themeClasses =
+    promoTheme === 'emerald'
+      ? 'from-emerald-600 to-teal-700'
+      : promoTheme === 'dark'
+      ? 'from-slate-900 to-slate-800'
+      : 'from-amber-500 to-orange-600';
+
   return (
     <div className="space-y-6">
-      {/* Bulk Promotional Campaign (Email & Phone/WhatsApp) */}
-      <div className="bg-white rounded-2xl border border-amber-200 p-4 space-y-3 shadow-sm">
-        <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
-          <Send className="w-4 h-4 text-amber-600" />
-          <span>Bulk Promotional Message (Email &amp; Phone)</span>
-        </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <input
-            type="text"
-            value={promoSubject}
-            onChange={(e) => setPromoSubject(e.target.value)}
-            placeholder="Email Subject"
-            className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
-          />
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setPromoSubject('🍔 Café Special Offer at Mr Bun & Brew!');
-                setPromoMessage('Hi! Order fresh sourdough pizzas, smash burgers & mocktails today at Mr Bun & Brew!');
-              }}
-              className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold"
-            >
-              Café Template
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPromoSubject('🛒 Mart & Grocery Deals at Mr Bun!');
-                setPromoMessage('Hi! Fresh buns, cool drinks, frozen items & groceries are now available on Mr Bun Mart!');
-              }}
-              className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold"
-            >
-              Mart Template
-            </button>
-          </div>
-        </div>
-        <textarea
-          value={promoMessage}
-          onChange={(e) => setPromoMessage(e.target.value)}
-          rows={2}
-          className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-          placeholder="Write your promotional message..."
-        />
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              const targets = selectedCount > 0
-                ? customerSummaries.filter((c) => selectedIds[c.user.id])
-                : customerSummaries;
-              const emails = targets.map((c) => c.user.email).filter(Boolean);
-              if (emails.length === 0) {
-                setModalState({
-                  isOpen: true,
-                  mode: 'alert',
-                  message: 'No customer email addresses found in the selected list.',
-                  onConfirm: () => setModalState((prev) => ({ ...prev, isOpen: false })),
-                });
-                return;
-              }
-              window.location.href = `mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent(promoSubject)}&body=${encodeURIComponent(promoMessage)}`;
-            }}
-            className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5"
-          >
-            <Mail className="w-3.5 h-3.5" />
-            <span>Send Bulk Email ({selectedCount > 0 ? `${selectedCount} selected` : 'All'})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              const targets = selectedCount > 0
-                ? customerSummaries.filter((c) => selectedIds[c.user.id])
-                : customerSummaries;
-              const phones = targets.map((c) => c.user.phone).filter(Boolean);
-              if (phones.length === 0) return;
-              navigator.clipboard?.writeText(phones.join(', '));
-              openWhatsApp(phones[0], promoMessage);
-              setModalState({
-                isOpen: true,
-                mode: 'alert',
-                message: `Copied ${phones.length} phone number(s) to clipboard and opened WhatsApp for the first recipient.`,
-                onConfirm: () => setModalState((prev) => ({ ...prev, isOpen: false })),
-              });
-            }}
-            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5"
-          >
-            <MessageCircle className="w-3.5 h-3.5" />
-            <span>Bulk WhatsApp / Copy Phones ({selectedCount > 0 ? `${selectedCount} selected` : 'All'})</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Live Logged-In Users & Active Carts */}
-      {liveSessions.length > 0 && (
-        <div className="bg-white rounded-2xl border border-emerald-200 p-4 space-y-3 shadow-sm">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Live Logged-In Users &amp; Active Carts ({liveSessions.length})</span>
-            </h3>
-            <button
-              type="button"
-              onClick={async () => {
-                await fetch('/api/cart-presence', { method: 'DELETE', headers: getAuthHeaders() });
-                await loadData();
-              }}
-              className="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-[11px] font-bold"
-            >
-              Clear All
-            </button>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {liveSessions.map((s) => {
-              let cartItems: any[] = [];
-              try { cartItems = JSON.parse(s.cart_items_json || '[]'); } catch {}
-              return (
-                <div key={s.session_key} className="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-black text-slate-900">
-                      {s.user_name || 'Guest'} {s.user_phone ? `(+91 ${s.user_phone})` : ''}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                        s.is_logged_in ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'
-                      }`}>
-                        {s.is_logged_in ? 'Logged In' : 'Guest'}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await fetch(`/api/cart-presence/${encodeURIComponent(s.session_key)}`, {
-                            method: 'DELETE',
-                            headers: getAuthHeaders(),
-                          });
-                          await loadData();
-                        }}
-                        className="p-1 text-slate-400 hover:text-red-600"
-                        title="Delete session"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                  {cartItems.length > 0 ? (
-                    <div className="text-xs text-slate-600">
-                      <span className="font-bold text-amber-700">Cart (₹{s.cart_total || 0}): </span>
-                      {cartItems.map((ci, idx) => `${ci.name} ×${ci.quantity}`).join(', ')}
-                    </div>
-                  ) : (
-                    <p className="text-[11px] text-slate-400">Cart is empty</p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-black text-slate-900 flex items-center gap-2">
             <Users className="w-5 h-5 text-amber-600" />
-            <span>Customers, Order Value &amp; Promotions</span>
+            <span>Customers &amp; Marketing Zone</span>
           </h2>
           <p className="text-xs text-slate-500">
-            View logged-in &amp; guest customers, lifetime order value, active orders, UPI/Cashfree refunds, and send Café/Mart promotions.
+            Manage customer details, active carts, UPI/Cashfree refunds, and customized Email &amp; WhatsApp promotions.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5"
-          >
+          <button type="button" onClick={handleExportCsv} className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5">
             <Download className="w-3.5 h-3.5" />
             <span>Export CSV</span>
           </button>
@@ -441,331 +355,403 @@ export const AdminCustomersTab: React.FC = () => {
             <span>Bulk Upload CSV</span>
             <input type="file" accept=".csv" onChange={handleBulkUploadCsv} className="hidden" />
           </label>
-          <button
-            type="button"
-            onClick={loadData}
-            className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5"
-          >
+          <button type="button" onClick={loadData} className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5">
             <RefreshCw className="w-3.5 h-3.5" />
             <span>Refresh</span>
           </button>
         </div>
       </div>
 
-      {/* Bulk Promotional Campaign (Email & Phone/WhatsApp) */}
-      <div className="bg-white rounded-2xl border border-amber-200 p-4 space-y-3 shadow-sm">
-        <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
-          <Send className="w-4 h-4 text-amber-600" />
-          <span>Bulk Promotional Message (Email &amp; Phone)</span>
-        </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <input
-            type="text"
-            value={promoSubject}
-            onChange={(e) => setPromoSubject(e.target.value)}
-            placeholder="Email Subject"
-            className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
-          />
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setPromoSubject('🍔 Café Special Offer at Mr Bun & Brew!');
-                setPromoMessage('Hi! Order fresh sourdough pizzas, smash burgers & mocktails today at Mr Bun & Brew!');
-              }}
-              className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold"
-            >
-              Café Template
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPromoSubject('🛒 Mart & Grocery Deals at Mr Bun!');
-                setPromoMessage('Hi! Fresh buns, cool drinks, frozen items & groceries are now available on Mr Bun Mart!');
-              }}
-              className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold"
-            >
-              Mart Template
-            </button>
-          </div>
-        </div>
-        <textarea
-          value={promoMessage}
-          onChange={(e) => setPromoMessage(e.target.value)}
-          rows={2}
-          className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-          placeholder="Write your promotional message..."
-        />
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              const targets = selectedCount > 0
-                ? customerSummaries.filter((c) => selectedIds[c.user.id])
-                : customerSummaries;
-              const emails = targets.map((c) => c.user.email).filter(Boolean);
-              if (emails.length === 0) {
-                setModalState({
-                  isOpen: true,
-                  mode: 'alert',
-                  message: 'No customer email addresses found in the selected list.',
-                  onConfirm: () => setModalState((prev) => ({ ...prev, isOpen: false })),
-                });
-                return;
-              }
-              window.location.href = `mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent(promoSubject)}&body=${encodeURIComponent(promoMessage)}`;
-            }}
-            className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5"
-          >
-            <Mail className="w-3.5 h-3.5" />
-            <span>Send Bulk Email ({selectedCount > 0 ? `${selectedCount} selected` : 'All'})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              const targets = selectedCount > 0
-                ? customerSummaries.filter((c) => selectedIds[c.user.id])
-                : customerSummaries;
-              const phones = targets.map((c) => c.user.phone).filter(Boolean);
-              if (phones.length === 0) return;
-              navigator.clipboard?.writeText(phones.join(', '));
-              openWhatsApp(phones[0], promoMessage);
-              setModalState({
-                isOpen: true,
-                mode: 'alert',
-                message: `Copied ${phones.length} phone number(s) to clipboard and opened WhatsApp for the first recipient.`,
-                onConfirm: () => setModalState((prev) => ({ ...prev, isOpen: false })),
-              });
-            }}
-            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5"
-          >
-            <MessageCircle className="w-3.5 h-3.5" />
-            <span>Bulk WhatsApp / Copy Phones ({selectedCount > 0 ? `${selectedCount} selected` : 'All'})</span>
-          </button>
-        </div>
+      {/* 2 Separate Tabs */}
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+        <button
+          type="button"
+          onClick={() => setSubTab('customers')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition ${
+            subTab === 'customers' ? 'bg-slate-900 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+          }`}
+        >
+          👥 Customers &amp; Orders ({customerSummaries.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('marketing')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition ${
+            subTab === 'marketing' ? 'bg-amber-500 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+          }`}
+        >
+          📣 Marketing Zone (Email &amp; WhatsApp)
+        </button>
       </div>
 
-      {/* Live Logged-In Users & Active Carts */}
-      {liveSessions.length > 0 && (
-        <div className="bg-white rounded-2xl border border-emerald-200 p-4 space-y-3 shadow-sm">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Live Logged-In Users &amp; Active Carts ({liveSessions.length})</span>
-            </h3>
-            <button
-              type="button"
-              onClick={async () => {
-                await fetch('/api/cart-presence', { method: 'DELETE', headers: getAuthHeaders() });
-                await loadData();
-              }}
-              className="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-[11px] font-bold"
-            >
-              Clear All
-            </button>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {liveSessions.map((s) => {
-              let cartItems: any[] = [];
-              try { cartItems = JSON.parse(s.cart_items_json || '[]'); } catch {}
-              return (
-                <div key={s.session_key} className="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-black text-slate-900">
-                      {s.user_name || 'Guest'} {s.user_phone ? `(+91 ${s.user_phone})` : ''}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                        s.is_logged_in ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'
-                      }`}>
-                        {s.is_logged_in ? 'Logged In' : 'Guest'}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await fetch(`/api/cart-presence/${encodeURIComponent(s.session_key)}`, {
-                            method: 'DELETE',
-                            headers: getAuthHeaders(),
-                          });
-                          await loadData();
-                        }}
-                        className="p-1 text-slate-400 hover:text-red-600"
-                        title="Delete session"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                  {cartItems.length > 0 ? (
-                    <div className="text-xs text-slate-600">
-                      <span className="font-bold text-amber-700">Cart (₹{s.cart_total || 0}): </span>
-                      {cartItems.map((ci, idx) => `${ci.name} ×${ci.quantity}`).join(', ')}
-                    </div>
-                  ) : (
-                    <p className="text-[11px] text-slate-400">Cart is empty</p>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      {subTab === 'marketing' ? (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Composer */}
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-sm">
+              <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                <Send className="w-4 h-4 text-amber-600" />
+                <span>Customize Campaign ({selectedCount > 0 ? `${selectedCount} selected` : `All ${customerSummaries.length}`})</span>
+              </h3>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative flex-1 min-w-[240px] max-w-md">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search customer by name, phone, or email..."
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm"
-          />
-        </div>
-        {selectableIds.length > 0 && (
-          <div className="flex items-center gap-2">
-            <label className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={selectedCount === selectableIds.length && selectableIds.length > 0}
-                onChange={toggleSelectAll}
-                className="rounded border-slate-300"
-              />
-              <span>Select All ({selectableIds.length})</span>
-            </label>
-            {selectedCount > 0 && (
-              <button
-                type="button"
-                onClick={handleBulkDelete}
-                className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold flex items-center gap-1.5"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Delete Selected ({selectedCount})</span>
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-
-      {loading ? (
-        <p className="text-xs text-slate-500">Loading customer records...</p>
-      ) : customerSummaries.length === 0 ? (
-        <p className="text-xs text-slate-500">No customers found.</p>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {customerSummaries.map(({ user, orderCount, totalValue, activeOrder, cancelledPaidOrder }) => (
-            <div
-              key={user.id}
-              className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-sm"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-start gap-2.5">
-                  {!user.id.startsWith('guest-') && (
-                    <input
-                      type="checkbox"
-                      checked={!!selectedIds[user.id]}
-                      onChange={(e) =>
-                        setSelectedIds((prev) => ({ ...prev, [user.id]: e.target.checked }))
-                      }
-                      className="mt-1 rounded border-slate-300"
-                    />
-                  )}
-                  <div>
-                    <h3 className="text-sm font-black text-slate-900">{user.name || 'Customer'}</h3>
-                    <p className="text-xs text-slate-500 font-mono">
-                      +91 {user.phone} {user.email ? `• ${user.email}` : ''}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-start gap-2">
-                  <div className="text-right">
-                    <p className="text-sm font-black text-emerald-700 flex items-center justify-end gap-0.5">
-                      <IndianRupee className="w-3.5 h-3.5" />
-                      <span>{totalValue.toFixed(0)}</span>
-                    </p>
-                    <p className="text-[11px] text-slate-500">{orderCount} orders</p>
-                  </div>
-                  {!user.id.startsWith('guest-') && (
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteUser(user.id, user.name)}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition"
-                      title="Delete user"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {activeOrder && (
-                <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-xs flex items-center justify-between gap-2">
-                  <span className="font-bold text-amber-900">
-                    Active: #{activeOrder.id} ({activeOrder.status}) — ₹{activeOrder.total}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      openWhatsApp(
-                        user.phone,
-                        `Hi ${user.name}, update on your Mr Bun & Brew order #${activeOrder.id}: Current status is ${activeOrder.status.toUpperCase()}.`
-                      )
-                    }
-                    className="text-amber-800 hover:underline font-bold shrink-0"
-                  >
-                    Notify
-                  </button>
-                </div>
-              )}
-
-              {cancelledPaidOrder && (
-                <div className="px-3 py-2 rounded-xl bg-red-50 border border-red-200 text-xs flex items-center justify-between gap-2">
-                  <span className="font-bold text-red-800 flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    Cancelled Paid Order #{cancelledPaidOrder.id} (₹{cancelledPaidOrder.total})
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleInitiateRefundAndNotify(cancelledPaidOrder, user.name, user.phone)}
-                    className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold shrink-0"
-                  >
-                    {refundedIds[cancelledPaidOrder.id] ? 'Refund Notified ✓' : 'Initiate Refund & Notify'}
-                  </button>
-                </div>
-              )}
-
-              <div className="flex flex-wrap gap-2 pt-1">
+              <div className="flex gap-2">
                 <button
                   type="button"
-                  onClick={() =>
-                    openWhatsApp(
-                      user.phone,
-                      `Hi ${user.name}! 🍔 Craving something fresh? Check out today's Café specials & offers at Mr Bun & Brew!`
-                    )
-                  }
-                  className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center gap-1"
+                  onClick={() => setPromoChannel('email')}
+                  className={`flex-1 py-2 rounded-xl text-xs font-bold border ${promoChannel === 'email' ? 'bg-blue-50 border-blue-400 text-blue-800' : 'border-slate-200 text-slate-600'}`}
                 >
-                  <MessageCircle className="w-3.5 h-3.5" />
-                  <span>Promote Café</span>
+                  <Mail className="w-3.5 h-3.5 inline mr-1" /> Email Theme
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    openWhatsApp(
-                      user.phone,
-                      `Hi ${user.name}! 🛒 Fresh buns, cool drinks, frozen items & groceries are now available on Mr Bun Mart!`
-                    )
-                  }
-                  className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold flex items-center gap-1"
+                  onClick={() => setPromoChannel('whatsapp')}
+                  className={`flex-1 py-2 rounded-xl text-xs font-bold border ${promoChannel === 'whatsapp' ? 'bg-emerald-50 border-emerald-400 text-emerald-800' : 'border-slate-200 text-slate-600'}`}
                 >
-                  <ShoppingBag className="w-3.5 h-3.5" />
-                  <span>Promote Mart</span>
+                  <MessageCircle className="w-3.5 h-3.5 inline mr-1" /> WhatsApp Message
+                </button>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Theme Color</label>
+                <div className="flex gap-2">
+                  {(['amber', 'emerald', 'dark'] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => setPromoTheme(t)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold capitalize border ${
+                        promoTheme === t ? 'border-slate-900 bg-slate-100' : 'border-slate-200 text-slate-500'
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Subject / Headline</label>
+                <input
+                  type="text"
+                  value={promoSubject}
+                  onChange={(e) => setPromoSubject(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center gap-1">
+                  <ImageIcon className="w-3.5 h-3.5" /> Banner Image URL (optional)
+                </label>
+                <input
+                  type="url"
+                  value={promoImage}
+                  onChange={(e) => setPromoImage(e.target.value)}
+                  placeholder="https://..."
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Message Content</label>
+                <textarea
+                  value={promoMessage}
+                  onChange={(e) => setPromoMessage(e.target.value)}
+                  rows={4}
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs"
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={sendCampaignEmail} className="flex-1 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5" /> Send Email
+                </button>
+                <button type="button" onClick={sendCampaignWhatsApp} className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+                  <MessageCircle className="w-3.5 h-3.5" /> Send WhatsApp
                 </button>
               </div>
             </div>
-          ))}
+
+            {/* Live Preview */}
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 shadow-sm">
+              <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                <Eye className="w-4 h-4 text-emerald-600" />
+                <span>Live {promoChannel === 'email' ? 'Email' : 'WhatsApp'} Preview</span>
+              </h3>
+              <div className="rounded-2xl overflow-hidden border border-slate-200 shadow-sm">
+                <div className={`bg-gradient-to-r ${themeClasses} text-white p-4`}>
+                  <p className="text-[10px] font-bold uppercase opacity-80">Mr Bun &amp; Brew</p>
+                  <h4 className="text-base font-black mt-0.5">{promoSubject || 'Your Offer Headline'}</h4>
+                </div>
+                {promoImage && (
+                  <img src={promoImage} alt="Campaign Banner" className="w-full h-40 object-cover bg-slate-100" />
+                )}
+                <div className="p-4 bg-white space-y-3">
+                  <p className="text-xs text-slate-700 whitespace-pre-line">{promoMessage}</p>
+                  <div className="inline-block px-4 py-2 rounded-xl bg-amber-500 text-white text-xs font-bold">
+                    Order Now at mrbun.in
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Delivery Status Log */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 shadow-sm">
+            <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+              <span>Campaign Delivery Status ({deliveryLogs.length})</span>
+            </h3>
+            {deliveryLogs.length === 0 ? (
+              <p className="text-xs text-slate-500">No campaigns sent in this session yet.</p>
+            ) : (
+              <div className="space-y-2">
+                {deliveryLogs.map((log) => (
+                  <div key={log.id} className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                    <div>
+                      <p className="font-bold text-slate-900">{log.channel}: {log.subject}</p>
+                      <p className="text-[11px] text-slate-500">{log.timestamp} • {log.recipients} recipient(s)</p>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                      {log.status}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-5">
+          {/* Live Logged-In Users & Active Carts */}
+          {liveSessions.length > 0 && (
+            <div className="bg-white rounded-2xl border border-emerald-200 p-4 space-y-3 shadow-sm">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                  <span>Live Logged-In Users &amp; Active Carts ({liveSessions.length})</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await fetch('/api/cart-presence', { method: 'DELETE', headers: getAuthHeaders() });
+                    await loadData();
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-[11px] font-bold"
+                >
+                  Clear All
+                </button>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {liveSessions.map((s) => {
+                  let cartItems: any[] = [];
+                  try { cartItems = JSON.parse(s.cart_items_json || '[]'); } catch {}
+                  return (
+                    <div key={s.session_key} className="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-black text-slate-900">
+                          {s.user_name || 'Guest'} {s.user_phone ? `(+91 ${s.user_phone})` : ''}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            s.is_logged_in ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'
+                          }`}>
+                            {s.is_logged_in ? 'Logged In' : 'Guest'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await fetch(`/api/cart-presence/${encodeURIComponent(s.session_key)}`, {
+                                method: 'DELETE',
+                                headers: getAuthHeaders(),
+                              });
+                              await loadData();
+                            }}
+                            className="p-1 text-slate-400 hover:text-red-600"
+                            title="Delete session"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                      {cartItems.length > 0 ? (
+                        <div className="text-xs text-slate-600">
+                          <span className="font-bold text-amber-700">Cart (₹{s.cart_total || 0}): </span>
+                          {cartItems.map((ci) => `${ci.name} ×${ci.quantity}`).join(', ')}
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-slate-400">Cart is empty</p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Search & Bulk Actions */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-[240px] max-w-md">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search customer by name, phone, or email..."
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm"
+              />
+            </div>
+            {selectableIds.length > 0 && (
+              <div className="flex items-center gap-2">
+                <label className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={selectedCount === selectableIds.length && selectableIds.length > 0}
+                    onChange={toggleSelectAll}
+                    className="rounded border-slate-300"
+                  />
+                  <span>Select All ({selectableIds.length})</span>
+                </label>
+                {selectedCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleBulkDelete}
+                    className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold flex items-center gap-1.5"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete Selected ({selectedCount})</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {loading ? (
+            <p className="text-xs text-slate-500">Loading customer records...</p>
+          ) : customerSummaries.length === 0 ? (
+            <p className="text-xs text-slate-500">No customers found.</p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {customerSummaries.map(({ user, orderCount, totalValue, activeOrder, cancelledPaidOrder }) => (
+                <div key={user.id} className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-sm">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2.5">
+                      {!user.id.startsWith('guest-') && (
+                        <input
+                          type="checkbox"
+                          checked={!!selectedIds[user.id]}
+                          onChange={(e) => setSelectedIds((prev) => ({ ...prev, [user.id]: e.target.checked }))}
+                          className="mt-1 rounded border-slate-300"
+                        />
+                      )}
+                      <div>
+                        <h3 className="text-sm font-black text-slate-900">{user.name || 'Customer'}</h3>
+                        <p className="text-xs text-slate-500 font-mono">
+                          +91 {user.phone} {user.email ? `• ${user.email}` : ''}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <div className="text-right">
+                        <p className="text-sm font-black text-emerald-700 flex items-center justify-end gap-0.5">
+                          <IndianRupee className="w-3.5 h-3.5" />
+                          <span>{totalValue.toFixed(0)}</span>
+                        </p>
+                        <p className="text-[11px] text-slate-500">{orderCount} orders</p>
+                      </div>
+                      {!user.id.startsWith('guest-') && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteUser(user.id, user.name)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition"
+                          title="Delete user"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {activeOrder && (
+                    <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-xs flex items-center justify-between gap-2">
+                      <span className="font-bold text-amber-900">
+                        Active: #{activeOrder.id} ({activeOrder.status}) — ₹{activeOrder.total}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openWhatsApp(
+                            user.phone,
+                            `Hi ${user.name}, update on your Mr Bun & Brew order #${activeOrder.id}: Current status is ${activeOrder.status.toUpperCase()}.`
+                          )
+                        }
+                        className="text-amber-800 hover:underline font-bold shrink-0"
+                      >
+                        Notify
+                      </button>
+                    </div>
+                  )}
+
+                  {cancelledPaidOrder && (
+                    <div className="px-3 py-2 rounded-xl bg-red-50 border border-red-200 text-xs flex items-center justify-between gap-2">
+                      <span className="font-bold text-red-800 flex items-center gap-1">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        Cancelled Paid Order #{cancelledPaidOrder.id} (₹{cancelledPaidOrder.total})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleInitiateRefundAndNotify(cancelledPaidOrder, user.name, user.phone)}
+                        className="px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold shrink-0"
+                      >
+                        {refundedIds[cancelledPaidOrder.id] ? 'Refund Notified ✓' : 'Initiate Refund & Notify'}
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {user.email && (
+                      <a
+                        href={`mailto:${user.email}?subject=${encodeURIComponent(promoSubject)}&body=${encodeURIComponent(promoMessage)}`}
+                        className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold flex items-center gap-1"
+                      >
+                        <Mail className="w-3.5 h-3.5" />
+                        <span>Email</span>
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openWhatsApp(
+                          user.phone,
+                          `Hi ${user.name}! 🍔 Craving something fresh? Check out today's Café specials & offers at Mr Bun & Brew!`
+                        )
+                      }
+                      className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center gap-1"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>WhatsApp Café</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openWhatsApp(
+                          user.phone,
+                          `Hi ${user.name}! 🛒 Fresh buns, cool drinks, frozen items & groceries are now available on Mr Bun Mart!`
+                        )
+                      }
+                      className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold flex items-center gap-1"
+                    >
+                      <ShoppingBag className="w-3.5 h-3.5" />
+                      <span>WhatsApp Mart</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
+
       <ConfirmModal
         isOpen={modalState.isOpen}
         mode={modalState.mode}

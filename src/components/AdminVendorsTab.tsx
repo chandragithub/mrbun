@@ -3,6 +3,7 @@ import { Store, Plus, Trash2, Edit2, Check, Download, Upload, Search } from 'luc
 import { ConfirmModal } from './ConfirmModal';
 import { AdminStockAndProcurement } from './AdminStockAndProcurement';
 import { RightSideDrawer } from './RightSideDrawer';
+import { ViewToggle } from './ViewToggle';
 
 export interface MartVendor {
   id: string;
@@ -41,6 +42,8 @@ export const AdminVendorsTab: React.FC = () => {
   const [notes, setNotes] = useState('');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [subTab, setSubTab] = useState<'vendors' | 'stock' | 'raw'>('vendors');
+  const [viewMode, setViewMode] = useState<'list' | 'table'>('list');
+  const [vendorFilter, setVendorFilter] = useState<'all' | 'discount' | 'orders'>('all');
 
   const getAuthHeaders = (): HeadersInit => {
     const token = localStorage.getItem('mrbun_token') || '';
@@ -237,12 +240,15 @@ export const AdminVendorsTab: React.FC = () => {
 
   const filtered = vendors.filter((v) => {
     const q = search.trim().toLowerCase();
-    return (
+    const matchesSearch =
       !q ||
       v.name.toLowerCase().includes(q) ||
       v.phone.includes(q) ||
-      (v.contact_person || '').toLowerCase().includes(q)
-    );
+      (v.contact_person || '').toLowerCase().includes(q);
+    if (!matchesSearch) return false;
+    if (vendorFilter === 'discount') return (v.discount_percent || 0) > 0;
+    if (vendorFilter === 'orders') return (v.total_orders || 0) > 0;
+    return true;
   });
 
   const selectedCount = filtered.filter((v) => selectedIds[v.id]).length;
@@ -449,7 +455,18 @@ export const AdminVendorsTab: React.FC = () => {
             className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm"
           />
         </div>
-        {selectedCount > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={vendorFilter}
+            onChange={(e) => setVendorFilter(e.target.value as any)}
+            className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white text-slate-700"
+          >
+            <option value="all">All Vendors</option>
+            <option value="discount">With Discount (&gt;0%)</option>
+            <option value="orders">With Orders (&gt;0)</option>
+          </select>
+          <ViewToggle viewMode={viewMode} onChange={setViewMode} />
+          {selectedCount > 0 && (
           <button
             type="button"
             onClick={handleBulkDelete}
@@ -459,9 +476,50 @@ export const AdminVendorsTab: React.FC = () => {
             <span>Delete Selected ({selectedCount})</span>
           </button>
         )}
+        </div>
       </div>
 
-      {/* Vendor List */}
+      {/* Vendor List / Table */}
+      {viewMode === 'table' ? (
+        <div className="overflow-x-auto bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 text-slate-500">
+                <th className="py-2 pr-2 w-6"></th>
+                <th className="py-2 pr-3">Vendor Name</th>
+                <th className="py-2 pr-3">Contact</th>
+                <th className="py-2 pr-3">Phone</th>
+                <th className="py-2 pr-3">Discount</th>
+                <th className="py-2 pr-3">Orders</th>
+                <th className="py-2 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filtered.map((v) => (
+                <tr key={v.id} className="hover:bg-slate-50">
+                  <td className="py-2.5 pr-2">
+                    <input
+                      type="checkbox"
+                      checked={!!selectedIds[v.id]}
+                      onChange={(e) => setSelectedIds((prev) => ({ ...prev, [v.id]: e.target.checked }))}
+                      className="rounded border-slate-300"
+                    />
+                  </td>
+                  <td className="py-2.5 pr-3 font-bold text-slate-900">{v.name}</td>
+                  <td className="py-2.5 pr-3 text-slate-600">{v.contact_person || '-'}</td>
+                  <td className="py-2.5 pr-3 font-mono text-slate-600">+91 {v.phone}</td>
+                  <td className="py-2.5 pr-3 font-bold text-emerald-700">{v.discount_percent}%</td>
+                  <td className="py-2.5 pr-3">{v.total_orders} (₹{v.total_order_value})</td>
+                  <td className="py-2.5 text-right whitespace-nowrap space-x-1">
+                    <button type="button" onClick={() => startEdit(v)} className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-amber-600"><Edit2 className="w-3.5 h-3.5" /></button>
+                    <button type="button" onClick={() => handleDelete(v.id)} className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-red-600"><Trash2 className="w-3.5 h-3.5" /></button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {loading ? (
           <p className="text-xs text-slate-500">Loading vendors...</p>
@@ -512,6 +570,7 @@ export const AdminVendorsTab: React.FC = () => {
           ))
         )}
       </div>
+      )}
       </>
       )}
 

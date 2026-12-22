@@ -3611,10 +3611,20 @@ export const AdminPage: React.FC = () => {
           };
 
           return (
-            <div className="space-y-6 animate-in fade-in">
-              <div>
-                <h3 className="text-lg font-black text-slate-900">8. Company Departments, Budget &amp; Profit Report</h3>
-                <p className="text-xs text-slate-500">Live P&amp;L summary from D1 orders &amp; expenses, plus quick access to every department.</p>
+            <div className="p-5 sm:p-6 space-y-6 animate-in fade-in">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-xl font-black text-slate-900">8. Company Departments, Budget &amp; Profit Report</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">Live P&amp;L summary from D1 orders &amp; expenses, plus quick access to every department.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('balance')}
+                  className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition"
+                >
+                  <TrendingUp className="w-4 h-4" />
+                  <span>Open Full Balance Sheet &amp; Growth Graph</span>
+                </button>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
