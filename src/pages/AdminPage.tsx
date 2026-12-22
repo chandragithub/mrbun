@@ -2665,6 +2665,8 @@ export const AdminPage: React.FC = () => {
                   <RefreshCw className={`w-4 h-4 ${isSyncingMenu ? 'animate-spin' : ''}`} />
                   <span>{isSyncingMenu ? 'Syncing Menu...' : 'Sync Menu Data'}</span>
                 </button>
+                {false && (
+                <>
                 <button
                   type="button"
                   onClick={handleOpenPresetManager}
@@ -2682,6 +2684,8 @@ export const AdminPage: React.FC = () => {
                   <Plus className="w-4 h-4" />
                   <span>Add Category</span>
                 </button>
+                </>
+                )}
                 <button
                   type="button"
                   onClick={handleOpenAddProduct}

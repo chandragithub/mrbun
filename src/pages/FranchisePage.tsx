@@ -135,9 +135,9 @@ export const FranchisePage: React.FC = () => {
             <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center font-bold text-xl">
               💻
             </div>
-            <h3 className="text-base font-bold text-slate-900">Cloudflare Tech &amp; POS</h3>
+            <h3 className="text-base font-bold text-slate-900">Ceansys Technologies POS</h3>
             <p className="text-xs text-slate-500 leading-relaxed">
-              Integrated online ordering website, Cloudflare edge inventory management, and direct billing integration.
+              Integrated online ordering website, Ceansys edge inventory management, and direct billing integration.
             </p>
           </div>
 
