@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   X, 
   Trash2, 
@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
+import { useSettings } from '../context/SettingsContext';
 
 interface CartDrawerProps {
   onProceedToCheckout: () => void;
@@ -39,12 +40,57 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
   } = useCart();
 
   const { isAuthenticated, openAuthModal } = useAuth();
+  const { offers } = useSettings();
   const [inputCoupon, setInputCoupon] = useState('');
+  const [hasEditedCoupon, setHasEditedCoupon] = useState(false);
   const [couponError, setCouponError] = useState<string | null>(null);
   const [couponSuccess, setCouponSuccess] = useState<string | null>(null);
 
+  const activeOffers = useMemo(
+    () => (offers || []).filter((o) => o.isActive),
+    [offers]
+  );
+
+  const eligibleOffers = useMemo(
+    () => activeOffers.filter((o) => subtotal >= (Number(o.minOrderAmount) || 0)),
+    [activeOffers, subtotal]
+  );
+
+  const upcomingOffers = useMemo(
+    () =>
+      activeOffers
+        .filter((o) => subtotal < (Number(o.minOrderAmount) || 0))
+        .sort((a, b) => (Number(a.minOrderAmount) || 0) - (Number(b.minOrderAmount) || 0)),
+    [activeOffers, subtotal]
+  );
+
+  const bestEligibleOffer = useMemo(() => {
+    if (eligibleOffers.length === 0) return null;
+    const calcDiscount = (o: (typeof eligibleOffers)[number]) => {
+      if (o.discountType === 'percentage') {
+        const pct = Math.round((subtotal * o.discountValue) / 100);
+        return o.maxDiscount ? Math.min(pct, o.maxDiscount) : pct;
+      }
+      return Math.min(o.discountValue, subtotal);
+    };
+    return [...eligibleOffers].sort((a, b) => calcDiscount(b) - calcDiscount(a))[0];
+  }, [eligibleOffers, subtotal]);
+
+  // Auto-populate promo code field from best matching live offer when cart qualifies
   useEffect(() => {
-    if (!isCartOpen) return;
+    if (!isCartOpen || appliedCoupon || hasEditedCoupon) return;
+    if (bestEligibleOffer) {
+      setInputCoupon(bestEligibleOffer.code.toUpperCase());
+    } else {
+      setInputCoupon('');
+    }
+  }, [isCartOpen, appliedCoupon, hasEditedCoupon, bestEligibleOffer]);
+
+  useEffect(() => {
+    if (!isCartOpen) {
+      setHasEditedCoupon(false);
+      return;
+    }
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setIsCartOpen(false);
     };
@@ -61,6 +107,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
     if (res.success) {
       setCouponSuccess(res.message);
       setInputCoupon('');
+      setHasEditedCoupon(false);
     } else {
       setCouponError(res.message);
     }
@@ -229,13 +276,17 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
 
                 {appliedCoupon ? (
                   <div className="flex items-center justify-between bg-emerald-50 border border-emerald-300 p-2 rounded-xl text-xs text-emerald-800 font-bold">
-                    <span className="flex items-center gap-1">
-                      <Check className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Coupon <strong>{appliedCoupon}</strong> Applied!</span>
+                    <span className="flex items-center gap-1 min-w-0">
+                      <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span className="truncate">Coupon <strong>{appliedCoupon}</strong> Applied!</span>
                     </span>
                     <button
-                      onClick={removeCoupon}
-                      className="text-red-500 hover:underline text-[11px]"
+                      type="button"
+                      onClick={() => {
+                        setHasEditedCoupon(true);
+                        removeCoupon();
+                      }}
+                      className="text-red-500 hover:underline text-[11px] shrink-0 ml-2"
                     >
                       Remove
                     </button>
@@ -245,8 +296,17 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
                     <input
                       type="text"
                       value={inputCoupon}
-                      onChange={(e) => setInputCoupon(e.target.value.toUpperCase())}
-                      placeholder="Enter MRBUN50 or FIRSTBITE"
+                      onChange={(e) => {
+                        setHasEditedCoupon(true);
+                        setInputCoupon(e.target.value.toUpperCase());
+                      }}
+                      placeholder={
+                        eligibleOffers[0]
+                          ? `Enter ${eligibleOffers[0].code}`
+                          : activeOffers[0]
+                          ? `Enter ${activeOffers[0].code}`
+                          : 'Enter promo code'
+                      }
                       className="flex-1 min-w-0 text-xs px-3 py-1.5 uppercase font-mono font-bold bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-amber-500"
                     />
                     <button
@@ -262,28 +322,45 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
                 {couponError && <p className="text-[11px] text-red-500 font-medium">{couponError}</p>}
                 {couponSuccess && <p className="text-[11px] text-emerald-600 font-medium">{couponSuccess}</p>}
 
-                {/* Quick chip suggestions */}
-                {!appliedCoupon && (
+                {/* Live matching offers */}
+                {!appliedCoupon && eligibleOffers.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 pt-1">
-                    <button
-                      onClick={() => handleApplyCoupon('MRBUN50')}
-                      className="text-[10px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 px-2 py-0.5 rounded-md transition"
-                    >
-                      MRBUN50 (₹50 OFF)
-                    </button>
-                    <button
-                      onClick={() => handleApplyCoupon('FIRSTBITE')}
-                      className="text-[10px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 px-2 py-0.5 rounded-md transition"
-                    >
-                      FIRSTBITE (₹75 OFF)
-                    </button>
-                    <button
-                      onClick={() => handleApplyCoupon('PARTY20')}
-                      className="text-[10px] font-bold bg-red-100 hover:bg-red-200 text-red-900 px-2 py-0.5 rounded-md transition"
-                    >
-                      PARTY20 (20% OFF)
-                    </button>
+                    {eligibleOffers.map((offer) => {
+                      const label =
+                        offer.discountType === 'percentage'
+                          ? `${offer.discountValue}% OFF`
+                          : `₹${offer.discountValue} OFF`;
+                      return (
+                        <button
+                          key={offer.id}
+                          type="button"
+                          onClick={() => handleApplyCoupon(offer.code)}
+                          className={`text-[10px] font-bold px-2.5 py-1 rounded-md transition ${
+                            offer.discountType === 'percentage'
+                              ? 'bg-red-100 hover:bg-red-200 text-red-900'
+                              : 'bg-amber-100 hover:bg-amber-200 text-amber-900'
+                          }`}
+                        >
+                          {offer.code} ({label})
+                        </button>
+                      );
+                    })}
                   </div>
+                )}
+
+                {!appliedCoupon && eligibleOffers.length === 0 && upcomingOffers.length > 0 && (
+                  <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200/70 rounded-lg px-2.5 py-1.5 font-semibold">
+                    Add <strong>₹{(Number(upcomingOffers[0].minOrderAmount) || 0) - subtotal}</strong> more to unlock{' '}
+                    <strong>{upcomingOffers[0].code}</strong> (
+                    {upcomingOffers[0].discountType === 'percentage'
+                      ? `${upcomingOffers[0].discountValue}% OFF`
+                      : `₹${upcomingOffers[0].discountValue} OFF`}
+                    ).
+                  </p>
+                )}
+
+                {!appliedCoupon && activeOffers.length === 0 && (
+                  <p className="text-[11px] text-slate-400">No active promo offers available right now.</p>
                 )}
               </div>
             )}
