@@ -8,12 +8,14 @@
     touch-action: manipulation;
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
+    overflow-x: hidden;
   }
   
   body {
     @apply text-slate-800 bg-[#FFFDF7];
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
     touch-action: manipulation;
+    overflow-x: hidden;
   }
   
   h1, h2, h3, h4, h5, h6 {

@@ -1,6 +1,9 @@
 import React from 'react';
+import { useCart } from '../context/CartContext';
 
 export const WhatsAppButton: React.FC = () => {
+  const { totalItemsCount, isCartOpen } = useCart();
+  const hasCartPill = totalItemsCount > 0 && !isCartOpen;
   const message = encodeURIComponent('Hi Mr Bun & Brew, I would like to inquire about an order.');
   const whatsappUrl = `https://wa.me/919476088111?text=${message}`;
 
@@ -11,7 +14,9 @@ export const WhatsAppButton: React.FC = () => {
       rel="noopener noreferrer"
       aria-label="Chat on WhatsApp"
       title="Chat with us on WhatsApp"
-      className="fixed bottom-20 left-4 sm:bottom-8 sm:left-8 z-40 flex items-center gap-2 bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold px-3.5 py-3 sm:px-4 sm:py-3 rounded-full shadow-lg shadow-emerald-950/30 hover:scale-105 active:scale-95 transition-all duration-200"
+      className={`fixed ${
+        hasCartPill ? 'bottom-32' : 'bottom-20'
+      } left-4 lg:bottom-8 lg:left-8 z-40 flex items-center gap-2 bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold px-3.5 py-3 sm:px-4 sm:py-3 rounded-full shadow-lg shadow-emerald-950/30 hover:scale-105 active:scale-95 transition-all duration-200`}
     >
       <svg
         xmlns="http://www.w3.org/2000/svg"

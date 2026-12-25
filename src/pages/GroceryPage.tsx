@@ -162,7 +162,7 @@ export const GroceryPage: React.FC = () => {
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
             {filteredProducts.map((item) => {
               const isAdded = addedId === item.id;
               const cartQty = items
@@ -171,9 +171,9 @@ export const GroceryPage: React.FC = () => {
               return (
                 <div
                   key={item.id}
-                  className="group bg-slate-900/90 border border-slate-800 hover:border-emerald-500/40 rounded-2xl overflow-hidden flex flex-col justify-between transition shadow-lg"
+                  className="group bg-slate-900/90 border border-slate-800 hover:border-emerald-500/40 rounded-2xl overflow-hidden flex flex-col justify-between transition shadow-lg min-w-0"
                 >
-                  <div>
+                  <div className="min-w-0">
                     <div className="relative aspect-[4/3] bg-slate-800 overflow-hidden">
                       <img
                         src={item.image}
@@ -182,36 +182,40 @@ export const GroceryPage: React.FC = () => {
                         loading="lazy"
                       />
                       {item.unit && (
-                        <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-slate-950/80 backdrop-blur text-[11px] font-bold text-emerald-300 border border-emerald-500/30">
+                        <span className="absolute top-2 left-2 max-w-[75%] truncate px-2 py-0.5 rounded-full bg-slate-950/80 backdrop-blur text-[10px] sm:text-[11px] font-bold text-emerald-300 border border-emerald-500/30">
                           {item.unit}
                         </span>
                       )}
                       {cartQty > 0 && (
-                        <span className="absolute bottom-2.5 right-2.5 px-2.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[11px] font-extrabold shadow-md flex items-center gap-1">
+                        <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[10px] sm:text-[11px] font-extrabold shadow-md flex items-center gap-1">
                           <ShoppingBag className="w-3 h-3" />
                           <span>{cartQty}</span>
                         </span>
                       )}
                     </div>
-                    <div className="p-3.5 sm:p-4 space-y-1.5">
-                      <h3 className="font-bold text-sm sm:text-base text-white line-clamp-1">{item.name}</h3>
+                    <div className="p-2.5 sm:p-4 space-y-1 min-w-0">
+                      <h3 title={item.name} className="font-bold text-xs sm:text-base text-white truncate">
+                        {item.name}
+                      </h3>
                       {item.description && (
-                        <p className="text-xs text-slate-400 line-clamp-2">{item.description}</p>
+                        <p className="text-[11px] sm:text-xs text-slate-400 line-clamp-2 min-h-[2rem]">
+                          {item.description}
+                        </p>
                       )}
                     </div>
                   </div>
 
-                  <div className="px-3.5 pb-3.5 sm:px-4 sm:pb-4 pt-1 flex items-center justify-between gap-2">
-                    <div className="flex items-baseline gap-1.5">
-                      <span className="text-base sm:text-lg font-black text-emerald-400">₹{item.price}</span>
+                  <div className="px-2.5 pb-2.5 sm:px-4 sm:pb-4 pt-1 flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="flex items-baseline gap-1 min-w-0">
+                      <span className="text-sm sm:text-lg font-black text-emerald-400">₹{item.price}</span>
                       {item.original_price && item.original_price > item.price && (
-                        <span className="text-xs text-slate-500 line-through">₹{item.original_price}</span>
+                        <span className="text-[11px] sm:text-xs text-slate-500 line-through">₹{item.original_price}</span>
                       )}
                     </div>
                     <button
                       type="button"
                       onClick={() => handleAdd(item)}
-                      className={`px-3 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1 transition active:scale-95 ${
+                      className={`px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl text-[11px] sm:text-xs font-extrabold flex items-center gap-1 transition active:scale-95 whitespace-nowrap shrink-0 ${
                         cartQty > 0
                           ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
                           : 'bg-amber-400 hover:bg-amber-300 text-slate-950'

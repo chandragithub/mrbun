@@ -59,18 +59,20 @@ const STEPS: { status: OrderStatus; label: string; icon: React.ReactNode; desc: 
 ];
 
 export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({ order, onClose }) => {
-  if (!order) return null;
-
-  const [currentOrder, setCurrentOrder] = useState<Order>(order);
-  const [currentStatus, setCurrentStatus] = useState<OrderStatus>(order.orderStatus);
+  const [currentOrder, setCurrentOrder] = useState<Order | null>(order);
+  const [currentStatus, setCurrentStatus] = useState<OrderStatus>(order?.orderStatus || 'pending');
   const [showInvoice, setShowInvoice] = useState(false);
   const [showNotificationLogs, setShowNotificationLogs] = useState(true);
 
   // Sync state whenever prop changes or when refreshing from db
   useEffect(() => {
     setCurrentOrder(order);
-    setCurrentStatus(order.orderStatus);
+    if (order) {
+      setCurrentStatus(order.orderStatus);
+    }
   }, [order]);
+
+  if (!order || !currentOrder) return null;
 
   const refreshLiveOrder = async () => {
     const all = await dbService.getAllOrders();
@@ -111,31 +113,34 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({ order, o
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/65 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
+    <div
+      className="fixed inset-0 z-50 overflow-y-auto bg-black/65 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4"
+      onClick={onClose}
+    >
       <div 
         className="relative bg-white w-full max-w-2xl max-h-[92vh] flex flex-col rounded-3xl shadow-2xl overflow-hidden border border-amber-200 animate-in fade-in zoom-in-95 duration-200 my-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="bg-gradient-to-r from-amber-600 to-amber-700 p-4 sm:p-5 text-white flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3">
+        <div className="bg-gradient-to-r from-amber-600 to-amber-700 p-4 sm:p-5 text-white flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center shrink-0">
               <Bike className="w-6 h-6 text-amber-200 animate-pulse" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs font-mono bg-black/30 px-2 py-0.5 rounded font-bold">
                   {currentOrder.id}
                 </span>
-                <span className="text-xs text-amber-200">
+                <span className="text-xs text-amber-200 truncate">
                   {currentOrder.deliveryType === 'delivery' ? 'Express Delivery' : 'Pickup at Store'}
                 </span>
               </div>
-              <h2 className="text-lg sm:text-xl font-black mt-0.5">Live Order Tracker</h2>
+              <h2 className="text-base sm:text-xl font-black mt-0.5 truncate">Live Order Tracker</h2>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={refreshLiveOrder}
               className="p-1.5 bg-white/20 hover:bg-white/30 text-white rounded-xl transition"

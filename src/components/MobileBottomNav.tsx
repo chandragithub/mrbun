@@ -27,15 +27,15 @@ export const MobileBottomNav: React.FC = () => {
           type="button"
           onClick={() => setIsCartOpen(true)}
           aria-label={`Open cart with ${totalItemsCount} items`}
-          className="absolute bottom-full mb-2.5 left-1/2 -translate-x-1/2 z-[45] flex items-center gap-2 bg-gradient-to-r from-amber-600 via-amber-500 to-orange-500 hover:from-amber-700 hover:to-orange-600 text-white px-4 py-2 rounded-full shadow-xl shadow-amber-900/25 border border-amber-300/70 text-xs font-extrabold whitespace-nowrap active:scale-95 transition-all animate-in fade-in slide-in-from-bottom-2"
+          className="absolute bottom-full mb-2.5 left-1/2 -translate-x-1/2 z-[45] max-w-[calc(100vw-1.5rem)] flex items-center gap-2 bg-gradient-to-r from-amber-600 via-amber-500 to-orange-500 hover:from-amber-700 hover:to-orange-600 text-white px-3.5 sm:px-4 py-2 rounded-full shadow-xl shadow-amber-900/25 border border-amber-300/70 text-xs font-extrabold whitespace-nowrap active:scale-95 transition-all animate-in fade-in slide-in-from-bottom-2"
         >
-          <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-white text-amber-700 font-black text-[11px] shadow-xs">
+          <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-white text-amber-700 font-black text-[11px] shadow-xs shrink-0">
             {totalItemsCount}
           </span>
-          <span>
+          <span className="truncate">
             {totalItemsCount === 1 ? '1 Item' : `${totalItemsCount} Items`} • ₹{subtotal}
           </span>
-          <span className="inline-flex items-center gap-0.5 text-amber-100 border-l border-white/30 pl-2">
+          <span className="inline-flex items-center gap-0.5 text-amber-100 border-l border-white/30 pl-2 shrink-0">
             <span>View Cart</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </span>

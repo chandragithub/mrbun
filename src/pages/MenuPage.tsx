@@ -548,7 +548,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({
                 type="button"
                 onClick={() => slideSpotlight('left')}
                 aria-label="Scroll deals left"
-                className="w-7 h-7 rounded-full bg-white border border-amber-200 text-amber-800 hover:bg-amber-100 flex items-center justify-center shadow-2xs transition"
+                className="hidden sm:flex w-7 h-7 rounded-full bg-white border border-amber-200 text-amber-800 hover:bg-amber-100 items-center justify-center shadow-2xs transition"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -556,7 +556,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({
                 type="button"
                 onClick={() => slideSpotlight('right')}
                 aria-label="Scroll deals right"
-                className="w-7 h-7 rounded-full bg-white border border-amber-200 text-amber-800 hover:bg-amber-100 flex items-center justify-center shadow-2xs transition"
+                className="hidden sm:flex w-7 h-7 rounded-full bg-white border border-amber-200 text-amber-800 hover:bg-amber-100 items-center justify-center shadow-2xs transition"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>

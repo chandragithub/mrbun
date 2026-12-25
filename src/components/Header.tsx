@@ -150,10 +150,10 @@ export const Header: React.FC = () => {
             {/* Fixed Logo & Brand Identity */}
             <Link 
               to="/" 
-              className="flex items-center gap-2 sm:gap-3 group shrink-0 select-none py-1"
+              className="flex items-center gap-2 sm:gap-3 group min-w-0 select-none py-1"
               title={`${settings.brandName} - Home`}
             >
-              <div className="relative shrink-0 flex items-center justify-center w-11 h-11 sm:w-14 sm:h-14 lg:w-16 lg:h-16">
+              <div className="relative shrink-0 flex items-center justify-center w-10 h-10 sm:w-14 sm:h-14 lg:w-16 lg:h-16">
                 <img 
                   src={settings.logoUrl || '/logo.png'} 
                   alt={`${settings.brandName} Logo`} 
@@ -168,11 +168,11 @@ export const Header: React.FC = () => {
                 />
               </div>
               
-              <div className="flex flex-col justify-center">
-                <span className="text-lg sm:text-2xl lg:text-3xl font-black tracking-tight text-amber-950 font-display leading-none whitespace-nowrap">
+              <div className="flex flex-col justify-center min-w-0">
+                <span className="text-base sm:text-2xl lg:text-3xl font-black tracking-tight text-amber-950 font-display leading-none truncate">
                   {settings.brandName}
                 </span>
-                <p className="text-[9px] sm:text-[10px] md:text-[11px] font-bold text-amber-800/80 uppercase tracking-wider mt-0.5 hidden xs:block">
+                <p className="text-[9px] sm:text-[10px] md:text-[11px] font-bold text-amber-800/80 uppercase tracking-wider mt-0.5 hidden sm:block truncate">
                   {settings.tagline}
                 </p>
               </div>
@@ -351,10 +351,10 @@ export const Header: React.FC = () => {
 
           {/* Right Slide-in Drawer Container */}
           <div 
-            className="fixed inset-y-0 right-0 max-w-full flex pl-10"
+            className="fixed inset-y-0 right-0 w-full flex justify-end pl-3 sm:pl-10"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="w-screen max-w-xs sm:max-w-sm bg-white shadow-2xl border-l border-amber-200 flex flex-col justify-between animate-in slide-in-from-right duration-300">
+            <div className="w-full max-w-xs sm:max-w-sm h-full bg-white shadow-2xl border-l border-amber-200 flex flex-col justify-between animate-in slide-in-from-right duration-300 overflow-hidden">
               
               {/* Drawer Top Header */}
               <div className="p-4 sm:p-5 border-b border-amber-100 bg-gradient-to-r from-amber-50 via-white to-amber-50/50 flex items-center justify-between shrink-0">
