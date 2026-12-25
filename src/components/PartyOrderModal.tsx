@@ -516,7 +516,7 @@ export const PartyOrderModal: React.FC<PartyOrderModalProps> = ({
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Contact Phone (For Owner Approval SMS)
+                  Phone Number
                 </label>
                 <input
                   type="tel"
@@ -530,7 +530,7 @@ export const PartyOrderModal: React.FC<PartyOrderModalProps> = ({
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Email ID (For Confirmation Email)
+                  Email
                 </label>
                 <input
                   type="email"
@@ -619,7 +619,7 @@ export const PartyOrderModal: React.FC<PartyOrderModalProps> = ({
                   <span>Dispatching to owner...</span>
                 ) : (
                   <>
-                    <span>Confirm Party Booking &amp; Pay</span>
+                    <span>Confirm</span>
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}

@@ -55,22 +55,6 @@ export const Hero: React.FC<HeroProps> = ({ onExploreMenu, onOpenPartyModal }) =
               Indulge in buttery brioche smash burgers, gooey cheese burst pizzas, toasted multigrain club sandwiches, and fizzy tropical mocktails. Perfect for a quick craving or grand party feast!
             </p>
 
-            {/* Feature Highlights Pills */}
-            <div className="flex flex-wrap justify-center lg:justify-start gap-2.5 pt-1">
-              <div className="flex items-center gap-1.5 bg-white/90 border border-amber-200/80 px-3 py-1.5 rounded-full text-xs font-semibold text-slate-700 shadow-sm">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span>100% Real Sourdough &amp; Dairy Cheese</span>
-              </div>
-              <div className="flex items-center gap-1.5 bg-white/90 border border-amber-200/80 px-3 py-1.5 rounded-full text-xs font-semibold text-slate-700 shadow-sm">
-                <Clock className="w-4 h-4 text-amber-600" />
-                <span>30-Min Fast Delivery</span>
-              </div>
-              <div className="flex items-center gap-1.5 bg-white/90 border border-amber-200/80 px-3 py-1.5 rounded-full text-xs font-semibold text-slate-700 shadow-sm">
-                <ShieldCheck className="w-4 h-4 text-blue-600" />
-                <span>FSSAI Certified: {settings.fssaiLicense}</span>
-              </div>
-            </div>
-
             {/* CTA Buttons */}
             <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4 pt-2">
               <button

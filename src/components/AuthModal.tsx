@@ -283,7 +283,13 @@ export const AuthModal: React.FC = () => {
       const res = await login(loginIdentifier.trim(), loginPassword);
       if (res.success) {
         setSuccessMsg('Logged in successfully!');
-        setTimeout(() => closeAuthModal(), 500);
+        const stayOnCurrentRoute = ['/mart', '/parties', '/orders', '/admin'].includes(location.pathname);
+        setTimeout(() => {
+          closeAuthModal();
+          if (!stayOnCurrentRoute) {
+            navigate('/', { replace: true });
+          }
+        }, 350);
       } else {
         setError(res.error || 'Invalid login credentials. Please verify your phone/email and password.');
       }

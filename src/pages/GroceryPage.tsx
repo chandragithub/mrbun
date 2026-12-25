@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Search, ShoppingBag, Plus, Check, Sparkles, Package } from 'lucide-react';
+import { Search, Plus, Check, Package, ShoppingBag } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { Product } from '../types';
 import { PageLoader } from '../components/PageLoader';
@@ -27,7 +27,7 @@ export interface GroceryProduct {
 }
 
 export const GroceryPage: React.FC = () => {
-  const { addToCart } = useCart();
+  const { addToCart, items } = useCart();
   const [categories, setCategories] = useState<GroceryCategory[]>([]);
   const [products, setProducts] = useState<GroceryProduct[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -107,22 +107,6 @@ export const GroceryPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-slate-950 text-white pt-6 pb-24">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-        {/* Hero Banner */}
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-950 via-slate-900 to-amber-950/60 border border-emerald-500/20 p-6 sm:p-10 shadow-2xl">
-          <div className="max-w-2xl space-y-3">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-bold">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Fresh Buns • Cool Drinks • Frozen • Daily Grocery</span>
-            </div>
-            <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-white">
-              Mr Bun <span className="text-emerald-400">Mart &amp; Essentials</span>
-            </h1>
-            <p className="text-sm sm:text-base text-slate-300">
-              Shop fresh bakery buns, chilled cool drinks, frozen snacks, and everyday grocery items—separate from our kitchen menu, delivered right to your door.
-            </p>
-          </div>
-        </div>
-
         {/* Search & Category Filter Bar */}
         <div className="space-y-4">
           <div className="relative max-w-md">
@@ -181,6 +165,9 @@ export const GroceryPage: React.FC = () => {
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
             {filteredProducts.map((item) => {
               const isAdded = addedId === item.id;
+              const cartQty = items
+                .filter((i) => i.product.id === item.id)
+                .reduce((acc, curr) => acc + curr.quantity, 0);
               return (
                 <div
                   key={item.id}
@@ -197,6 +184,12 @@ export const GroceryPage: React.FC = () => {
                       {item.unit && (
                         <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-slate-950/80 backdrop-blur text-[11px] font-bold text-emerald-300 border border-emerald-500/30">
                           {item.unit}
+                        </span>
+                      )}
+                      {cartQty > 0 && (
+                        <span className="absolute bottom-2.5 right-2.5 px-2.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 text-[11px] font-extrabold shadow-md flex items-center gap-1">
+                          <ShoppingBag className="w-3 h-3" />
+                          <span>{cartQty}</span>
                         </span>
                       )}
                     </div>
@@ -218,16 +211,21 @@ export const GroceryPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handleAdd(item)}
-                      className={`px-3 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1 transition ${
-                        isAdded
-                          ? 'bg-emerald-500 text-slate-950'
+                      className={`px-3 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1 transition active:scale-95 ${
+                        cartQty > 0
+                          ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
                           : 'bg-amber-400 hover:bg-amber-300 text-slate-950'
                       }`}
                     >
                       {isAdded ? (
                         <>
                           <Check className="w-3.5 h-3.5" />
-                          <span>Added</span>
+                          <span>{cartQty > 0 ? `Added (${cartQty})` : 'Added'}</span>
+                        </>
+                      ) : cartQty > 0 ? (
+                        <>
+                          <span>Added ({cartQty})</span>
+                          <Plus className="w-3.5 h-3.5" />
                         </>
                       ) : (
                         <>

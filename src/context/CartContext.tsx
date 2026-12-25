@@ -29,7 +29,9 @@ interface CartContextType {
   totalAmount: number;
   couponCode: string;
   appliedCoupon: string | null;
+  pendingCoupon: string | null;
   applyCoupon: (code: string) => { success: boolean; message: string };
+  selectPromoCode: (code: string) => { applied: boolean; pending: boolean; message: string };
   removeCoupon: () => void;
   deliveryType: 'delivery' | 'pickup';
   setDeliveryType: (type: 'delivery' | 'pickup') => void;
@@ -52,6 +54,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
+  const [pendingCoupon, setPendingCoupon] = useState<string | null>(null);
   const [couponDiscountPercent, setCouponDiscountPercent] = useState<number>(0);
   const [couponFlatDiscount, setCouponFlatDiscount] = useState<number>(0);
   const [deliveryType, setDeliveryType] = useState<'delivery' | 'pickup'>('delivery');
@@ -145,8 +148,6 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return [...prev, newItem];
       }
     });
-
-    setIsCartOpen(true);
   };
 
   const updateQuantity = (cartItemId: string, delta: number) => {
@@ -186,6 +187,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     setAppliedCoupon(code.trim().toUpperCase());
+    setPendingCoupon(null);
     if (result.discountPercent > 0) {
       setCouponDiscountPercent(result.discountPercent);
       setCouponFlatDiscount(0);
@@ -196,14 +198,64 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { success: true, message: result.message };
   };
 
+  const selectPromoCode = (code: string) => {
+    const normalized = code.trim().toUpperCase();
+    const res = dbService.validateOffer(normalized, subtotal);
+    if (res.success) {
+      setAppliedCoupon(normalized);
+      setPendingCoupon(null);
+      if (res.discountPercent > 0) {
+        setCouponDiscountPercent(res.discountPercent);
+        setCouponFlatDiscount(0);
+      } else {
+        setCouponFlatDiscount(res.discountAmount);
+        setCouponDiscountPercent(0);
+      }
+      return { applied: true, pending: false, message: res.message };
+    }
+    setPendingCoupon(normalized);
+    return {
+      applied: false,
+      pending: true,
+      message: `${normalized} locked in! It will apply automatically once your cart qualifies.`,
+    };
+  };
+
   const removeCoupon = () => {
     setAppliedCoupon(null);
+    setPendingCoupon(null);
     setCouponFlatDiscount(0);
     setCouponDiscountPercent(0);
   };
 
   const totalItemsCount = items.reduce((acc, curr) => acc + curr.quantity, 0);
   const subtotal = items.reduce((acc, curr) => acc + curr.totalPrice, 0);
+
+  // Auto-apply pending coupon when subtotal qualifies, and revalidate active coupon on cart changes
+  useEffect(() => {
+    if (pendingCoupon) {
+      const res = dbService.validateOffer(pendingCoupon, subtotal);
+      if (res.success) {
+        setAppliedCoupon(pendingCoupon);
+        setPendingCoupon(null);
+        if (res.discountPercent > 0) {
+          setCouponDiscountPercent(res.discountPercent);
+          setCouponFlatDiscount(0);
+        } else {
+          setCouponFlatDiscount(res.discountAmount);
+          setCouponDiscountPercent(0);
+        }
+      }
+    } else if (appliedCoupon) {
+      const res = dbService.validateOffer(appliedCoupon, subtotal);
+      if (!res.success) {
+        setPendingCoupon(appliedCoupon);
+        setAppliedCoupon(null);
+        setCouponFlatDiscount(0);
+        setCouponDiscountPercent(0);
+      }
+    }
+  }, [subtotal, pendingCoupon, appliedCoupon]);
 
   let discount = 0;
   if (couponFlatDiscount > 0) {
@@ -235,7 +287,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         totalAmount,
         couponCode,
         appliedCoupon,
+        pendingCoupon,
         applyCoupon,
+        selectPromoCode,
         removeCoupon,
         deliveryType,
         setDeliveryType

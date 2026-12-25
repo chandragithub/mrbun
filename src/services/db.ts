@@ -323,15 +323,19 @@ async function apiCall<T>(path: string, options?: RequestInit): Promise<{ succes
     if (!res.ok) {
       let serverError = '';
       try {
-        const errorJson = await res.json();
-        if (errorJson && (errorJson.error || errorJson.message)) {
-          serverError = errorJson.error || errorJson.message;
+        const text = await res.text();
+        if (text) {
+          const errorJson = JSON.parse(text);
+          if (errorJson && (errorJson.error || errorJson.message)) {
+            serverError = errorJson.error || errorJson.message;
+          }
         }
       } catch {}
       return { success: false, error: serverError || `HTTP ${res.status}` };
     }
 
-    const json = await res.json();
+    const text = await res.text();
+    const json = text ? JSON.parse(text) : {};
     return { success: true, data: json };
   } catch (err: any) {
     // Network / timeout / offline

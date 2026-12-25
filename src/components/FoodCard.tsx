@@ -1,5 +1,5 @@
 import React from 'react';
-import { Plus, Star, Flame, Sliders } from 'lucide-react';
+import { Plus, Star, Flame, Sliders, ShoppingBag } from 'lucide-react';
 import { Product } from '../types';
 import { useCart } from '../context/CartContext';
 
@@ -83,6 +83,14 @@ export const FoodCard: React.FC<FoodCardProps> = ({ product, onCustomize }) => {
             <span className="font-bold">
               {product.spicyLevel === 3 ? 'Extra Hot' : product.spicyLevel === 2 ? 'Spicy' : 'Mild'}
             </span>
+          </div>
+        )}
+
+        {/* In-Cart Count Badge on Card */}
+        {cartQuantity > 0 && (
+          <div className="absolute bottom-2 right-3 bg-amber-500 text-white px-2.5 py-0.5 rounded-full shadow-md flex items-center gap-1 text-[11px] font-extrabold border border-amber-300/60">
+            <ShoppingBag className="w-3 h-3" />
+            <span>{cartQuantity}</span>
           </div>
         )}
       </div>

@@ -2730,7 +2730,7 @@ export default {
       }
 
       // POST Create Order
-      if (request.method === 'POST') {
+      if (request.method === 'POST' && url.pathname === '/api/orders') {
         try {
           const body: any = await request.json();
           const orderId = body.id || ('ORD-' + Math.floor(10000 + Math.random() * 90000));
@@ -2939,7 +2939,7 @@ export default {
         }
       }
 
-      if (request.method === 'POST' && !url.pathname.endsWith('/approve') && !url.pathname.endsWith('/status')) {
+      if (request.method === 'POST' && url.pathname === '/api/party') {
         try {
           const body: any = await request.json();
           const partyId = body.id || ('PARTY-' + Math.floor(100 + Math.random() * 900));

@@ -1,18 +1,53 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Search, Flame, Sparkles, Filter, SlidersHorizontal, MoreVertical, Check } from 'lucide-react';
-import { CategoryType, Product } from '../types';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  Search,
+  Flame,
+  MoreVertical,
+  Check,
+  Tag,
+  Sparkles,
+  RotateCcw,
+  ShoppingBag,
+  ArrowRight,
+  PartyPopper,
+  PhoneCall,
+  MessageCircle,
+  Zap,
+  Truck,
+} from 'lucide-react';
+import { CategoryType, Order, Product } from '../types';
 import { MENU_PRODUCTS, INITIAL_CATEGORIES } from '../data/menuData';
 import { FoodCard } from '../components/FoodCard';
 import { useSettings } from '../context/SettingsContext';
+import { useCart } from '../context/CartContext';
+import { useAuth } from '../context/AuthContext';
+import { dbService } from '../services/db';
 
 interface MenuPageProps {
   onCustomizeProduct: (product: Product) => void;
+  showPartyTeaser?: boolean;
 }
 
-export const MenuPage: React.FC<MenuPageProps> = ({ onCustomizeProduct }) => {
-  const { products: contextProducts, categories: contextCategories } = useSettings();
+export const MenuPage: React.FC<MenuPageProps> = ({
+  onCustomizeProduct,
+  showPartyTeaser = false,
+}) => {
+  const navigate = useNavigate();
+  const { products: contextProducts, categories: contextCategories, offers, settings } = useSettings();
+  const {
+    addToCart,
+    totalItemsCount,
+    subtotal,
+    discount,
+    appliedCoupon,
+    pendingCoupon,
+    selectPromoCode,
+    setIsCartOpen,
+  } = useCart();
+  const { user, isAuthenticated } = useAuth();
   const availableProducts = contextProducts && contextProducts.length > 0 ? contextProducts : MENU_PRODUCTS;
+  const activeOffers = useMemo(() => (offers || []).filter((o) => o.isActive), [offers]);
 
   const displayCategories = useMemo(() => {
     const baseCats = contextCategories && contextCategories.length > 0 ? contextCategories : INITIAL_CATEGORIES;
@@ -29,7 +64,12 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onCustomizeProduct }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [vegOnly, setVegOnly] = useState(false);
   const [nonVegOnly, setNonVegOnly] = useState(false);
+  const [popularOnly, setPopularOnly] = useState(false);
+  const [under199Only, setUnder199Only] = useState(false);
   const [isKebabOpen, setIsKebabOpen] = useState(false);
+  const [promoNotice, setPromoNotice] = useState<string | null>(null);
+  const [lastOrder, setLastOrder] = useState<Order | null>(null);
+  const [reorderedToast, setReorderedToast] = useState(false);
 
   const kebabRef = useRef<HTMLDivElement>(null);
   const categoryRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -72,12 +112,66 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onCustomizeProduct }) => {
     }
   };
 
+  // Load last order for 1-click Reorder when customer is logged in
+  useEffect(() => {
+    let active = true;
+    if (!isAuthenticated || !user) {
+      setLastOrder(null);
+      return;
+    }
+    const lookup = user.email || user.id;
+    dbService
+      .getUserOrders(lookup)
+      .then((userOrders) => {
+        if (active && Array.isArray(userOrders) && userOrders.length > 0) {
+          const withItems = userOrders.find((o) => Array.isArray(o.items) && o.items.length > 0);
+          setLastOrder(withItems || null);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, user?.id, user?.email]);
+
+  const handleOneClickPromo = (code: string) => {
+    const res = selectPromoCode(code);
+    setPromoNotice(res.message);
+    setTimeout(() => {
+      setPromoNotice((prev) => (prev === res.message ? null : prev));
+    }, 3500);
+  };
+
+  const handleOneClickReorder = () => {
+    if (!lastOrder || !lastOrder.items?.length) return;
+    lastOrder.items.forEach((ci) => {
+      const matchedProduct =
+        availableProducts.find((p) => p.id === ci.product?.id) || ci.product;
+      if (matchedProduct) {
+        addToCart(matchedProduct, {
+          quantity: ci.quantity || 1,
+          selectedSize: ci.selectedSize,
+          selectedBun: ci.selectedBun,
+          cheeseBurst: ci.cheeseBurst,
+          extraTopping: ci.extraTopping,
+          notes: ci.notes,
+        });
+      }
+    });
+    setReorderedToast(true);
+    setTimeout(() => setReorderedToast(false), 2500);
+  };
+
   const filteredProducts = useMemo(() => {
     return availableProducts.filter((product) => {
       // Category match
       if (selectedCategory !== 'all' && product.category !== selectedCategory) {
         return false;
       }
+
+      // Quick 1-click craving filters
+      if (popularOnly && !product.isPopular) return false;
+      if (under199Only && product.price > 199) return false;
 
       // Veg / Non-veg filter
       if (vegOnly && !product.isVeg) return false;
@@ -94,10 +188,163 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onCustomizeProduct }) => {
 
       return true;
     });
-  }, [availableProducts, selectedCategory, vegOnly, nonVegOnly, searchQuery]);
+  }, [availableProducts, selectedCategory, vegOnly, nonVegOnly, popularOnly, under199Only, searchQuery]);
+
+  // Top 1-click value deals/combos for quick add spotlight
+  const quickSpotlightItems = useMemo(() => {
+    return availableProducts
+      .filter((p) => p.category === 'combos' || (p.originalPrice && p.originalPrice > p.price))
+      .slice(0, 4);
+  }, [availableProducts]);
+
+  const whatsappQuickOrderUrl = `https://wa.me/91${(settings.phone || '9476088111').replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(
+    `Hi ${settings.brandName || 'Mr Bun & Brew'}, I would like to place a quick café order!`
+  )}`;
 
   return (
-    <div className="py-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div className="py-5 sm:py-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5">
+      {/* 1. 1-Click Café Perks & Promo Strip + Returning Customer Reorder */}
+      <div className="rounded-3xl bg-gradient-to-r from-amber-950 via-amber-900 to-red-900 text-white p-3.5 sm:p-4 shadow-lg border border-amber-700/40 space-y-2.5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <span className="inline-flex items-center gap-1.5 bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 px-2.5 py-1 rounded-full text-[11px] font-bold">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span>Freshly Made • 20–25 mins</span>
+            </span>
+            <span className="text-xs sm:text-sm font-bold text-amber-100">
+              {isAuthenticated && user ? (
+                <>Hi <strong className="text-white">{user.name.split(' ')[0]}</strong>! Tap any deal or item below to order in seconds.</>
+              ) : (
+                <>1-Click Café Deals — Tap a coupon to lock in instant savings:</>
+              )}
+            </span>
+          </div>
+
+          {/* 1-Click Promo Chips + Quick WhatsApp Order */}
+          <div className="flex items-center gap-2 flex-wrap">
+            {activeOffers.slice(0, 3).map((offer) => {
+              const isApplied = appliedCoupon === offer.code;
+              const isLocked = pendingCoupon === offer.code;
+              const label =
+                offer.discountType === 'percentage'
+                  ? `${offer.discountValue}% OFF`
+                  : `₹${offer.discountValue} OFF`;
+              return (
+                <button
+                  key={offer.id}
+                  type="button"
+                  onClick={() => handleOneClickPromo(offer.code)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-extrabold transition active:scale-95 border ${
+                    isApplied
+                      ? 'bg-emerald-500 text-slate-950 border-emerald-300 shadow-sm'
+                      : isLocked
+                      ? 'bg-amber-400 text-amber-950 border-amber-200 shadow-sm'
+                      : 'bg-white/10 hover:bg-white/20 text-white border-white/20'
+                  }`}
+                >
+                  <Tag className="w-3 h-3 shrink-0" />
+                  <span>{offer.code}</span>
+                  <span className="opacity-85">({label})</span>
+                  {isApplied && <Check className="w-3 h-3 shrink-0" />}
+                </button>
+              );
+            })}
+
+            <a
+              href={whatsappQuickOrderUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-extrabold bg-[#25D366] hover:bg-[#20bd5a] text-white shadow-sm transition active:scale-95"
+            >
+              <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>1-Click WhatsApp</span>
+            </a>
+          </div>
+        </div>
+
+        {/* Promo Lock-In Feedback OR 1-Click Reorder Last Order Bar */}
+        {(promoNotice || (isAuthenticated && lastOrder)) && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-white/15 text-xs">
+            {promoNotice ? (
+              <div className="flex items-center gap-1.5 text-amber-200 font-bold">
+                <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                <span>{promoNotice}</span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5 text-amber-100">
+                <RotateCcw className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                <span>
+                  Last order (#{lastOrder?.id}):{' '}
+                  <strong className="text-white">
+                    {lastOrder?.items.slice(0, 2).map((i) => `${i.product?.name} ×${i.quantity}`).join(', ')}
+                    {(lastOrder?.items.length || 0) > 2 ? ` +${(lastOrder?.items.length || 0) - 2} more` : ''}
+                  </strong>
+                </span>
+              </div>
+            )}
+
+            {isAuthenticated && lastOrder && (
+              <button
+                type="button"
+                onClick={handleOneClickReorder}
+                className="inline-flex items-center justify-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-amber-950 font-black px-3.5 py-1.5 rounded-xl text-[11px] shadow-sm transition active:scale-95 shrink-0"
+              >
+                {reorderedToast ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Added to Cart!</span>
+                  </>
+                ) : (
+                  <>
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>1-Click Reorder (₹{lastOrder.totalAmount})</span>
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Live Free Delivery / Cart Progress Bar (when cart has items) */}
+      {totalItemsCount > 0 && (
+        <div className="bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-emerald-900 font-bold">
+            <Truck className="w-4 h-4 text-emerald-600 shrink-0" />
+            {subtotal < 399 ? (
+              <span>
+                Add <strong>₹{399 - subtotal}</strong> more to unlock <strong>FREE Delivery</strong>!
+              </span>
+            ) : (
+              <span>
+                <strong>FREE Delivery unlocked!</strong>{' '}
+                {discount > 0 ? `Saving ₹${discount} with ${appliedCoupon}.` : 'Ready for fast checkout.'}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {subtotal < 399 && (
+              <button
+                type="button"
+                onClick={() => handleCategorySelect('mocktails')}
+                className="text-[11px] font-extrabold text-amber-800 bg-amber-100 hover:bg-amber-200 px-2.5 py-1 rounded-lg transition"
+              >
+                + Add Cold Drink
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setIsCartOpen(true)}
+              className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-3 py-1.5 rounded-xl text-[11px] transition shadow-xs"
+            >
+              <ShoppingBag className="w-3.5 h-3.5" />
+              <span>View Cart ({totalItemsCount}) • ₹{subtotal}</span>
+              <ArrowRight className="w-3 h-3" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Category Filter Pills & Kebab Menu */}
       <div className="relative flex items-center gap-2">
         <div className="flex items-center gap-2 overflow-x-auto py-2 no-scrollbar scroll-smooth flex-1">
@@ -207,8 +454,34 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onCustomizeProduct }) => {
           )}
         </div>
 
-        {/* Veg / Non-Veg Filters */}
-        <div className="flex items-center gap-2.5 w-full md:w-auto justify-end flex-wrap">
+        {/* Quick Craving + Veg / Non-Veg Filters */}
+        <div className="flex items-center gap-2 w-full md:w-auto justify-start md:justify-end flex-wrap">
+          <button
+            type="button"
+            onClick={() => setPopularOnly((p) => !p)}
+            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition ${
+              popularOnly
+                ? 'bg-amber-500 border-amber-500 text-white shadow-xs'
+                : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-amber-50'
+            }`}
+          >
+            <Flame className="w-3.5 h-3.5" />
+            <span>Bestsellers</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setUnder199Only((p) => !p)}
+            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition ${
+              under199Only
+                ? 'bg-purple-600 border-purple-600 text-white shadow-xs'
+                : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-purple-50'
+            }`}
+          >
+            <Zap className="w-3.5 h-3.5" />
+            <span>Under ₹199</span>
+          </button>
+
           <label className={`flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-bold cursor-pointer transition ${
             vegOnly ? 'bg-emerald-50 border-emerald-500 text-emerald-800 ring-1 ring-emerald-500' : 'bg-slate-50 border-slate-200 text-slate-600'
           }`}>
@@ -241,12 +514,72 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onCustomizeProduct }) => {
             <span>Non-Veg</span>
           </label>
 
-          <span className="text-xs font-semibold text-slate-500 ml-2">
+          <span className="text-xs font-semibold text-slate-500 ml-1">
             Showing <strong className="text-slate-900">{filteredProducts.length}</strong> items
           </span>
         </div>
 
       </div>
+
+      {/* 1-Click Value Combos Spotlight (shown on All Menu when not searching) */}
+      {selectedCategory === 'all' && !searchQuery.trim() && !popularOnly && !under199Only && !vegOnly && !nonVegOnly && quickSpotlightItems.length > 0 && (
+        <div className="bg-amber-50/70 border border-amber-200/80 rounded-3xl p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2">
+              <span className="bg-red-600 text-white text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full">
+                Hot Deals
+              </span>
+              <h2 className="text-sm sm:text-base font-black text-slate-900">
+                1-Click Value Combos &amp; Café Specials
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleCategorySelect('combos')}
+              className="text-xs font-bold text-amber-800 hover:underline flex items-center gap-1"
+            >
+              <span>All Combos</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {quickSpotlightItems.map((item) => {
+              const savings = item.originalPrice ? item.originalPrice - item.price : 0;
+              return (
+                <div
+                  key={`spot-${item.id}`}
+                  className="bg-white rounded-2xl p-3 border border-amber-100 shadow-2xs flex items-center gap-3 justify-between"
+                >
+                  <img
+                    src={item.image}
+                    alt={item.name}
+                    className="w-14 h-14 rounded-xl object-cover shrink-0 bg-amber-50"
+                    loading="lazy"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-extrabold text-slate-900 truncate">{item.name}</p>
+                    <div className="flex items-center gap-1.5 mt-0.5">
+                      <span className="text-xs font-black text-amber-700">₹{item.price}</span>
+                      {savings > 0 && (
+                        <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+                          Save ₹{savings}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => addToCart(item)}
+                    className="bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-black px-3 py-2 rounded-xl shadow-xs active:scale-95 transition shrink-0"
+                  >
+                    + Add
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Food Cards Grid */}
       {filteredProducts.length > 0 ? (
@@ -269,6 +602,8 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onCustomizeProduct }) => {
               setSearchQuery('');
               setVegOnly(false);
               setNonVegOnly(false);
+              setPopularOnly(false);
+              setUnder199Only(false);
               handleCategorySelect('all');
             }}
             className="mt-4 px-5 py-2.5 bg-amber-500 text-white rounded-xl text-xs font-bold hover:bg-amber-600 transition shadow-sm"
@@ -278,6 +613,41 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onCustomizeProduct }) => {
         </div>
       )}
 
+      {/* Party & Bulk Catering Banner (kept below menu on Home) */}
+      {showPartyTeaser && (
+        <section className="pt-8">
+          <div className="bg-gradient-to-r from-red-600 via-amber-600 to-amber-500 rounded-3xl p-6 sm:p-10 text-white shadow-xl flex flex-col lg:flex-row items-center justify-between gap-6">
+            <div className="space-y-2.5 max-w-xl text-center lg:text-left">
+              <div className="inline-flex items-center gap-2 bg-white/20 backdrop-blur-sm px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider">
+                <PartyPopper className="w-4 h-4 text-amber-200" />
+                <span>Bulk Party Catering &amp; Events (20% OFF)</span>
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-black tracking-tight">
+                Hosting a Birthday or Office Party?
+              </h2>
+              <p className="text-amber-100 text-xs sm:text-sm leading-relaxed">
+                Hot brioche burgers, cheese burst pizzas &amp; chilled mocktails for 10 to 200+ guests delivered in thermal warmer boxes.
+              </p>
+            </div>
+            <div className="flex flex-wrap justify-center gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => navigate('/parties')}
+                className="bg-white hover:bg-amber-50 text-amber-950 font-black px-6 py-3 rounded-2xl text-xs sm:text-sm shadow-lg transition active:scale-95"
+              >
+                Explore Party Packages →
+              </button>
+              <a
+                href={`tel:${settings.phone || '9476088111'}`}
+                className="bg-black/30 hover:bg-black/40 text-white font-bold px-5 py-3 rounded-2xl text-xs sm:text-sm border border-white/30 transition flex items-center gap-2"
+              >
+                <PhoneCall className="w-4 h-4" />
+                <span>Call {settings.phone || '9476088111'}</span>
+              </a>
+            </div>
+          </div>
+        </section>
+      )}
     </div>
   );
 };

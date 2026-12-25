@@ -180,7 +180,12 @@ export const Header: React.FC = () => {
 
             {/* Desktop Menu Links */}
             <nav className="hidden lg:flex items-center gap-1 xl:gap-2">
-              <NavLink to="/menu" className={navLinkClass}>
+              <NavLink
+                to="/"
+                className={({ isActive }) =>
+                  navLinkClass({ isActive: isActive || location.pathname === '/menu' })
+                }
+              >
                 Menu
               </NavLink>
               {hasMartProducts && (
