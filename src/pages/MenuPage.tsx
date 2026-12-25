@@ -212,9 +212,9 @@ export const MenuPage: React.FC<MenuPageProps> = ({
   )}`;
 
   return (
-    <div className="py-5 sm:py-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5">
-      {/* 1. 1-Click Café Perks & Promo Strip + Returning Customer Reorder */}
-      <div className="rounded-3xl bg-gradient-to-r from-amber-950 via-amber-900 to-red-900 text-white p-3.5 sm:p-4 shadow-lg border border-amber-700/40 space-y-2.5">
+    <div className="py-4 sm:py-6 lg:py-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      {/* 1. 1-Click Café Perks & Promo Strip + Returning Customer Reorder (Desktop Only) */}
+      <div className="hidden lg:block mb-5 rounded-3xl bg-gradient-to-r from-amber-950 via-amber-900 to-red-900 text-white p-3.5 sm:p-4 shadow-lg border border-amber-700/40 space-y-2.5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 flex-wrap">
             <span className="inline-flex items-center gap-1.5 bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 px-2.5 py-1 rounded-full text-[11px] font-bold">
@@ -318,7 +318,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({
 
       {/* Live Free Delivery / Cart Progress Bar (when cart has items) */}
       {totalItemsCount > 0 && (
-        <div className="bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+        <div className="mb-4 bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2 text-emerald-900 font-bold">
             <Truck className="w-4 h-4 text-emerald-600 shrink-0" />
             {subtotal < 399 ? (
@@ -533,7 +533,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({
 
       {/* 1-Click Value Combos Spotlight (single-line horizontal slider) */}
       {selectedCategory === 'all' && !searchQuery.trim() && !popularOnly && !under199Only && !vegOnly && !nonVegOnly && quickSpotlightItems.length > 0 && (
-        <div className="bg-amber-50/70 border border-amber-200/80 rounded-3xl p-3.5 sm:p-5">
+        <div className="mt-4 bg-amber-50/70 border border-amber-200/80 rounded-3xl p-3.5 sm:p-5">
           <div className="flex items-center justify-between gap-2 mb-3">
             <div className="flex items-center gap-2 min-w-0">
               <span className="bg-red-600 text-white text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0">
