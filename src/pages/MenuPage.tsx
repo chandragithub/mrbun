@@ -15,6 +15,8 @@ import {
   MessageCircle,
   Zap,
   Truck,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { CategoryType, Order, Product } from '../types';
 import { MENU_PRODUCTS, INITIAL_CATEGORIES } from '../data/menuData';
@@ -36,6 +38,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({
   const navigate = useNavigate();
   const { products: contextProducts, categories: contextCategories, offers, settings } = useSettings();
   const {
+    items,
     addToCart,
     totalItemsCount,
     subtotal,
@@ -73,6 +76,13 @@ export const MenuPage: React.FC<MenuPageProps> = ({
 
   const kebabRef = useRef<HTMLDivElement>(null);
   const categoryRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const spotlightSliderRef = useRef<HTMLDivElement>(null);
+
+  const slideSpotlight = (dir: 'left' | 'right') => {
+    if (!spotlightSliderRef.current) return;
+    const offset = dir === 'left' ? -280 : 280;
+    spotlightSliderRef.current.scrollBy({ left: offset, behavior: 'smooth' });
+  };
 
   // Close kebab dropdown on click outside or escape key
   useEffect(() => {
@@ -521,34 +531,59 @@ export const MenuPage: React.FC<MenuPageProps> = ({
 
       </div>
 
-      {/* 1-Click Value Combos Spotlight (shown on All Menu when not searching) */}
+      {/* 1-Click Value Combos Spotlight (single-line horizontal slider) */}
       {selectedCategory === 'all' && !searchQuery.trim() && !popularOnly && !under199Only && !vegOnly && !nonVegOnly && quickSpotlightItems.length > 0 && (
-        <div className="bg-amber-50/70 border border-amber-200/80 rounded-3xl p-4 sm:p-5">
+        <div className="bg-amber-50/70 border border-amber-200/80 rounded-3xl p-3.5 sm:p-5">
           <div className="flex items-center justify-between gap-2 mb-3">
-            <div className="flex items-center gap-2">
-              <span className="bg-red-600 text-white text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="bg-red-600 text-white text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0">
                 Hot Deals
               </span>
-              <h2 className="text-sm sm:text-base font-black text-slate-900">
-                1-Click Value Combos &amp; Café Specials
+              <h2 className="text-xs sm:text-base font-black text-slate-900 truncate">
+                1-Click Value Combos &amp; Specials
               </h2>
             </div>
-            <button
-              type="button"
-              onClick={() => handleCategorySelect('combos')}
-              className="text-xs font-bold text-amber-800 hover:underline flex items-center gap-1"
-            >
-              <span>All Combos</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => slideSpotlight('left')}
+                aria-label="Scroll deals left"
+                className="w-7 h-7 rounded-full bg-white border border-amber-200 text-amber-800 hover:bg-amber-100 flex items-center justify-center shadow-2xs transition"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => slideSpotlight('right')}
+                aria-label="Scroll deals right"
+                className="w-7 h-7 rounded-full bg-white border border-amber-200 text-amber-800 hover:bg-amber-100 flex items-center justify-center shadow-2xs transition"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleCategorySelect('combos')}
+                className="text-xs font-bold text-amber-800 hover:underline flex items-center gap-1 whitespace-nowrap ml-1"
+              >
+                <span>All Combos</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+
+          <div
+            ref={spotlightSliderRef}
+            className="flex items-stretch gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-smooth pb-1"
+          >
             {quickSpotlightItems.map((item) => {
               const savings = item.originalPrice ? item.originalPrice - item.price : 0;
+              const spotQty = items
+                .filter((i) => i.product.id === item.id)
+                .reduce((acc, curr) => acc + curr.quantity, 0);
               return (
                 <div
                   key={`spot-${item.id}`}
-                  className="bg-white rounded-2xl p-3 border border-amber-100 shadow-2xs flex items-center gap-3 justify-between"
+                  className="shrink-0 w-[265px] sm:w-[285px] snap-start bg-white rounded-2xl p-3 border border-amber-100 shadow-2xs flex items-center gap-3 justify-between"
                 >
                   <img
                     src={item.image}
@@ -558,7 +593,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({
                   />
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-extrabold text-slate-900 truncate">{item.name}</p>
-                    <div className="flex items-center gap-1.5 mt-0.5">
+                    <div className="flex items-center gap-1.5 mt-0.5 whitespace-nowrap">
                       <span className="text-xs font-black text-amber-700">₹{item.price}</span>
                       {savings > 0 && (
                         <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
@@ -570,9 +605,13 @@ export const MenuPage: React.FC<MenuPageProps> = ({
                   <button
                     type="button"
                     onClick={() => addToCart(item)}
-                    className="bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-black px-3 py-2 rounded-xl shadow-xs active:scale-95 transition shrink-0"
+                    className={`text-[11px] font-black px-3 py-2 rounded-xl shadow-xs active:scale-95 transition shrink-0 whitespace-nowrap ${
+                      spotQty > 0
+                        ? 'bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200'
+                        : 'bg-amber-500 hover:bg-amber-600 text-white'
+                    }`}
                   >
-                    + Add
+                    {spotQty > 0 ? `Added (${spotQty}) +` : '+ Add'}
                   </button>
                 </div>
               );
