@@ -98,20 +98,6 @@ export const MenuPage: React.FC<MenuPageProps> = ({ onCustomizeProduct }) => {
 
   return (
     <div className="py-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      
-      {/* Page Header */}
-      <div className="text-center max-w-2xl mx-auto mb-8">
-        <span className="text-xs font-extrabold text-amber-700 uppercase tracking-widest bg-amber-100/80 px-3.5 py-1 rounded-full">
-          Fresh From Our Kitchen
-        </span>
-        <h1 className="text-3xl sm:text-5xl font-black text-slate-900 tracking-tight mt-3">
-          The <span className="text-amber-600">Mr Bun &amp; Brew</span> Menu
-        </h1>
-        <p className="text-slate-600 text-sm sm:text-base mt-2">
-          Hand-stretched cheese burst pizzas, double-smashed brioche burgers, loaded toasties &amp; ice-cold mocktails made fresh to order.
-        </p>
-      </div>
-
       {/* Category Filter Pills & Kebab Menu */}
       <div className="relative flex items-center gap-2">
         <div className="flex items-center gap-2 overflow-x-auto py-2 no-scrollbar scroll-smooth flex-1">

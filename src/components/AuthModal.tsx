@@ -26,7 +26,6 @@ export const AuthModal: React.FC = () => {
     isAuthModalOpen, 
     closeAuthModal, 
     login, 
-    loginWithOtp, 
     sendOtp, 
     register, 
     authModalMode 
@@ -53,19 +52,18 @@ export const AuthModal: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [resendCountdown, setResendCountdown] = useState(0);
 
-  // Login States
-  const [loginMethod, setLoginMethod] = useState<'password' | 'otp'>('password');
+  // Login & Forgot Password States (Password Login only)
   const [loginIdentifier, setLoginIdentifier] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
-  const [loginPhone, setLoginPhone] = useState('');
-  const [loginOtp, setLoginOtp] = useState('');
-  const [loginOtpStep, setLoginOtpStep] = useState<'phone' | 'otp'>('phone');
-  const [loginDevOtp, setLoginDevOtp] = useState<string | null>(null);
-  const [loginCountdown, setLoginCountdown] = useState(0);
-  const [forgotMode, setForgotMode] = useState<false | "phone" | "otp">(false);
-  const [forgotPhone, setForgotPhone] = useState("");
-  const [forgotOtp, setForgotOtp] = useState("");
-  const [forgotNewPassword, setForgotNewPassword] = useState("");
+  const [forgotMode, setForgotMode] = useState<false | 'phone' | 'otp'>(false);
+  const [forgotPhone, setForgotPhone] = useState('');
+  const [forgotOtp, setForgotOtp] = useState('');
+  const [forgotNewPassword, setForgotNewPassword] = useState('');
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
+  const [forgotOtpProvider, setForgotOtpProvider] = useState<'widget' | 'server'>('widget');
+  const [forgotResendCountdown, setForgotResendCountdown] = useState(0);
+  const [forgotDevOtp, setForgotDevOtp] = useState<string | null>(null);
+  const [verifiedResetToken, setVerifiedResetToken] = useState<string | null>(null);
 
   // Status & Feedback
   const [error, setError] = useState<string | null>(null);
@@ -76,6 +74,8 @@ export const AuthModal: React.FC = () => {
   useEffect(() => {
     if (authModalMode) {
       setMode(authModalMode);
+      setForgotMode(false);
+      setVerifiedResetToken(null);
       setError(null);
       setSuccessMsg(null);
     }
@@ -90,14 +90,14 @@ export const AuthModal: React.FC = () => {
     return () => clearTimeout(timer);
   }, [resendCountdown]);
 
-  // Countdown timer for Login OTP resend
+  // Countdown timer for Forgot Password OTP resend
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
-    if (loginCountdown > 0) {
-      timer = setTimeout(() => setLoginCountdown(loginCountdown - 1), 1000);
+    if (forgotResendCountdown > 0) {
+      timer = setTimeout(() => setForgotResendCountdown(forgotResendCountdown - 1), 1000);
     }
     return () => clearTimeout(timer);
-  }, [loginCountdown]);
+  }, [forgotResendCountdown]);
 
   const verifyTokenWithServer = async (accessToken: string, phoneVal: string) => {
     const res = await fetch('/api/auth/verify-msg91-widget', {
@@ -128,17 +128,18 @@ export const AuthModal: React.FC = () => {
   };
 
   useEffect(() => {
-    const shouldInitLogin = mode === 'login' && loginMethod === 'otp' && loginOtpStep === 'phone';
-    const shouldInitReg = mode === "register" && regStep === "form";
-    const shouldInitForgot = mode === "login" && forgotMode === "phone";
-    if (isAuthModalOpen && (shouldInitLogin || shouldInitReg || shouldInitForgot)) {
+    const shouldInitReg = mode === 'register' && regStep === 'form';
+    const shouldInitForgot = mode === 'login' && forgotMode === 'phone';
+    if (isAuthModalOpen && (shouldInitReg || shouldInitForgot)) {
       const raf = requestAnimationFrame(() => {
         initMsg91CustomWidget({
           captchaRenderId: 'msg91-captcha-container',
           onSuccess: async (accessToken) => {
+            // Only auto-complete registration when in registration flow;
+            // Forgot Password verifies & submits explicitly inside its form handler.
+            if (mode !== 'register') return;
             try {
-              const targetPhone = mode === 'register' ? phone : loginPhone;
-              await verifyTokenWithServer(accessToken, targetPhone);
+              await verifyTokenWithServer(accessToken, phone);
             } catch (err: any) {
               setError(err?.message || 'OTP verification failed.');
               setIsSubmitting(false);
@@ -152,7 +153,7 @@ export const AuthModal: React.FC = () => {
       });
       return () => cancelAnimationFrame(raf);
     }
-  }, [isAuthModalOpen, mode, loginMethod, loginOtpStep, regStep, forgotMode]);
+  }, [isAuthModalOpen, mode, regStep, forgotMode]);
 
   if (!isAuthModalOpen) return null;
 
@@ -265,7 +266,7 @@ export const AuthModal: React.FC = () => {
     }
   };
 
-  // ===================== LOGIN FLOW =====================
+  // ===================== LOGIN & FORGOT PASSWORD FLOW =====================
   // Password Login
   const handlePasswordLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -293,59 +294,162 @@ export const AuthModal: React.FC = () => {
     }
   };
 
-  // Quick OTP Login: Step 1 (Send OTP in same modal)
-  const handleSendLoginOtp = async (e: React.FormEvent) => {
+  // Forgot Password: Step 1 (Send Reset OTP via MSG91 widget with server OTP fallback)
+  const handleSendForgotOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setSuccessMsg(null);
-    const cleanPhone = sanitizePhone(loginPhone);
-    if (cleanPhone.length !== 10) {
-      setError('Please enter a valid 10-digit mobile number for OTP login.');
+    setForgotDevOtp(null);
+    setVerifiedResetToken(null);
+
+    const clean = sanitizePhone(forgotPhone);
+    if (clean.length !== 10 || !/^[6-9]\d{9}$/.test(clean)) {
+      setError('Please enter a valid 10-digit registered mobile number.');
       return;
     }
+
     setIsSubmitting(true);
     try {
-      const checkRes = await fetch(`/api/auth/check-phone?phone=${cleanPhone}`);
-      const checkData = await checkRes.json().catch(() => ({}));
-      if (checkData?.exists) {
-        setError('This mobile number is already registered. Please Sign In instead.');
-        setIsSubmitting(false);
+      const checkRes = await fetch(`/api/auth/check-phone?phone=${clean}`);
+      const chk = await checkRes.json().catch(() => ({}));
+      if (!checkRes.ok) {
+        setError('Unable to verify mobile number right now. Please contact system admin or call 9476088111.');
+        return;
+      }
+      if (!chk?.exists) {
+        setError('No account found with this mobile number. Please contact system admin or call 9476088111.');
         return;
       }
 
-      await sendMsg91Otp(cleanPhone);
-      setLoginOtpStep('otp');
-      setLoginCountdown(30);
-      setSuccessMsg(`OTP sent to +91 ${cleanPhone}`);
-    } catch (err: any) {
-      setError(err?.message || 'Failed to send OTP. Please complete captcha if shown and try again.');
+      // Try MSG91 Widget first; if unavailable/timed out, fall back to server /api/auth/send-otp
+      try {
+        await sendMsg91Otp(clean);
+        setForgotOtpProvider('widget');
+        setForgotMode('otp');
+        setForgotResendCountdown(30);
+        setSuccessMsg(`Reset OTP sent to +91 ${clean}`);
+        return;
+      } catch {
+        const serverRes = await sendOtp(clean);
+        if (serverRes.success) {
+          setForgotOtpProvider('server');
+          setForgotDevOtp(serverRes.devOtp || null);
+          setForgotMode('otp');
+          setForgotResendCountdown(30);
+          setSuccessMsg(serverRes.message || `Reset OTP sent to +91 ${clean}`);
+          return;
+        }
+        setError('Unable to send reset OTP right now. Please contact system admin or call 9476088111.');
+      }
+    } catch {
+      setError('Unable to send reset OTP right now. Please contact system admin or call 9476088111.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  // Quick OTP Login: Step 2 (Verify OTP)
-  const handleVerifyLoginOtp = async (e: React.FormEvent) => {
+  // Forgot Password: Resend OTP
+  const handleResendForgotOtp = async () => {
+    if (forgotResendCountdown > 0) return;
+    setError(null);
+    setSuccessMsg(null);
+    setIsSubmitting(true);
+    const clean = sanitizePhone(forgotPhone);
+    try {
+      if (forgotOtpProvider === 'widget') {
+        try {
+          await retryMsg91Otp(null);
+          setForgotResendCountdown(30);
+          setSuccessMsg(`A new reset OTP has been sent to +91 ${clean}`);
+          return;
+        } catch {
+          const serverRes = await sendOtp(clean);
+          if (serverRes.success) {
+            setForgotOtpProvider('server');
+            setForgotDevOtp(serverRes.devOtp || null);
+            setForgotResendCountdown(30);
+            setSuccessMsg(serverRes.message || `A new reset OTP has been sent to +91 ${clean}`);
+            return;
+          }
+        }
+      } else {
+        const serverRes = await sendOtp(clean);
+        if (serverRes.success) {
+          setForgotDevOtp(serverRes.devOtp || null);
+          setForgotResendCountdown(30);
+          setSuccessMsg(serverRes.message || `A new reset OTP has been sent to +91 ${clean}`);
+          return;
+        }
+      }
+      setError('Could not resend OTP. Please contact system admin or call 9476088111.');
+    } catch {
+      setError('Could not resend OTP. Please contact system admin or call 9476088111.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // Forgot Password: Step 2 (Verify OTP & Update Password)
+  const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setSuccessMsg(null);
 
-    const cleanPhone = sanitizePhone(loginPhone);
-    if (!loginOtp.trim()) {
-      setError('Please enter the OTP sent to your phone.');
+    const clean = sanitizePhone(forgotPhone);
+    const cleanOtp = forgotOtp.trim();
+    if (!cleanOtp || cleanOtp.length < 4) {
+      setError('Please enter the verification OTP sent to your mobile.');
+      return;
+    }
+    if (forgotNewPassword.length < 8 || !/[A-Za-z]/.test(forgotNewPassword) || !/\d/.test(forgotNewPassword)) {
+      setError('New password must be at least 8 characters and include both letters and numbers.');
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const accessToken = await verifyMsg91Otp(loginOtp.trim());
-      if (accessToken) {
-        await verifyTokenWithServer(accessToken, cleanPhone);
+      let payload: Record<string, string> = {
+        phone: clean,
+        newPassword: forgotNewPassword,
+      };
+
+      if (forgotOtpProvider === 'widget') {
+        let token = verifiedResetToken;
+        if (!token) {
+          token = await verifyMsg91Otp(cleanOtp);
+          if (!token) {
+            setError('Invalid or expired OTP. Please try again, or contact system admin / call 9476088111.');
+            return;
+          }
+          setVerifiedResetToken(token);
+        }
+        payload.accessToken = token;
       } else {
-        setError('Invalid OTP code.');
+        payload.otp = cleanOtp;
       }
+
+      const res = await fetch('/api/auth/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        const msg = data.error || 'Failed to reset password.';
+        setError(`${msg} If the problem persists, please contact system admin or call 9476088111.`);
+        return;
+      }
+
+      setSuccessMsg('Password reset successfully! You can now sign in with your new password.');
+      setForgotMode(false);
+      setLoginIdentifier(clean);
+      setLoginPassword('');
+      setForgotOtp('');
+      setForgotNewPassword('');
+      setForgotDevOtp(null);
+      setVerifiedResetToken(null);
     } catch (err: any) {
-      setError(err?.message || 'Failed to verify OTP.');
+      setError(`${err?.message || 'Invalid or expired OTP.'} Please try again, or contact system admin / call 9476088111.`);
     } finally {
       setIsSubmitting(false);
     }
@@ -387,7 +491,7 @@ export const AuthModal: React.FC = () => {
           <div className="flex bg-black/25 p-1 rounded-xl mt-3 max-w-xs mx-auto text-xs font-bold border border-white/10">
             <button
               type="button"
-              onClick={() => { setMode('login'); setError(null); setSuccessMsg(null); navigate('/signin', { replace: true }); }}
+              onClick={() => { setMode('login'); setForgotMode(false); setError(null); setSuccessMsg(null); navigate('/signin', { replace: true }); }}
               className={`flex-1 py-1.5 rounded-lg transition ${
                 mode === 'login' ? 'bg-white text-amber-900 shadow-sm' : 'text-amber-100 hover:text-white'
               }`}
@@ -396,7 +500,7 @@ export const AuthModal: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => { setMode('register'); setRegStep('form'); setError(null); setSuccessMsg(null); navigate('/create_account', { replace: true }); }}
+              onClick={() => { setMode('register'); setRegStep('form'); setForgotMode(false); setError(null); setSuccessMsg(null); navigate('/create_account', { replace: true }); }}
               className={`flex-1 py-1.5 rounded-lg transition ${
                 mode === 'register' ? 'bg-white text-amber-900 shadow-sm' : 'text-amber-100 hover:text-white'
               }`}
@@ -413,7 +517,18 @@ export const AuthModal: React.FC = () => {
           {error && (
             <div className="bg-red-50 border border-red-200 text-red-700 text-xs p-3 rounded-2xl flex items-start gap-2.5 animate-in slide-in-from-top-2">
               <AlertCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
-              <div className="flex-1 font-semibold">{error}</div>
+              <div className="flex-1 font-semibold space-y-1">
+                <div>{error}</div>
+                {error.includes('9476088111') && (
+                  <a
+                    href="tel:9476088111"
+                    className="inline-flex items-center gap-1 text-red-800 underline font-bold hover:text-red-950"
+                  >
+                    <Phone className="w-3 h-3" />
+                    <span>Call System Admin: 9476088111</span>
+                  </a>
+                )}
+              </div>
             </div>
           )}
 
@@ -550,8 +665,7 @@ export const AuthModal: React.FC = () => {
 
                   {/* Primary CTA */}
                   <div id="msg91-captcha-container" className="my-2 flex justify-center" />
-<div id="msg91-captcha-container" className="my-2 flex justify-center" />
-<button
+                  <button
                     type="submit"
                     disabled={isSubmitting}
                     className="w-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-extrabold py-3 px-4 rounded-xl text-xs sm:text-sm shadow-md transition disabled:opacity-50 mt-3 flex items-center justify-center gap-2"
@@ -675,36 +789,169 @@ export const AuthModal: React.FC = () => {
           {/* ========================================================= */}
           {mode === 'login' && (
             <div className="space-y-4">
-              {/* Login Method Toggle */}
-              {requireOtp && (
-                <div className="flex bg-slate-100 p-1 rounded-xl text-xs font-bold border border-slate-200">
-                  <button
-                    type="button"
-                    onClick={() => { setLoginMethod('password'); setError(null); }}
-                    className={`flex-1 py-1.5 rounded-lg transition ${
-                      loginMethod === 'password'
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-500 hover:text-slate-900'
-                    }`}
-                  >
-                    Password Login
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setLoginMethod('otp'); setLoginOtpStep('phone'); setError(null); }}
-                    className={`flex-1 py-1.5 rounded-lg transition ${
-                      loginMethod === 'otp'
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-500 hover:text-slate-900'
-                    }`}
-                  >
-                    Instant OTP Login
-                  </button>
-                </div>
-              )}
+              {/* Password Login Method / Forgot Password */}
+              {forgotMode ? (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-black text-slate-900">Reset Password via OTP</h3>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForgotMode(false);
+                        setVerifiedResetToken(null);
+                        setForgotDevOtp(null);
+                        setError(null);
+                        setSuccessMsg(null);
+                      }}
+                      className="text-xs font-bold text-amber-700 hover:underline"
+                    >
+                      ← Back to Sign In
+                    </button>
+                  </div>
+                  {forgotMode === 'phone' ? (
+                    <form onSubmit={handleSendForgotOtp} className="space-y-3">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Registered Mobile Phone Number
+                        </label>
+                        <div className="relative flex items-center">
+                          <div className="absolute left-3 flex items-center gap-1 text-slate-500 font-bold text-xs pointer-events-none select-none border-r border-slate-200 pr-2">
+                            <span>🇮🇳 +91</span>
+                          </div>
+                          <input
+                            type="tel"
+                            value={forgotPhone}
+                            onChange={(e) => setForgotPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                            placeholder="9876543210 (10 digits)"
+                            className="w-full text-xs pl-20 pr-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-amber-500 font-mono font-bold tracking-wider"
+                            required
+                          />
+                        </div>
+                      </div>
+                      <div id="msg91-captcha-container" className="my-2 flex justify-center" />
+                      <button
+                        type="submit"
+                        disabled={isSubmitting}
+                        className="w-full bg-amber-500 hover:bg-amber-600 text-white font-black py-3 rounded-2xl text-sm disabled:opacity-60 transition flex items-center justify-center gap-2"
+                      >
+                        {isSubmitting ? (
+                          <>
+                            <RotateCcw className="w-4 h-4 animate-spin" />
+                            <span>Sending OTP...</span>
+                          </>
+                        ) : (
+                          <span>Send Reset OTP</span>
+                        )}
+                      </button>
+                    </form>
+                  ) : (
+                    <form onSubmit={handleResetPassword} className="space-y-3">
+                      <div className="bg-amber-50 border border-amber-200 p-3 rounded-2xl text-center space-y-1">
+                        <p className="text-xs text-slate-600">
+                          Enter the OTP sent to <strong className="font-mono text-slate-900">+91 {sanitizePhone(forgotPhone)}</strong>
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setForgotMode('phone');
+                            setForgotOtp('');
+                            setVerifiedResetToken(null);
+                            setForgotDevOtp(null);
+                            setError(null);
+                            setSuccessMsg(null);
+                          }}
+                          className="text-[11px] font-bold text-amber-700 hover:underline"
+                        >
+                          ← Change Phone Number
+                        </button>
+                      </div>
 
-              {/* Password Login Method */}
-              {loginMethod === 'password' && (
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        maxLength={6}
+                        value={forgotOtp}
+                        onChange={(e) => setForgotOtp(e.target.value.replace(/\D/g, ''))}
+                        placeholder="Enter OTP"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-mono font-bold tracking-widest text-center focus:outline-none focus:border-amber-500"
+                        required
+                      />
+
+                      {isLocalDevelopment && forgotDevOtp && (
+                        <div className="bg-slate-100 border border-slate-300 rounded-xl p-2.5 flex items-center justify-between text-xs">
+                          <div className="flex items-center gap-1.5 text-slate-700">
+                            <KeyRound className="w-4 h-4 text-amber-600" />
+                            <span>Demo OTP: <strong>{forgotDevOtp}</strong></span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setForgotOtp(forgotDevOtp)}
+                            className="bg-amber-500 hover:bg-amber-600 text-white font-bold px-2.5 py-1 rounded-lg text-[11px] transition shadow-xs"
+                          >
+                            Auto Fill
+                          </button>
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-between text-xs px-1">
+                        <span className="text-slate-500">Didn&apos;t receive OTP?</span>
+                        {forgotResendCountdown > 0 ? (
+                          <span className="text-slate-400 font-mono font-semibold">
+                            Resend in {forgotResendCountdown}s
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={handleResendForgotOtp}
+                            disabled={isSubmitting}
+                            className="font-bold text-amber-700 hover:underline flex items-center gap-1"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>Resend OTP</span>
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="relative">
+                        <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          type={showForgotPassword ? 'text' : 'password'}
+                          value={forgotNewPassword}
+                          onChange={(e) => setForgotNewPassword(e.target.value)}
+                          placeholder="New Password (min 8 chars, letters & numbers)"
+                          className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-amber-500"
+                          required
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowForgotPassword(!showForgotPassword)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
+                          tabIndex={-1}
+                        >
+                          {showForgotPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={isSubmitting}
+                        className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-black py-3 rounded-2xl text-sm disabled:opacity-60 transition"
+                      >
+                        {isSubmitting ? 'Resetting...' : 'Verify OTP & Reset Password'}
+                      </button>
+                    </form>
+                  )}
+
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-center text-[11px] text-slate-600">
+                    Need help resetting your password? Contact system admin or call{' '}
+                    <a href="tel:9476088111" className="font-bold text-amber-700 hover:underline">
+                      9476088111
+                    </a>
+                    .
+                  </div>
+                </div>
+              ) : (
                 <form onSubmit={handlePasswordLogin} className="space-y-3.5">
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -770,8 +1017,12 @@ export const AuthModal: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => {
-                        setForgotMode("phone");
-                        setForgotPhone(loginIdentifier.replace(/\D/g, "").slice(0, 10));
+                        setForgotMode('phone');
+                        setForgotPhone(/\d/.test(loginIdentifier) ? sanitizePhone(loginIdentifier) : '');
+                        setForgotOtp('');
+                        setForgotNewPassword('');
+                        setVerifiedResetToken(null);
+                        setForgotDevOtp(null);
                         setError(null);
                         setSuccessMsg(null);
                       }}
@@ -781,138 +1032,6 @@ export const AuthModal: React.FC = () => {
                     </button>
                   </div>
                 </form>
-              )}
-
-              {/* Instant OTP Login Method */}
-              {loginMethod === 'otp' && (
-                <>
-                  {loginOtpStep === 'phone' ? (
-                    <form onSubmit={handleSendLoginOtp} className="space-y-3.5">
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center justify-between">
-                          <span>Enter Registered Mobile Number</span>
-                          <span className="text-[10px] text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                            No password needed
-                          </span>
-                        </label>
-                        <div className="relative flex items-center">
-                          <div className="absolute left-3 flex items-center gap-1 text-slate-500 font-bold text-xs pointer-events-none select-none border-r border-slate-200 pr-2">
-                            <span>🇮🇳 +91</span>
-                          </div>
-                          <input
-                            type="tel"
-                            value={loginPhone}
-                            onChange={(e) => setLoginPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                            placeholder="9876543210 (10 digits)"
-                            className="w-full text-xs pl-20 pr-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-amber-500 font-mono font-bold tracking-wider"
-                            required
-                          />
-                        </div>
-                      </div>
-
-                      <button
-                        type="submit"
-                        disabled={isSubmitting}
-                        className="w-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-extrabold py-3 px-4 rounded-xl text-xs sm:text-sm shadow-md transition disabled:opacity-50 flex items-center justify-center gap-2"
-                      >
-                        {isSubmitting ? (
-                          <>
-                            <RotateCcw className="w-4 h-4 animate-spin" />
-                            <span>Sending OTP...</span>
-                          </>
-                        ) : (
-                          <>
-                            <Smartphone className="w-4 h-4" />
-                            <span>Send Login OTP</span>
-                            <ArrowRight className="w-4 h-4" />
-                          </>
-                        )}
-                      </button>
-                    </form>
-                  ) : (
-                    <form onSubmit={handleVerifyLoginOtp} className="space-y-4 animate-in fade-in">
-                      <div className="bg-amber-50 border border-amber-200 p-3.5 rounded-2xl text-center space-y-1">
-                        <p className="text-xs text-slate-600">
-                          Enter OTP code sent to <strong className="font-mono text-slate-900">+91 {sanitizePhone(loginPhone)}</strong>
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => setLoginOtpStep('phone')}
-                          className="text-[11px] font-bold text-amber-700 hover:underline"
-                        >
-                          ← Change Phone Number
-                        </button>
-                      </div>
-
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        pattern="[0-9]*"
-                        maxLength={6}
-                        value={loginOtp}
-                        onChange={(e) => setLoginOtp(e.target.value.replace(/\D/g, ''))}
-                        placeholder="• • • •"
-                        className="w-full text-center text-2xl font-mono font-black tracking-widest py-3 px-4 rounded-2xl border-2 border-amber-300 focus:border-amber-600 focus:outline-none bg-amber-50/20"
-                        autoFocus
-                        required
-                      />
-
-                      {/* Demo OTP Helper (Rendered ONLY on local development) */}
-                      {isLocalDevelopment && loginDevOtp && (
-                        <div className="bg-slate-100 border border-slate-300 rounded-xl p-2.5 flex items-center justify-between text-xs">
-                          <div className="flex items-center gap-1.5 text-slate-700">
-                            <KeyRound className="w-4 h-4 text-amber-600" />
-                            <span>Demo OTP: <strong>{loginDevOtp}</strong></span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setLoginOtp(loginDevOtp)}
-                            className="bg-amber-500 hover:bg-amber-600 text-white font-bold px-2.5 py-1 rounded-lg text-[11px] transition shadow-xs"
-                          >
-                            Auto Fill
-                          </button>
-                        </div>
-                      )}
-
-                      <div className="flex items-center justify-between text-xs px-1">
-                        <span className="text-slate-500">Didn&apos;t get OTP?</span>
-                        {loginCountdown > 0 ? (
-                          <span className="text-slate-400 font-mono font-semibold">Resend in {loginCountdown}s</span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await retryMsg91Otp(null);
-                              setLoginCountdown(30);
-                              setSuccessMsg('OTP resent via SMS.');
-                            }}
-                            className="font-bold text-amber-700 hover:underline"
-                          >
-                            Resend
-                          </button>
-                        )}
-                      </div>
-
-                      <button
-                        type="submit"
-                        disabled={isSubmitting || !loginOtp.trim()}
-                        className="w-full bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-700 hover:to-emerald-800 text-white font-extrabold py-3 px-4 rounded-xl text-xs sm:text-sm shadow-md transition disabled:opacity-50 flex items-center justify-center gap-2"
-                      >
-                        {isSubmitting ? (
-                          <>
-                            <RotateCcw className="w-4 h-4 animate-spin" />
-                            <span>Verifying...</span>
-                          </>
-                        ) : (
-                          <>
-                            <CheckCircle2 className="w-4 h-4" />
-                            <span>Verify &amp; Sign In</span>
-                          </>
-                        )}
-                      </button>
-                    </form>
-                  )}
-                </>
               )}
             </div>
           )}

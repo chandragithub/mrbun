@@ -1052,37 +1052,6 @@ export const dbService = {
     return true;
   },
 
-  loginWithOtp: async (phone: string, otp: string): Promise<{ success: boolean; user?: User; error?: string }> => {
-    const cleanPhone = phone.replace(/\D/g, '').slice(-10);
-    const res = await apiCall<{ success: boolean; user?: User; token?: string; error?: string }>('/api/auth/login-otp', {
-      method: 'POST',
-      body: JSON.stringify({ phone: cleanPhone, otp })
-    });
-
-    if (res.success && res.data?.user) {
-      if (res.data.token) {
-        dbService.setAuthToken(res.data.token);
-      }
-      setStoredData(CURRENT_USER_KEY, res.data.user);
-      return { success: true, user: res.data.user };
-    }
-
-    // Only permit local bypass on local development
-    if (isLocalEnvironment && otp === '1234') {
-      const user: User = {
-        id: 'usr_' + Date.now(),
-        name: `Customer ${cleanPhone.slice(-4)}`,
-        email: `${cleanPhone}@mrbun.in`,
-        phone: cleanPhone,
-        role: 'customer'
-      };
-      setStoredData(CURRENT_USER_KEY, user);
-      return { success: true, user };
-    }
-
-    return { success: false, error: res.data?.error || 'Invalid OTP code' };
-  },
-
   register: async (
     name: string,
     phone: string,

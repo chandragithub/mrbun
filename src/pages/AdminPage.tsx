@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
-import { AdminGroceryTab } from '../components/AdminGroceryTab';
-import { AdminDeliveryZonesTab } from '../components/AdminDeliveryZonesTab';
-import { AdminCustomersTab } from '../components/AdminCustomersTab';
-import { AdminVendorsTab } from '../components/AdminVendorsTab';
-import { AdminAnalyticsTab } from '../components/AdminAnalyticsTab';
-import { AdminBalanceSheetTab } from '../components/AdminBalanceSheetTab';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
+import { PageLoader } from '../components/PageLoader';
+const AdminGroceryTab = lazy(() => import('../components/AdminGroceryTab').then((m) => ({ default: m.AdminGroceryTab })));
+const AdminDeliveryZonesTab = lazy(() => import('../components/AdminDeliveryZonesTab').then((m) => ({ default: m.AdminDeliveryZonesTab })));
+const AdminCustomersTab = lazy(() => import('../components/AdminCustomersTab').then((m) => ({ default: m.AdminCustomersTab })));
+const AdminVendorsTab = lazy(() => import('../components/AdminVendorsTab').then((m) => ({ default: m.AdminVendorsTab })));
+const AdminAnalyticsTab = lazy(() => import('../components/AdminAnalyticsTab').then((m) => ({ default: m.AdminAnalyticsTab })));
+const AdminBalanceSheetTab = lazy(() => import('../components/AdminBalanceSheetTab').then((m) => ({ default: m.AdminBalanceSheetTab })));
 import { printPosReceipt } from '../utils/printPosReceipt';
 import { 
   Database, 
@@ -2867,17 +2868,17 @@ export const AdminPage: React.FC = () => {
         )}
 
         {/* TAB 5: 4. SET OFFERS DYNAMICALLY (PERCENTAGE & FLAT CASH BENEFIT) */}
-        {activeTab === 'mart' && <div className="p-5 sm:p-6"><AdminGroceryTab /></div>}
+        {activeTab === 'mart' && <Suspense fallback={<PageLoader message="Loading Mart..." />}><div className="p-5 sm:p-6"><AdminGroceryTab /></div></Suspense>}
 
-        {activeTab === 'delivery' && <div className="p-5 sm:p-6"><AdminDeliveryZonesTab /></div>}
+        {activeTab === 'delivery' && <Suspense fallback={<PageLoader message="Loading Delivery Zones..." />}><div className="p-5 sm:p-6"><AdminDeliveryZonesTab /></div></Suspense>}
 
-        {activeTab === 'customers' && <div className="p-5 sm:p-6"><AdminCustomersTab /></div>}
+        {activeTab === 'customers' && <Suspense fallback={<PageLoader message="Loading Customers & Marketing..." />}><div className="p-5 sm:p-6"><AdminCustomersTab /></div></Suspense>}
 
-        {activeTab === 'vendors' && <div className="p-5 sm:p-6"><AdminVendorsTab /></div>}
+        {activeTab === 'vendors' && <Suspense fallback={<PageLoader message="Loading Vendors & Stock..." />}><div className="p-5 sm:p-6"><AdminVendorsTab /></div></Suspense>}
 
-        {activeTab === 'analytics' && <div className="p-5 sm:p-6"><AdminAnalyticsTab /></div>}
+        {activeTab === 'analytics' && <Suspense fallback={<PageLoader message="Loading Analytics..." />}><div className="p-5 sm:p-6"><AdminAnalyticsTab /></div></Suspense>}
 
-        {activeTab === 'balance' && <div className="p-5 sm:p-6"><AdminBalanceSheetTab /></div>}
+        {activeTab === 'balance' && <Suspense fallback={<PageLoader message="Loading Balance Sheet..." />}><div className="p-5 sm:p-6"><AdminBalanceSheetTab /></div></Suspense>}
 
         {activeTab === 'offers' && (
           <div className="p-6 space-y-6">

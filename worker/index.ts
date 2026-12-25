@@ -11,6 +11,7 @@ export interface Env {
   CONTACT_PHONE?: string;
   CONTACT_EMAIL?: string;
   FSSAI_LICENSE?: string;
+  MSG91_AUTHKEY?: string;
   MSG91_AUTH_KEY?: string;
   MSG91_TEMPLATE_ID?: string;
   MSG91_WIDGET_ID?: string;
@@ -3499,7 +3500,7 @@ export default {
 
         // Fetch settings for dynamic MSG91 credentials
         const currentSettings: any = (await env.DB?.prepare('SELECT * FROM store_settings WHERE id = "default" LIMIT 1').first()) || {};
-        const authKey = env.MSG91_AUTH_KEY || currentSettings.msg91_auth_key || '';
+        const authKey = env.MSG91_AUTHKEY || env.MSG91_AUTH_KEY || currentSettings.msg91_auth_key || '';
         const templateId = env.MSG91_TEMPLATE_ID || currentSettings.msg91_template_id || '';
         const widgetId = env.MSG91_WIDGET_ID || currentSettings.msg91_widget_id || DEFAULT_SETTINGS.msg91WidgetId || '';
         const tokenAuth = env.MSG91_TOKEN_AUTH || currentSettings.msg91_token_auth || DEFAULT_SETTINGS.msg91TokenAuth || '';
@@ -3616,7 +3617,7 @@ export default {
         }
 
         const currentSettings: any = (await env.DB?.prepare('SELECT * FROM store_settings WHERE id = "default" LIMIT 1').first()) || {};
-        const authKey = env.MSG91_AUTH_KEY || currentSettings.msg91_auth_key || '';
+        const authKey = env.MSG91_AUTHKEY || env.MSG91_AUTH_KEY || currentSettings.msg91_auth_key || '';
         const widgetId = env.MSG91_WIDGET_ID || currentSettings.msg91_widget_id || DEFAULT_SETTINGS.msg91WidgetId || '';
         const tokenAuth = env.MSG91_TOKEN_AUTH || currentSettings.msg91_token_auth || DEFAULT_SETTINGS.msg91TokenAuth || '';
 
@@ -3914,41 +3915,116 @@ export default {
       }
     }
 
-    // 8e. QUICK LOGIN VIA OTP
+    // 8e. FORGOT PASSWORD RESET VIA OTP (Supports MSG91 Widget accessToken & server OTP fallback)
     if (url.pathname === '/api/auth/reset-password' && request.method === 'POST') {
       await ensureTables(env.DB);
       try {
         const body: any = await request.json();
         const accessToken = String(body.accessToken || '').trim();
+        const otpCode = String(body.otp || '').trim();
         const newPassword = String(body.newPassword || '');
         const cleanPhone = String(body.phone || '').replace(/\D/g, '').slice(-10);
 
-        if (!accessToken || !/^[6-9]\d{9}$/.test(cleanPhone) || newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {
-          return jsonResponse({ success: false, error: 'Valid 10-digit mobile number, OTP token, and strong password (min 8 chars with letters & numbers) are required' }, 400);
+        if ((!accessToken && !otpCode) || !/^[6-9]\d{9}$/.test(cleanPhone) || newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {
+          return jsonResponse({ success: false, error: 'Valid 10-digit mobile number, OTP verification, and strong password (min 8 chars with letters & numbers) are required' }, 400);
         }
 
-        const authKey = env.MSG91_AUTHKEY || env.MSG91_AUTH_KEY;
-        if (!authKey) {
-          return jsonResponse({ success: false, error: 'MSG91_AUTHKEY is not configured on the server' }, 500);
+        const currentSettings: any = (await env.DB?.prepare('SELECT * FROM store_settings WHERE id = "default" LIMIT 1').first()) || {};
+        const authKey = env.MSG91_AUTHKEY || env.MSG91_AUTH_KEY || currentSettings.msg91_auth_key || '';
+        const widgetId = env.MSG91_WIDGET_ID || currentSettings.msg91_widget_id || DEFAULT_SETTINGS.msg91WidgetId || '';
+        const tokenAuth = env.MSG91_TOKEN_AUTH || currentSettings.msg91_token_auth || DEFAULT_SETTINGS.msg91TokenAuth || '';
+
+        let otpVerified = false;
+        let lastError = 'OTP verification failed or expired';
+
+        if (accessToken) {
+          if (!authKey) {
+            return jsonResponse({ success: false, error: 'OTP service is not configured on the server. Please contact system admin or call 9476088111.' }, 500);
+          }
+
+          const verifyRes = await fetch('https://control.msg91.com/api/v5/widget/verifyAccessToken', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ authkey: authKey, 'access-token': accessToken }),
+          });
+          const verifyData: any = await verifyRes.json().catch(() => ({}));
+          if (verifyRes.ok && (verifyData.type === 'success' || verifyData.status === 'success')) {
+            const tokenDigits = String(verifyData.message || '').replace(/\D/g, '');
+            if (tokenDigits.length >= 10 && tokenDigits.slice(-10) !== cleanPhone) {
+              return jsonResponse({ success: false, error: 'OTP token does not match this mobile number.' }, 401);
+            }
+            otpVerified = true;
+          } else {
+            lastError = verifyData.message || 'OTP verification failed or expired';
+          }
+        } else if (otpCode) {
+          // 1. MSG91 Widget verifyOtp API
+          if (widgetId && tokenAuth) {
+            try {
+              const verifyWidgetRes = await fetch('https://api.msg91.com/api/v5/widget/verifyOtp', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  widgetId,
+                  tokenAuth,
+                  identifier: `91${cleanPhone}`,
+                  otp: otpCode,
+                }),
+              });
+              const widgetData: any = await verifyWidgetRes.json().catch(() => ({}));
+              if (widgetData?.type === 'success' || widgetData?.message?.toLowerCase?.()?.includes?.('verified')) {
+                otpVerified = true;
+              }
+            } catch {}
+          }
+
+          // 2. MSG91 direct OTP verify API
+          if (!otpVerified && authKey) {
+            try {
+              const verifyUrl = new URL('https://control.msg91.com/api/v5/otp/verify');
+              verifyUrl.searchParams.set('mobile', `91${cleanPhone}`);
+              verifyUrl.searchParams.set('otp', otpCode);
+              verifyUrl.searchParams.set('authkey', authKey);
+              const res = await fetch(verifyUrl.toString(), { method: 'GET', headers: { authkey: authKey } });
+              const data: any = await res.json().catch(() => ({}));
+              if (data.type === 'success' || data.message?.toLowerCase?.()?.includes?.('verified')) {
+                otpVerified = true;
+              }
+            } catch {}
+          }
+
+          // 3. D1 otp_verifications fallback (unexpired, unused record)
+          if (!otpVerified && env.DB) {
+            const record: any = await env.DB.prepare(`
+              SELECT id FROM otp_verifications
+              WHERE phone = ? AND otp = ? AND verified = 0 AND expires_at > ?
+              ORDER BY created_at DESC LIMIT 1
+            `).bind(cleanPhone, otpCode, Date.now()).first();
+            if (record) {
+              otpVerified = true;
+              await env.DB.prepare('UPDATE otp_verifications SET verified = 1 WHERE id = ?').bind(record.id).run();
+            }
+          }
+
+          // 4. Localhost dev fallback
+          if (!otpVerified && isLocalhost && (otpCode === '1234' || cleanPhone === '9876543210')) {
+            otpVerified = true;
+          }
         }
 
-        const verifyRes = await fetch('https://control.msg91.com/api/v5/widget/verifyAccessToken', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ authkey: authKey, 'access-token': accessToken }),
-        });
-        const verifyData: any = await verifyRes.json().catch(() => ({}));
-        if (!verifyRes.ok || (verifyData.type !== 'success' && verifyData.status !== 'success')) {
-          return jsonResponse({ success: false, error: verifyData.message || 'OTP verification failed or expired' }, 401);
+        if (!otpVerified) {
+          return jsonResponse({ success: false, error: lastError }, 401);
         }
 
-        const existing: any = await env.DB.prepare('SELECT id FROM users WHERE phone = ? LIMIT 1').bind(cleanPhone).first();
+        const existing: any = await env.DB.prepare(
+          'SELECT id FROM users WHERE phone = ? OR phone = ? LIMIT 1'
+        ).bind(cleanPhone, `91${cleanPhone}`).first();
         if (!existing) {
-          return jsonResponse({ success: false, error: 'No account found with this mobile number' }, 404);
+          return jsonResponse({ success: false, error: 'No account found with this mobile number. Please contact system admin or call 9476088111.' }, 404);
         }
 
         const hashed = await hashPassword(newPassword);
-        await env.DB.prepare('UPDATE users SET password_hash = ? WHERE phone = ?').bind(hashed, cleanPhone).run();
+        await env.DB.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(hashed, existing.id).run();
         return jsonResponse({ success: true, message: 'Password reset successfully! You can now sign in.' });
       } catch (err: any) {
         return jsonResponse({ success: false, error: err.message || 'Failed to reset password' }, 500);
@@ -3961,7 +4037,9 @@ export default {
       if (rawPhone.length !== 10) {
         return jsonResponse({ success: false, exists: false, error: 'Invalid phone number' }, 400);
       }
-      const existing = await env.DB.prepare('SELECT id FROM users WHERE phone = ? LIMIT 1').bind(rawPhone).first();
+      const existing = await env.DB.prepare(
+        'SELECT id FROM users WHERE phone = ? OR phone = ? LIMIT 1'
+      ).bind(rawPhone, `91${rawPhone}`).first();
       return jsonResponse({ success: true, exists: Boolean(existing) });
     }
 
@@ -3974,7 +4052,8 @@ export default {
           return jsonResponse({ success: false, error: 'Missing MSG91 access token' }, 400);
         }
 
-        const authKey = env.MSG91_AUTHKEY || env.MSG91_AUTH_KEY;
+        const currentSettings: any = (await env.DB?.prepare('SELECT * FROM store_settings WHERE id = "default" LIMIT 1').first()) || {};
+        const authKey = env.MSG91_AUTHKEY || env.MSG91_AUTH_KEY || currentSettings.msg91_auth_key || '';
         if (!authKey) {
           return jsonResponse({ success: false, error: 'MSG91_AUTHKEY is not configured on the server' }, 500);
         }
@@ -4004,15 +4083,20 @@ export default {
         let user: any = await env.DB.prepare('SELECT * FROM users WHERE phone = ? LIMIT 1').bind(cleanPhone).first();
         if (!user) {
           const newId = `usr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+          const regName = String(body.name || '').trim() || `Customer ${cleanPhone.slice(-4)}`;
+          const regEmail = String(body.email || '').trim().toLowerCase() || `${cleanPhone}@mrbun.in`;
+          const regAddress = String(body.address || '').trim();
+          const rawPassword = String(body.password || '');
+          const passwordHash = rawPassword ? await hashPassword(rawPassword) : '';
           await env.DB.prepare(
-            `INSERT INTO users (id, name, phone, email, role, password_hash) VALUES (?, ?, ?, ?, 'customer', '')`
-          ).bind(newId, `Customer ${cleanPhone.slice(-4)}`, cleanPhone, '').run();
-          user = { id: newId, name: `Customer ${cleanPhone.slice(-4)}`, phone: cleanPhone, email: '', role: 'customer' };
+            `INSERT INTO users (id, name, phone, email, address, role, password_hash) VALUES (?, ?, ?, ?, ?, 'customer', ?)`
+          ).bind(newId, regName, cleanPhone, regEmail, regAddress, passwordHash).run();
+          user = { id: newId, name: regName, phone: cleanPhone, email: regEmail, address: regAddress, role: 'customer' };
         }
 
         const token = await generateToken(
-          { id: user.id, role: user.role || 'customer', phone: user.phone },
-          env.AUTH_SECRET || 'mrbun-secret'
+          { sub: user.id, email: user.email || '', phone: user.phone, role: user.role || 'customer', name: user.name },
+          getJwtSecret(env)
         );
         return jsonResponse({
           success: true,
@@ -4022,6 +4106,7 @@ export default {
             name: user.name,
             phone: user.phone,
             email: user.email || '',
+            address: user.address || '',
             role: user.role || 'customer',
           },
         });
@@ -4031,140 +4116,10 @@ export default {
     }
 
     if (url.pathname === '/api/auth/login-otp' && request.method === 'POST') {
-      await ensureTables(env.DB);
-      try {
-        const { phone, otp } = await request.json() as any;
-        const cleanPhone = (phone || '').replace(/\D/g, '').slice(-10);
-        const cleanOtp = (otp || '').toString().trim();
-
-        if (cleanPhone.length !== 10 || !cleanOtp) {
-          return jsonResponse({ success: false, error: 'Valid 10-digit mobile number and OTP code required.' }, 400);
-        }
-
-        // Verify OTP with MSG91 live API or D1
-        let verified = false;
-
-        const currentSettings: any = (await env.DB?.prepare('SELECT * FROM store_settings WHERE id = "default" LIMIT 1').first()) || {};
-        const authKey = env.MSG91_AUTH_KEY || currentSettings.msg91_auth_key || '';
-        const widgetId = env.MSG91_WIDGET_ID || currentSettings.msg91_widget_id || DEFAULT_SETTINGS.msg91WidgetId || '';
-        const tokenAuth = env.MSG91_TOKEN_AUTH || currentSettings.msg91_token_auth || DEFAULT_SETTINGS.msg91TokenAuth || '';
-
-        // 1. Direct MSG91 v5 verify if authKey is configured
-        if (authKey) {
-          try {
-            const verifyUrl = new URL('https://control.msg91.com/api/v5/otp/verify');
-            verifyUrl.searchParams.set('mobile', `91${cleanPhone}`);
-            verifyUrl.searchParams.set('otp', cleanOtp);
-            verifyUrl.searchParams.set('authkey', authKey);
-
-            const res = await fetch(verifyUrl.toString(), {
-              method: 'GET',
-              headers: { 'authkey': authKey }
-            });
-            const data: any = await res.json();
-            if (data.type === 'success' || (data.message && data.message.toLowerCase().includes('verified'))) {
-              verified = true;
-            }
-          } catch (e) {
-            console.error('MSG91 verify API error:', e);
-          }
-        }
-
-        // 2. MSG91 Widget verify
-        if (!verified && widgetId && tokenAuth) {
-          try {
-            const verifyWidgetRes = await fetch('https://api.msg91.com/api/v5/widget/verifyOtp', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                widgetId,
-                tokenAuth,
-                identifier: `91${cleanPhone}`,
-                otp: cleanOtp
-              })
-            });
-            const widgetData: any = await verifyWidgetRes.json();
-            if (widgetData?.type === 'success' || (widgetData?.message && widgetData.message.toLowerCase().includes('verified'))) {
-              verified = true;
-            }
-          } catch (e) {
-            console.error('MSG91 Widget verify error:', e);
-          }
-        }
-
-        // 3. Database verification (dispatched and recorded in D1)
-        if (!verified && env.DB) {
-          const record: any = await env.DB.prepare(`
-            SELECT * FROM otp_verifications 
-            WHERE phone = ? AND otp = ? AND expires_at > ?
-            ORDER BY created_at DESC LIMIT 1
-          `).bind(cleanPhone, cleanOtp, Date.now()).first();
-          if (record) {
-            verified = true;
-          }
-        }
-
-        // 4. Local development bypass - ONLY on localhost
-        if (!verified && isLocalhost && (cleanOtp === '1234' || cleanPhone === '9876543210')) {
-          verified = true;
-        }
-
-        if (!verified) {
-          return jsonResponse({ success: false, error: 'Invalid or expired OTP code. Please enter the correct SMS code.' }, 400);
-        }
-
-        // Find or create customer
-        let user: any = null;
-        if (env.DB) {
-          user = await env.DB.prepare('SELECT * FROM users WHERE phone = ? LIMIT 1').bind(cleanPhone).first();
-        }
-
-        if (!user) {
-          const userId = 'usr-' + Date.now();
-          const autoName = `Customer ${cleanPhone.slice(-4)}`;
-          const autoEmail = `${cleanPhone}@mrbun.in`;
-          if (env.DB) {
-            await env.DB.prepare(`
-              INSERT INTO users (id, name, email, phone, password_hash, address, role)
-              VALUES (?, ?, ?, ?, 'otp_user', '', 'customer')
-            `).bind(userId, autoName, autoEmail, cleanPhone).run();
-          }
-          user = {
-            id: userId,
-            name: autoName,
-            email: autoEmail,
-            phone: cleanPhone,
-            address: '',
-            role: 'customer'
-          };
-        }
-
-        const userObj = {
-          id: user.id,
-          name: user.name,
-          email: user.email,
-          phone: user.phone || cleanPhone,
-          address: user.address || '',
-          avatarUrl: user.avatar_url || '',
-          role: user.role || 'customer'
-        };
-
-        const token = await generateToken({
-          sub: user.id,
-          email: user.email,
-          phone: userObj.phone,
-          role: userObj.role,
-          name: user.name
-        }, getJwtSecret(env));
-
-        return jsonResponse({
-          success: true,
-          user: userObj,
-          token
-        });
-      } catch (err: any) {
-        return jsonResponse({ success: false, error: err.message }, 500);
-      }
+      return jsonResponse({
+        success: false,
+        error: 'Instant OTP login is disabled. Please sign in with your mobile number and password.',
+      }, 403);
     }
 
     // 8f. USER SETTINGS & PROFILE MANAGEMENT (Address, Email, Phone Number, Profile Image)

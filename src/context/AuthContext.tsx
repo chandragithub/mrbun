@@ -7,7 +7,6 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isAdmin: boolean;
   login: (identifier: string, pass: string) => Promise<{ success: boolean; error?: string }>;
-  loginWithOtp: (phone: string, otp: string) => Promise<{ success: boolean; error?: string }>;
   sendOtp: (phone: string) => Promise<{ success: boolean; message?: string; devOtp?: string; error?: string }>;
   verifyOtp: (phone: string, otp: string) => Promise<{ success: boolean; message?: string; error?: string }>;
   register: (name: string, phone: string, password: string, email?: string, address?: string, otp?: string) => Promise<{ success: boolean; error?: string }>;
@@ -45,16 +44,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: true };
     }
     return { success: false, error: res.error || 'Failed to login' };
-  };
-
-  const loginWithOtp = async (phone: string, otp: string) => {
-    const res = await dbService.loginWithOtp(phone, otp);
-    if (res.success && res.user) {
-      setUser(res.user);
-      setIsAuthModalOpen(false);
-      return { success: true };
-    }
-    return { success: false, error: res.error || 'Invalid OTP code' };
   };
 
   const sendOtp = async (phone: string) => {
@@ -113,7 +102,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isAuthenticated: !!user,
         isAdmin: user?.role === 'admin' || user?.role === 'owner' || user?.role === 'manager' || user?.email === 'admin@mrbun.in',
         login,
-        loginWithOtp,
         sendOtp,
         verifyOtp,
         register,
