@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Check, Plus, Minus, Sparkles } from 'lucide-react';
 import { Product } from '../types';
 import { useCart } from '../context/CartContext';
@@ -14,14 +14,36 @@ export const ProductCustomizerModal: React.FC<ProductCustomizerModalProps> = ({
 }) => {
   const { addToCart } = useCart();
 
-  if (!product) return null;
-
   const [quantity, setQuantity] = useState(1);
   const [selectedSizeIndex, setSelectedSizeIndex] = useState(0);
   const [selectedBunIndex, setSelectedBunIndex] = useState(0);
   const [cheeseBurst, setCheeseBurst] = useState(false);
   const [extraTopping, setExtraTopping] = useState(false);
   const [notes, setNotes] = useState('');
+
+  // Reset customization selections when a new product opens
+  useEffect(() => {
+    if (product) {
+      setQuantity(1);
+      setSelectedSizeIndex(0);
+      setSelectedBunIndex(0);
+      setCheeseBurst(false);
+      setExtraTopping(false);
+      setNotes('');
+    }
+  }, [product?.id]);
+
+  // Close on Escape key
+  useEffect(() => {
+    if (!product) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [product, onClose]);
+
+  if (!product) return null;
 
   const sizes = product.options?.size || [];
   const bunsOrCrusts = product.options?.crustOrBun || [];
@@ -60,7 +82,10 @@ export const ProductCustomizerModal: React.FC<ProductCustomizerModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/65 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4">
+    <div
+      className="fixed inset-0 z-50 overflow-y-auto bg-black/65 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4"
+      onClick={onClose}
+    >
       <div 
         className="relative bg-white w-full max-w-lg max-h-[92vh] flex flex-col rounded-3xl shadow-2xl overflow-hidden border border-amber-200 animate-in fade-in zoom-in-95 duration-200 my-auto"
         onClick={(e) => e.stopPropagation()}
@@ -72,17 +97,21 @@ export const ProductCustomizerModal: React.FC<ProductCustomizerModalProps> = ({
             alt={product.name}
             className="w-full h-full object-cover"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent pointer-events-none" />
           
           <button
-            onClick={onClose}
-            className="absolute top-4 right-4 bg-white/80 hover:bg-white text-slate-800 p-2 rounded-full transition shadow-md"
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose();
+            }}
+            className="absolute top-3 right-3 sm:top-4 sm:right-4 z-20 bg-white/90 hover:bg-white text-slate-800 p-2 rounded-full transition shadow-md cursor-pointer"
             aria-label="Close customizer"
           >
             <X className="w-5 h-5" />
           </button>
 
-          <div className="absolute bottom-4 left-4 right-4 text-white">
+          <div className="absolute bottom-3 left-4 right-14 sm:bottom-4 text-white pointer-events-none">
             <div className="flex items-center gap-2">
               <span className={`w-3 h-3 rounded-full ${product.isVeg ? 'bg-emerald-400' : 'bg-red-500'}`} />
               <span className="text-xs uppercase font-extrabold tracking-wider bg-black/40 px-2 py-0.5 rounded">
@@ -95,7 +124,7 @@ export const ProductCustomizerModal: React.FC<ProductCustomizerModalProps> = ({
         </div>
 
         {/* Customization Options Body */}
-        <div className="p-6 max-h-[60vh] overflow-y-auto space-y-6">
+        <div className="p-5 sm:p-6 flex-1 min-h-0 overflow-y-auto space-y-6">
           
           {/* Size selection */}
           {sizes.length > 0 && (
@@ -237,10 +266,11 @@ export const ProductCustomizerModal: React.FC<ProductCustomizerModalProps> = ({
         </div>
 
         {/* Modal Footer with Quantity and Confirm */}
-        <div className="p-4 sm:p-5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-4">
+        <div className="p-4 sm:p-5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
           {/* Quantity selector */}
           <div className="flex items-center bg-white border border-slate-200 rounded-xl p-1 shadow-sm">
             <button
+              type="button"
               onClick={() => setQuantity(Math.max(1, quantity - 1))}
               disabled={quantity <= 1}
               className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-600 hover:bg-slate-100 disabled:opacity-30"
@@ -250,6 +280,7 @@ export const ProductCustomizerModal: React.FC<ProductCustomizerModalProps> = ({
             </button>
             <span className="w-8 text-center font-bold text-sm text-slate-800">{quantity}</span>
             <button
+              type="button"
               onClick={() => setQuantity(quantity + 1)}
               className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-600 hover:bg-slate-100"
               aria-label="Increase quantity"
@@ -260,11 +291,12 @@ export const ProductCustomizerModal: React.FC<ProductCustomizerModalProps> = ({
 
           {/* Add to Cart button */}
           <button
+            type="button"
             onClick={handleAddToCart}
-            className="flex-1 flex items-center justify-between bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-bold px-5 py-3 rounded-xl shadow-lg shadow-amber-500/20 transition transform active:scale-98"
+            className="flex-1 flex items-center justify-between bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-bold px-4 sm:px-5 py-3 rounded-xl shadow-lg shadow-amber-500/20 transition transform active:scale-98"
           >
-            <span>Add Customized Item</span>
-            <span className="text-base font-extrabold bg-black/20 px-2.5 py-0.5 rounded-lg">
+            <span className="text-xs sm:text-sm">Add Customized Item</span>
+            <span className="text-sm sm:text-base font-extrabold bg-black/20 px-2.5 py-0.5 rounded-lg">
               ₹{finalTotalPrice}
             </span>
           </button>

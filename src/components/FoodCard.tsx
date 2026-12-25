@@ -96,29 +96,32 @@ export const FoodCard: React.FC<FoodCardProps> = ({ product, onCustomize }) => {
       </div>
 
       {/* Content Body */}
-      <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between">
-        <div>
+      <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between min-w-0">
+        <div className="min-w-0">
           {/* Rating & Tag info */}
-          <div className="flex items-center justify-between text-xs mb-1.5">
-            <div className="flex items-center gap-1 text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md font-bold">
+          <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
+            <div className="flex items-center gap-1 text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md font-bold shrink-0">
               <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
               <span>{product.rating.toFixed(1)}</span>
               <span className="text-slate-400 font-normal">({product.reviewsCount})</span>
             </div>
             {product.tags && product.tags[0] && (
-              <span className="text-[11px] font-semibold text-amber-900 bg-amber-100/60 px-2 py-0.5 rounded">
+              <span className="text-[11px] font-semibold text-amber-900 bg-amber-100/60 px-2 py-0.5 rounded truncate">
                 {product.tags[0]}
               </span>
             )}
           </div>
 
           {/* Product Name */}
-          <h3 className="text-base sm:text-lg font-bold text-slate-900 line-clamp-1 group-hover:text-amber-700 transition">
+          <h3
+            title={product.name}
+            className="text-base sm:text-lg font-bold text-slate-900 truncate group-hover:text-amber-700 transition"
+          >
             {product.name}
           </h3>
 
           {/* Description */}
-          <p className="text-xs text-slate-500 line-clamp-2 mt-1.5 leading-relaxed">
+          <p className="text-xs text-slate-500 line-clamp-2 min-h-[2.25rem] mt-1.5 leading-relaxed">
             {product.description}
           </p>
         </div>

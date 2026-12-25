@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   X, 
   Trash2, 
@@ -43,6 +43,15 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
   const [couponError, setCouponError] = useState<string | null>(null);
   const [couponSuccess, setCouponSuccess] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!isCartOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsCartOpen(false);
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isCartOpen, setIsCartOpen]);
+
   if (!isCartOpen) return null;
 
   const handleApplyCoupon = (code: string) => {
@@ -58,30 +67,34 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
+    <div
+      className="fixed inset-0 z-50 overflow-hidden bg-black/50 backdrop-blur-sm animate-in fade-in duration-200"
+      onClick={() => setIsCartOpen(false)}
+    >
       <div 
-        className="absolute inset-y-0 right-0 max-w-full flex pl-10"
+        className="absolute inset-y-0 right-0 w-full flex justify-end pl-3 sm:pl-10"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="w-screen max-w-md bg-white shadow-2xl flex flex-col justify-between border-l border-amber-100">
+        <div className="w-full max-w-md h-full bg-white shadow-2xl flex flex-col justify-between border-l border-amber-100 overflow-hidden">
           
           {/* Drawer Header */}
-          <div className="p-5 border-b border-amber-100 bg-amber-50/50 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-sm">
+          <div className="p-4 sm:p-5 border-b border-amber-100 bg-amber-50/50 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-sm shrink-0">
                 <ShoppingBag className="w-5 h-5" />
               </div>
-              <div>
-                <h2 className="text-base font-extrabold text-slate-900">Your Fast Food Bag</h2>
-                <p className="text-xs text-slate-500 font-medium">
+              <div className="min-w-0">
+                <h2 className="text-base font-extrabold text-slate-900 truncate">Your Fast Food Bag</h2>
+                <p className="text-xs text-slate-500 font-medium truncate">
                   {items.length} {items.length === 1 ? 'item' : 'items'} in craving list
                 </p>
               </div>
             </div>
 
             <button
+              type="button"
               onClick={() => setIsCartOpen(false)}
-              className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition"
+              className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-full transition shrink-0"
               aria-label="Close cart"
             >
               <X className="w-5 h-5" />
@@ -89,37 +102,37 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
           </div>
 
           {/* Delivery or Pickup Toggle */}
-          <div className="px-5 pt-3">
+          <div className="px-4 sm:px-5 pt-3">
             <div className="bg-slate-100 p-1 rounded-xl flex items-center text-xs font-bold">
               <button
                 type="button"
                 onClick={() => setDeliveryType('delivery')}
-                className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg transition ${
+                className={`flex-1 min-w-0 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg transition whitespace-nowrap ${
                   deliveryType === 'delivery'
                     ? 'bg-white text-amber-900 shadow-sm'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <Bike className="w-4 h-4 text-amber-600" />
-                <span>Express Delivery</span>
+                <Bike className="w-4 h-4 text-amber-600 shrink-0" />
+                <span className="truncate">Express Delivery</span>
               </button>
               <button
                 type="button"
                 onClick={() => setDeliveryType('pickup')}
-                className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-lg transition ${
+                className={`flex-1 min-w-0 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg transition whitespace-nowrap ${
                   deliveryType === 'pickup'
                     ? 'bg-white text-amber-900 shadow-sm'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <Store className="w-4 h-4 text-amber-600" />
-                <span>Store Takeaway</span>
+                <Store className="w-4 h-4 text-amber-600 shrink-0" />
+                <span className="truncate">Store Takeaway</span>
               </button>
             </div>
           </div>
 
           {/* Cart Items List */}
-          <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
             {items.length === 0 ? (
               <div className="text-center py-16 space-y-3">
                 <div className="w-16 h-16 bg-amber-100 text-amber-700 rounded-2xl flex items-center justify-center mx-auto text-3xl">
@@ -145,13 +158,17 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
 
                   {/* Details */}
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-start justify-between gap-1">
-                      <h4 className="text-xs font-bold text-slate-900 truncate">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4
+                        title={item.product.name}
+                        className="text-xs font-bold text-slate-900 truncate flex-1 min-w-0 leading-snug"
+                      >
                         {item.product.name}
                       </h4>
                       <button
+                        type="button"
                         onClick={() => removeFromCart(item.cartItemId)}
-                        className="text-slate-400 hover:text-red-500 transition p-0.5"
+                        className="text-slate-400 hover:text-red-500 transition p-1 shrink-0"
                         aria-label="Remove item"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -160,14 +177,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
 
                     {/* Custom options pills */}
                     <div className="text-[11px] text-slate-500 space-y-0.5 mt-0.5">
-                      {item.selectedSize && <div>Size: <span className="font-semibold text-slate-700">{item.selectedSize}</span></div>}
-                      {item.selectedBun && <div>Bun/Crust: <span className="font-semibold text-slate-700">{item.selectedBun}</span></div>}
+                      {item.selectedSize && <div className="truncate">Size: <span className="font-semibold text-slate-700">{item.selectedSize}</span></div>}
+                      {item.selectedBun && <div className="truncate">Bun/Crust: <span className="font-semibold text-slate-700">{item.selectedBun}</span></div>}
                       {item.cheeseBurst && (
                         <span className="inline-block bg-amber-200 text-amber-900 font-bold px-1.5 py-0.2 rounded text-[10px]">
                           + Cheese Burst 🧀
                         </span>
                       )}
-                      {item.notes && <div className="italic text-slate-400 text-[10px]">"{item.notes}"</div>}
+                      {item.notes && <div className="italic text-slate-400 text-[10px] truncate">"{item.notes}"</div>}
                     </div>
 
                     {/* Quantity & Price */}
@@ -230,11 +247,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
                       value={inputCoupon}
                       onChange={(e) => setInputCoupon(e.target.value.toUpperCase())}
                       placeholder="Enter MRBUN50 or FIRSTBITE"
-                      className="flex-1 text-xs px-3 py-1.5 uppercase font-mono font-bold bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-amber-500"
+                      className="flex-1 min-w-0 text-xs px-3 py-1.5 uppercase font-mono font-bold bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-amber-500"
                     />
                     <button
+                      type="button"
                       onClick={() => handleApplyCoupon(inputCoupon)}
-                      className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition"
+                      className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition shrink-0"
                     >
                       Apply
                     </button>
@@ -274,7 +292,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
 
           {/* Drawer Footer & Bill Summary */}
           {items.length > 0 && (
-            <div className="p-5 border-t border-amber-100 bg-white space-y-3 shadow-lg">
+            <div className="p-4 sm:p-5 border-t border-amber-100 bg-white space-y-3 shadow-lg">
               <div className="space-y-1.5 text-xs text-slate-600">
                 <div className="flex justify-between">
                   <span>Item Subtotal</span>
