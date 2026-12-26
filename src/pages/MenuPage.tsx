@@ -220,15 +220,41 @@ export const MenuPage: React.FC<MenuPageProps> = ({
   const quickSpotlightItems = useMemo(() => {
     return availableProducts
       .filter((p) => p.category === 'combos' || (p.originalPrice && p.originalPrice > p.price))
-      .slice(0, 4);
+      .slice(0, 6);
   }, [availableProducts]);
+
+  // Group filtered menu items by category for left-to-right mobile scrollers
+  const mobileCategorySections = useMemo(() => {
+    if (selectedCategory !== 'all' || searchQuery.trim()) return [];
+    const activeCats = sortedCategories.filter((c) => c.isActive !== false);
+    const activeCatIds = new Set(activeCats.map((c) => c.id));
+    const sections = activeCats
+      .map((cat) => ({
+        id: cat.id,
+        name: cat.name,
+        icon: cat.icon || '🍽️',
+        items: filteredProducts.filter((p) => p.category === cat.id),
+      }))
+      .filter((sec) => sec.items.length > 0);
+
+    const uncategorized = filteredProducts.filter((p) => !activeCatIds.has(p.category));
+    if (uncategorized.length > 0) {
+      sections.push({
+        id: 'other',
+        name: 'More Specials',
+        icon: '🍽️',
+        items: uncategorized,
+      });
+    }
+    return sections;
+  }, [filteredProducts, sortedCategories, selectedCategory, searchQuery]);
 
   const whatsappQuickOrderUrl = `https://wa.me/91${(settings.phone || '9476088111').replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(
     `Hi ${settings.brandName || 'Mr Bun & Brew'}, I would like to place a quick café order!`
   )}`;
 
   return (
-    <div className="py-4 sm:py-6 lg:py-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div className="py-2 sm:py-6 lg:py-8 max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
       {/* 1. 1-Click Café Perks & Promo Strip + Returning Customer Reorder (Desktop Only) */}
       <div className="hidden lg:block mb-5 rounded-3xl bg-gradient-to-r from-amber-950 via-amber-900 to-red-900 text-white p-3.5 sm:p-4 shadow-lg border border-amber-700/40 space-y-2.5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -334,26 +360,26 @@ export const MenuPage: React.FC<MenuPageProps> = ({
 
       {/* Live Free Delivery / Cart Progress Bar (when cart has items) */}
       {totalItemsCount > 0 && (
-        <div className="mb-4 bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2 text-emerald-900 font-bold">
-            <Truck className="w-4 h-4 text-emerald-600 shrink-0" />
+        <div className="mb-2.5 sm:mb-4 bg-emerald-50 border border-emerald-200 rounded-xl sm:rounded-2xl px-3 py-2 sm:px-4 sm:py-2.5 flex flex-row flex-wrap sm:flex-nowrap items-center justify-between gap-2 text-[11px] sm:text-xs">
+          <div className="flex items-center gap-1.5 sm:gap-2 text-emerald-900 font-bold min-w-0">
+            <Truck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600 shrink-0" />
             {subtotal < 399 ? (
-              <span>
-                Add <strong>₹{399 - subtotal}</strong> more to unlock <strong>FREE Delivery</strong>!
+              <span className="truncate">
+                Add <strong>₹{399 - subtotal}</strong> for <strong>FREE Delivery</strong>
               </span>
             ) : (
-              <span>
-                <strong>FREE Delivery unlocked!</strong>{' '}
-                {discount > 0 ? `Saving ₹${discount} with ${appliedCoupon}.` : 'Ready for fast checkout.'}
+              <span className="truncate">
+                <strong>FREE Delivery!</strong>{' '}
+                {discount > 0 ? `Saving ₹${discount} (${appliedCoupon})` : 'Ready to checkout.'}
               </span>
             )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {subtotal < 399 && (
               <button
                 type="button"
                 onClick={() => handleCategorySelect('mocktails')}
-                className="text-[11px] font-extrabold text-amber-800 bg-amber-100 hover:bg-amber-200 px-2.5 py-1 rounded-lg transition"
+                className="hidden sm:inline-flex text-[11px] font-extrabold text-amber-800 bg-amber-100 hover:bg-amber-200 px-2.5 py-1 rounded-lg transition"
               >
                 + Add Cold Drink
               </button>
@@ -361,10 +387,10 @@ export const MenuPage: React.FC<MenuPageProps> = ({
             <button
               type="button"
               onClick={() => setIsCartOpen(true)}
-              className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-3 py-1.5 rounded-xl text-[11px] transition shadow-xs"
+              className="inline-flex items-center gap-1 sm:gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl text-[11px] transition shadow-xs"
             >
-              <ShoppingBag className="w-3.5 h-3.5" />
-              <span>View Cart ({totalItemsCount}) • ₹{subtotal}</span>
+              <ShoppingBag className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+              <span>Cart ({totalItemsCount}) • ₹{subtotal}</span>
               <ArrowRight className="w-3 h-3" />
             </button>
           </div>
@@ -372,8 +398,8 @@ export const MenuPage: React.FC<MenuPageProps> = ({
       )}
 
       {/* Category Filter Pills & Kebab Menu */}
-      <div className="relative flex items-center gap-2">
-        <div className="flex items-center gap-2 overflow-x-auto py-2 no-scrollbar scroll-smooth flex-1">
+      <div className="relative flex items-center gap-1.5 sm:gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto py-1 sm:py-2 no-scrollbar scroll-smooth flex-1">
           {displayCategories.map((cat) => {
             const isActive = selectedCategory === cat.id;
             return (
@@ -383,13 +409,13 @@ export const MenuPage: React.FC<MenuPageProps> = ({
                   categoryRefs.current[cat.id] = el;
                 }}
                 onClick={() => handleCategorySelect(cat.id)}
-                className={`flex items-center gap-2 px-5 py-3 rounded-2xl text-xs sm:text-sm font-bold whitespace-nowrap transition-all duration-200 shadow-sm shrink-0 ${
+                className={`flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 sm:px-5 sm:py-3 rounded-xl sm:rounded-2xl text-xs sm:text-sm font-bold whitespace-nowrap transition-all duration-200 shadow-xs shrink-0 ${
                   isActive
-                    ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-white shadow-md shadow-amber-500/25 scale-105 ring-2 ring-amber-400/40'
+                    ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-white shadow-sm sm:shadow-md shadow-amber-500/25 sm:scale-105 ring-1 sm:ring-2 ring-amber-400/40'
                     : 'bg-white text-slate-700 border border-amber-100 hover:bg-amber-50 hover:text-amber-800'
                 }`}
               >
-                <span className="text-base">{cat.icon}</span>
+                <span className="text-sm sm:text-base">{cat.icon}</span>
                 <span>{cat.name}</span>
               </button>
             );
@@ -404,13 +430,13 @@ export const MenuPage: React.FC<MenuPageProps> = ({
             aria-expanded={isKebabOpen}
             aria-haspopup="true"
             title="More Categories"
-            className={`flex items-center justify-center p-3 rounded-2xl border transition-all duration-200 shadow-sm ${
+            className={`flex items-center justify-center p-2 sm:p-3 rounded-xl sm:rounded-2xl border transition-all duration-200 shadow-xs ${
               isKebabOpen
                 ? 'bg-amber-500 text-white border-amber-500 shadow-md shadow-amber-500/20'
                 : 'bg-white text-slate-700 border-amber-100 hover:bg-amber-50 hover:text-amber-800 hover:border-amber-300'
             }`}
           >
-            <MoreVertical className="w-5 h-5" />
+            <MoreVertical className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
 
           {/* Kebab Dropdown List */}
@@ -458,57 +484,62 @@ export const MenuPage: React.FC<MenuPageProps> = ({
       </div>
 
       {/* Search & Filter Toolbar */}
-      <div className="bg-white p-4 rounded-3xl border border-amber-100 shadow-sm mt-4 flex flex-col md:flex-row items-center justify-between gap-4">
+      <div className="bg-white p-2.5 sm:p-4 rounded-2xl sm:rounded-3xl border border-amber-100 shadow-sm mt-2 sm:mt-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2 sm:gap-4">
         
-        {/* Search Input */}
-        <div className="relative w-full md:w-80">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search pizza, burger, mojito..."
-            className="w-full pl-10 pr-4 py-2.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-2xl focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 text-slate-800"
-          />
-          {searchQuery && (
-            <button
-              onClick={() => setSearchQuery('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600"
-            >
-              Clear
-            </button>
-          )}
+        {/* Search Input + Mobile Count */}
+        <div className="flex items-center gap-2 w-full md:w-80">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 sm:left-3.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search pizza, burger, mojito..."
+              className="w-full pl-8 sm:pl-10 pr-4 py-1.5 sm:py-2.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl sm:rounded-2xl focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 text-slate-800"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-slate-400 hover:text-slate-600"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          <span className="md:hidden shrink-0 text-[11px] font-bold text-amber-900 bg-amber-50 border border-amber-200/80 px-2.5 py-1.5 rounded-xl whitespace-nowrap">
+            {filteredProducts.length} items
+          </span>
         </div>
 
-        {/* Quick Craving + Veg / Non-Veg Filters */}
-        <div className="flex items-center gap-2 w-full md:w-auto justify-start md:justify-end flex-wrap">
+        {/* Quick Craving + Veg / Non-Veg Filters (single horizontal row on mobile) */}
+        <div className="flex items-center gap-1.5 sm:gap-2 w-full md:w-auto justify-start md:justify-end overflow-x-auto no-scrollbar sm:flex-wrap">
           <button
             type="button"
             onClick={() => setPopularOnly((p) => !p)}
-            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition ${
+            className={`flex items-center gap-1 sm:gap-1.5 px-2.5 py-1 sm:px-3 sm:py-2 rounded-lg sm:rounded-xl border text-[11px] sm:text-xs font-bold whitespace-nowrap shrink-0 transition ${
               popularOnly
                 ? 'bg-amber-500 border-amber-500 text-white shadow-xs'
                 : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-amber-50'
             }`}
           >
-            <Flame className="w-3.5 h-3.5" />
+            <Flame className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
             <span>Bestsellers</span>
           </button>
 
           <button
             type="button"
             onClick={() => setUnder199Only((p) => !p)}
-            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition ${
+            className={`flex items-center gap-1 sm:gap-1.5 px-2.5 py-1 sm:px-3 sm:py-2 rounded-lg sm:rounded-xl border text-[11px] sm:text-xs font-bold whitespace-nowrap shrink-0 transition ${
               under199Only
                 ? 'bg-purple-600 border-purple-600 text-white shadow-xs'
                 : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-purple-50'
             }`}
           >
-            <Zap className="w-3.5 h-3.5" />
+            <Zap className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
             <span>Under ₹199</span>
           </button>
 
-          <label className={`flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-bold cursor-pointer transition ${
+          <label className={`flex items-center gap-1.5 sm:gap-2 px-2.5 py-1 sm:px-3.5 sm:py-2 rounded-lg sm:rounded-xl border text-[11px] sm:text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition ${
             vegOnly ? 'bg-emerald-50 border-emerald-500 text-emerald-800 ring-1 ring-emerald-500' : 'bg-slate-50 border-slate-200 text-slate-600'
           }`}>
             <input
@@ -518,13 +549,13 @@ export const MenuPage: React.FC<MenuPageProps> = ({
                 setVegOnly(e.target.checked);
                 if (e.target.checked) setNonVegOnly(false);
               }}
-              className="w-3.5 h-3.5 rounded text-emerald-600 focus:ring-emerald-500"
+              className="w-3 h-3 sm:w-3.5 sm:h-3.5 rounded text-emerald-600 focus:ring-emerald-500"
             />
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block" />
+            <span className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-emerald-600 inline-block" />
             <span>Pure Veg</span>
           </label>
 
-          <label className={`flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-bold cursor-pointer transition ${
+          <label className={`flex items-center gap-1.5 sm:gap-2 px-2.5 py-1 sm:px-3.5 sm:py-2 rounded-lg sm:rounded-xl border text-[11px] sm:text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition ${
             nonVegOnly ? 'bg-red-50 border-red-500 text-red-800 ring-1 ring-red-500' : 'bg-slate-50 border-slate-200 text-slate-600'
           }`}>
             <input
@@ -534,13 +565,13 @@ export const MenuPage: React.FC<MenuPageProps> = ({
                 setNonVegOnly(e.target.checked);
                 if (e.target.checked) setVegOnly(false);
               }}
-              className="w-3.5 h-3.5 rounded text-red-600 focus:ring-red-500"
+              className="w-3 h-3 sm:w-3.5 sm:h-3.5 rounded text-red-600 focus:ring-red-500"
             />
-            <span className="w-2.5 h-2.5 rounded-full bg-red-600 inline-block" />
+            <span className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-red-600 inline-block" />
             <span>Non-Veg</span>
           </label>
 
-          <span className="text-xs font-semibold text-slate-500 ml-1">
+          <span className="hidden md:inline-block text-xs font-semibold text-slate-500 ml-1">
             Showing <strong className="text-slate-900">{filteredProducts.length}</strong> items
           </span>
         </div>
@@ -549,10 +580,10 @@ export const MenuPage: React.FC<MenuPageProps> = ({
 
       {/* 1-Click Value Combos Spotlight (single-line horizontal slider) */}
       {selectedCategory === 'all' && !searchQuery.trim() && !popularOnly && !under199Only && !vegOnly && !nonVegOnly && quickSpotlightItems.length > 0 && (
-        <div className="mt-4 bg-amber-50/70 border border-amber-200/80 rounded-3xl p-3.5 sm:p-5">
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="bg-red-600 text-white text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0">
+        <div className="mt-2.5 sm:mt-4 bg-amber-50/70 border border-amber-200/80 rounded-2xl sm:rounded-3xl p-2.5 sm:p-5">
+          <div className="flex items-center justify-between gap-2 mb-2 sm:mb-3">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+              <span className="bg-red-600 text-white text-[9px] sm:text-[10px] font-black uppercase px-2 py-0.5 sm:px-2.5 rounded-full whitespace-nowrap shrink-0">
                 Hot Deals
               </span>
               <h2 className="text-xs sm:text-base font-black text-slate-900 truncate">
@@ -579,17 +610,17 @@ export const MenuPage: React.FC<MenuPageProps> = ({
               <button
                 type="button"
                 onClick={() => handleCategorySelect('combos')}
-                className="text-xs font-bold text-amber-800 hover:underline flex items-center gap-1 whitespace-nowrap ml-1"
+                className="text-[11px] sm:text-xs font-bold text-amber-800 hover:underline flex items-center gap-0.5 sm:gap-1 whitespace-nowrap ml-1"
               >
                 <span>All Combos</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
               </button>
             </div>
           </div>
 
           <div
             ref={spotlightSliderRef}
-            className="flex items-stretch gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-smooth pb-1"
+            className="flex items-stretch gap-2 sm:gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-smooth pb-0.5 sm:pb-1"
           >
             {quickSpotlightItems.map((item) => {
               const savings = item.originalPrice ? item.originalPrice - item.price : 0;
@@ -599,20 +630,20 @@ export const MenuPage: React.FC<MenuPageProps> = ({
               return (
                 <div
                   key={`spot-${item.id}`}
-                  className="shrink-0 w-[265px] sm:w-[285px] snap-start bg-white rounded-2xl p-3 border border-amber-100 shadow-2xs flex items-center gap-3 justify-between"
+                  className="shrink-0 w-[215px] sm:w-[285px] snap-start bg-white rounded-xl sm:rounded-2xl p-2 sm:p-3 border border-amber-100 shadow-2xs flex items-center gap-2 sm:gap-3 justify-between"
                 >
                   <img
                     src={item.image}
                     alt={item.name}
-                    className="w-14 h-14 rounded-xl object-cover shrink-0 bg-amber-50"
+                    className="w-11 h-11 sm:w-14 sm:h-14 rounded-lg sm:rounded-xl object-cover shrink-0 bg-amber-50"
                     loading="lazy"
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-extrabold text-slate-900 truncate">{item.name}</p>
-                    <div className="flex items-center gap-1.5 mt-0.5 whitespace-nowrap">
-                      <span className="text-xs font-black text-amber-700">₹{item.price}</span>
+                    <p className="text-[11px] sm:text-xs font-extrabold text-slate-900 truncate">{item.name}</p>
+                    <div className="flex items-center gap-1 sm:gap-1.5 mt-0.5 whitespace-nowrap">
+                      <span className="text-[11px] sm:text-xs font-black text-amber-700">₹{item.price}</span>
                       {savings > 0 && (
-                        <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+                        <span className="text-[9px] sm:text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1 sm:px-1.5 py-0.5 rounded">
                           Save ₹{savings}
                         </span>
                       )}
@@ -621,7 +652,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({
                   <button
                     type="button"
                     onClick={() => addToCart(item)}
-                    className={`text-[11px] font-black px-3 py-2 rounded-xl shadow-xs active:scale-95 transition shrink-0 whitespace-nowrap ${
+                    className={`text-[10px] sm:text-[11px] font-black px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg sm:rounded-xl shadow-xs active:scale-95 transition shrink-0 whitespace-nowrap ${
                       spotQty > 0
                         ? 'bg-amber-100 text-amber-900 border border-amber-300 hover:bg-amber-200'
                         : 'bg-amber-500 hover:bg-amber-600 text-white'
@@ -636,17 +667,87 @@ export const MenuPage: React.FC<MenuPageProps> = ({
         </div>
       )}
 
-      {/* Food Cards Grid */}
+      {/* Food Cards: Horizontal Scrollers / Compact Rows on Mobile, Grid on Desktop */}
       {filteredProducts.length > 0 ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 sm:gap-7 mt-8">
-          {filteredProducts.map((product) => (
-            <FoodCard
-              key={product.id}
-              product={product}
-              onCustomize={onCustomizeProduct}
-            />
-          ))}
-        </div>
+        <>
+          {/* Mobile View (< sm) */}
+          <div className="sm:hidden mt-3 space-y-4">
+            {mobileCategorySections.length > 0 ? (
+              mobileCategorySections.map((section) => (
+                <section key={section.id} className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 px-0.5">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-base">{section.icon}</span>
+                      <h3 className="text-sm font-black text-slate-900 truncate">
+                        {section.name}
+                      </h3>
+                      <span className="text-[10px] font-bold text-amber-900 bg-amber-100 px-1.5 py-0.5 rounded-full">
+                        {section.items.length}
+                      </span>
+                    </div>
+                    {section.id !== 'other' && (
+                      <button
+                        type="button"
+                        onClick={() => handleCategorySelect(section.id as CategoryType)}
+                        className="text-[11px] font-bold text-amber-800 hover:underline flex items-center gap-0.5 shrink-0"
+                      >
+                        <span>See all</span>
+                        <ArrowRight className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-stretch gap-2.5 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-1">
+                    {section.items.map((product) => (
+                      <FoodCard
+                        key={product.id}
+                        product={product}
+                        onCustomize={onCustomizeProduct}
+                        variant="mobileScroller"
+                      />
+                    ))}
+                  </div>
+                </section>
+              ))
+            ) : (
+              <div className="space-y-2.5">
+                {selectedCategory !== 'all' && (
+                  <div className="flex items-center justify-between px-0.5">
+                    <button
+                      type="button"
+                      onClick={() => handleCategorySelect('all')}
+                      className="inline-flex items-center gap-1 text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-xl"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                      <span>All Menu</span>
+                    </button>
+                    <span className="text-[11px] font-semibold text-slate-500">
+                      {filteredProducts.length} items
+                    </span>
+                  </div>
+                )}
+                {filteredProducts.map((product) => (
+                  <FoodCard
+                    key={product.id}
+                    product={product}
+                    onCustomize={onCustomizeProduct}
+                    variant="mobileCompact"
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Desktop / Tablet Grid (>= sm) */}
+          <div className="hidden sm:grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 sm:gap-7 mt-8">
+            {filteredProducts.map((product) => (
+              <FoodCard
+                key={product.id}
+                product={product}
+                onCustomize={onCustomizeProduct}
+              />
+            ))}
+          </div>
+        </>
       ) : (
         <div className="text-center py-20 bg-white rounded-3xl border border-amber-100 shadow-sm mt-8">
           <p className="text-5xl mb-3">🔍</p>

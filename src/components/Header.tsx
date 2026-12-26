@@ -23,6 +23,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useSettings } from '../context/SettingsContext';
+import { HeaderLocationBar } from './HeaderLocationBar';
 
 export const Header: React.FC = () => {
   const { user, isAuthenticated, isAdmin, logout, openAuthModal, openProfileModal } = useAuth();
@@ -111,37 +112,7 @@ export const Header: React.FC = () => {
   return (
     <>
       <header className="sticky top-0 z-40 bg-white/98 backdrop-blur-md border-b border-amber-100/90 shadow-xs transition-all">
-        {/* 1. Top Announcement Bar (Hidden on Mobile View) */}
-        <div className="hidden md:block bg-gradient-to-r from-amber-700 via-amber-600 to-red-600 text-white text-[11px] sm:text-xs font-medium py-1 sm:py-1.5 px-3 sm:px-6">
-          <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
-            <div className="flex items-center gap-3 sm:gap-4 overflow-hidden text-ellipsis whitespace-nowrap">
-              <span className="flex items-center gap-1.5 shrink-0">
-                <Phone className="w-3.5 h-3.5 text-amber-200 shrink-0" />
-                <span className="hidden xs:inline">Order:</span>
-                <a href={`tel:${settings.phone}`} className="font-bold underline hover:text-amber-200">{settings.phone}</a>
-              </span>
-              <span className="hidden md:flex items-center gap-1.5">
-                <Mail className="w-3.5 h-3.5 text-amber-200 shrink-0" />
-                <a href={`mailto:${settings.email}`} className="hover:text-amber-200">{settings.email}</a>
-              </span>
-              <span className="hidden xl:flex items-center gap-1.5 bg-black/20 px-2 py-0.5 rounded-full">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
-                <span>FSSAI Lic:</span>
-                <span className="font-mono font-bold tracking-wide">{settings.fssaiLicense}</span>
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2 ml-auto shrink-0">
-              <Link 
-                to="/parties"
-                className="flex items-center gap-1 bg-amber-400 hover:bg-amber-300 text-amber-950 px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-bold transition transform hover:scale-105 shadow-xs whitespace-nowrap"
-              >
-                <PartyPopper className="w-3.5 h-3.5 shrink-0" />
-                <span>Bulk &amp; Parties <span className="font-extrabold text-red-700">(20% OFF)</span></span>
-              </Link>
-            </div>
-          </div>
-        </div>
+        <HeaderLocationBar />
 
         {/* 2. Main Navigation Bar with Fixed Logo */}
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">

@@ -62,10 +62,42 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [phone, setPhone] = useState(user?.phone || '');
   const [email, setEmail] = useState(user?.email || '');
   const [address, setAddress] = useState(user?.address || '');
-  const [pincode, setPincode] = useState('');
-  const [city, setCity] = useState('Port Blair');
-  const [stateName, setStateName] = useState('Andaman & Nicobar Islands');
+  const [pincode, setPincode] = useState(() => {
+    try {
+      const saved = localStorage.getItem('mrbun_detected_location');
+      return saved ? JSON.parse(saved)?.pincode || '' : '';
+    } catch {
+      return '';
+    }
+  });
+  const [city, setCity] = useState(() => {
+    try {
+      const saved = localStorage.getItem('mrbun_detected_location');
+      return (saved && JSON.parse(saved)?.city) || 'Port Blair';
+    } catch {
+      return 'Port Blair';
+    }
+  });
+  const [stateName, setStateName] = useState(() => {
+    try {
+      const saved = localStorage.getItem('mrbun_detected_location');
+      return (saved && JSON.parse(saved)?.state) || 'Andaman & Nicobar Islands';
+    } catch {
+      return 'Andaman & Nicobar Islands';
+    }
+  });
   const [deliveryZones, setDeliveryZones] = useState<any[]>([]);
+
+  useEffect(() => {
+    const syncDetected = (e: Event) => {
+      const detail = (e as CustomEvent<any>).detail;
+      if (detail?.pincode) setPincode(detail.pincode);
+      if (detail?.city) setCity(detail.city);
+      if (detail?.state) setStateName(detail.state);
+    };
+    window.addEventListener('mrbun-location-changed', syncDetected);
+    return () => window.removeEventListener('mrbun-location-changed', syncDetected);
+  }, []);
 
   useEffect(() => {
     fetch('/api/delivery-zones')

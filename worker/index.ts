@@ -821,6 +821,18 @@ export default {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
 
+    // 0. AUTO-DETECT LOCATION PIN CODE FROM CLOUDFLARE EDGE METADATA
+    if (url.pathname === '/api/location/detect' && request.method === 'GET') {
+      const cf = (request as any).cf || {};
+      return jsonResponse({
+        success: true,
+        pincode: cf.postalCode ? String(cf.postalCode).replace(/\D/g, '').slice(0, 6) : '',
+        city: cf.city ? String(cf.city) : '',
+        region: cf.region ? String(cf.region) : '',
+        country: cf.country ? String(cf.country) : '',
+      });
+    }
+
     // 0. Health check endpoint
     if (url.pathname === '/api/health') {
       return jsonResponse({
