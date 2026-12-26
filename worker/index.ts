@@ -490,245 +490,261 @@ const DEFAULT_CATEGORIES = [
   { id: 'combos', name: 'Feast Combos', icon: '🎉', tag: 'Save up to ₹150', description: 'Party boxes for gamers, friends & family get-togethers', orderIndex: 6, isActive: true }
 ];
 
-// Helper to ensure D1 tables exist
+// Helper to ensure D1 tables exist (runs each DDL statement individually for D1 reliability)
+const WORKER_TABLE_SCHEMAS: string[] = [
+  `CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT)`,
+  `CREATE TABLE IF NOT EXISTS store_settings (
+    id TEXT PRIMARY KEY,
+    brand_name TEXT NOT NULL,
+    tagline TEXT NOT NULL,
+    logo_url TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    email TEXT NOT NULL,
+    address TEXT,
+    about_story TEXT,
+    about_hero_title TEXT,
+    about_hero_description TEXT,
+    fssai_license TEXT NOT NULL,
+    payment_options_json TEXT NOT NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS franchise_models (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    badge TEXT,
+    area TEXT NOT NULL,
+    investment TEXT NOT NULL,
+    roi TEXT NOT NULL,
+    description TEXT NOT NULL,
+    highlights_json TEXT NOT NULL,
+    order_index INTEGER DEFAULT 0,
+    is_active INTEGER DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS categories (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    icon TEXT DEFAULT '',
+    tag TEXT,
+    description TEXT,
+    order_index INTEGER DEFAULT 0,
+    is_active INTEGER DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS products (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    category TEXT NOT NULL,
+    description TEXT,
+    price REAL NOT NULL,
+    original_price REAL,
+    is_veg INTEGER DEFAULT 1,
+    spicy_level INTEGER DEFAULT 1,
+    rating REAL DEFAULT 4.8,
+    reviews_count INTEGER DEFAULT 12,
+    image TEXT NOT NULL,
+    is_popular INTEGER DEFAULT 0,
+    is_new INTEGER DEFAULT 1,
+    tags TEXT,
+    options_json TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS customization_presets (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    options_json TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS expenses (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    department TEXT NOT NULL,
+    amount REAL NOT NULL,
+    expense_date TEXT NOT NULL,
+    notes TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS pending_approvals (
+    id TEXT PRIMARY KEY,
+    entity_type TEXT NOT NULL,
+    action TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    submitted_by_id TEXT,
+    submitted_by_name TEXT,
+    submitted_by_role TEXT,
+    status TEXT DEFAULT 'pending',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS offers (
+    id TEXT PRIMARY KEY,
+    code TEXT UNIQUE NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT,
+    discount_type TEXT NOT NULL,
+    discount_value REAL NOT NULL,
+    min_order_amount REAL DEFAULT 0,
+    max_discount REAL,
+    is_active INTEGER DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS outlets (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL,
+    address TEXT NOT NULL,
+    landmark TEXT,
+    phone TEXT NOT NULL,
+    timings TEXT NOT NULL,
+    status TEXT NOT NULL,
+    image TEXT NOT NULL,
+    features_json TEXT,
+    seating_capacity TEXT,
+    is_flagship INTEGER DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS orders (
+    id TEXT PRIMARY KEY,
+    user_id TEXT,
+    customer_name TEXT NOT NULL,
+    customer_email TEXT NOT NULL,
+    customer_phone TEXT NOT NULL,
+    delivery_type TEXT DEFAULT 'delivery',
+    delivery_address TEXT NOT NULL,
+    items_json TEXT NOT NULL,
+    subtotal REAL NOT NULL,
+    discount REAL DEFAULT 0,
+    tax REAL NOT NULL,
+    delivery_fee REAL DEFAULT 0,
+    total_amount REAL NOT NULL,
+    payment_method TEXT DEFAULT 'upi',
+    payment_status TEXT DEFAULT 'pending',
+    order_status TEXT DEFAULT 'pending',
+    order_notes TEXT,
+    fssai_license TEXT DEFAULT '22926112000173',
+    admin_notification_json TEXT,
+    customer_confirmation_json TEXT,
+    approved_at TEXT,
+    approved_by TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS party_orders (
+    id TEXT PRIMARY KEY,
+    user_id TEXT,
+    full_name TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    email TEXT NOT NULL,
+    event_type TEXT NOT NULL,
+    guest_count INTEGER NOT NULL,
+    event_date TEXT NOT NULL,
+    event_time TEXT NOT NULL,
+    venue_address TEXT NOT NULL,
+    package_selected TEXT,
+    customized_items_json TEXT,
+    budget_estimate REAL NOT NULL,
+    payment_method TEXT DEFAULT 'online',
+    payment_status TEXT DEFAULT 'pending',
+    special_notes TEXT,
+    status TEXT DEFAULT 'pending',
+    admin_notification_json TEXT,
+    customer_confirmation_json TEXT,
+    approved_at TEXT,
+    approved_by TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS party_packages (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    tagline TEXT NOT NULL,
+    min_guests INTEGER DEFAULT 10,
+    price REAL NOT NULL,
+    price_type TEXT DEFAULT 'per_plate',
+    badge TEXT,
+    image TEXT NOT NULL,
+    includes_json TEXT NOT NULL,
+    recommended_for TEXT,
+    popular_items_json TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    email TEXT UNIQUE NOT NULL,
+    phone TEXT,
+    password_hash TEXT NOT NULL,
+    address TEXT,
+    role TEXT DEFAULT 'customer',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS franchise_applications (
+    id TEXT PRIMARY KEY,
+    full_name TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    email TEXT,
+    city TEXT NOT NULL,
+    state TEXT,
+    model_interested TEXT NOT NULL,
+    investment_budget TEXT,
+    has_property TEXT,
+    property_area TEXT,
+    prior_experience TEXT,
+    status TEXT DEFAULT 'new_inquiry',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS otp_verifications (
+    id TEXT PRIMARY KEY,
+    phone TEXT NOT NULL,
+    otp TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    verified INTEGER DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS contact_messages (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    email TEXT,
+    subject TEXT NOT NULL,
+    message TEXT NOT NULL,
+    sent_to_email TEXT DEFAULT 'contact@mrbun.in',
+    status TEXT DEFAULT 'new',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`
+];
+
 async function ensureTables(db: any) {
   if (!db) return;
   try {
-    await db.exec(`
-      CREATE TABLE IF NOT EXISTS store_settings (
-        id TEXT PRIMARY KEY,
-        brand_name TEXT NOT NULL,
-        tagline TEXT NOT NULL,
-        logo_url TEXT NOT NULL,
-        phone TEXT NOT NULL,
-        email TEXT NOT NULL,
-        address TEXT,
-        about_story TEXT,
-        about_hero_title TEXT,
-        about_hero_description TEXT,
-        fssai_license TEXT NOT NULL,
-        payment_options_json TEXT NOT NULL,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE TABLE IF NOT EXISTS franchise_models (
-        id TEXT PRIMARY KEY,
-        title TEXT NOT NULL,
-        badge TEXT,
-        area TEXT NOT NULL,
-        investment TEXT NOT NULL,
-        roi TEXT NOT NULL,
-        description TEXT NOT NULL,
-        highlights_json TEXT NOT NULL,
-        order_index INTEGER DEFAULT 0,
-        is_active INTEGER DEFAULT 1,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE TABLE IF NOT EXISTS categories (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        icon TEXT DEFAULT '🍽️',
-        tag TEXT,
-        description TEXT,
-        order_index INTEGER DEFAULT 0,
-        is_active INTEGER DEFAULT 1,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE TABLE IF NOT EXISTS products (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        category TEXT NOT NULL,
-        description TEXT,
-        price REAL NOT NULL,
-        original_price REAL,
-        is_veg INTEGER DEFAULT 1,
-        spicy_level INTEGER DEFAULT 1,
-        rating REAL DEFAULT 4.8,
-        reviews_count INTEGER DEFAULT 12,
-        image TEXT NOT NULL,
-        is_popular INTEGER DEFAULT 0,
-        is_new INTEGER DEFAULT 1,
-        tags TEXT,
-        options_json TEXT,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE TABLE IF NOT EXISTS customization_presets (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        options_json TEXT NOT NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE TABLE IF NOT EXISTS expenses (
-        id TEXT PRIMARY KEY,
-        title TEXT NOT NULL,
-        department TEXT NOT NULL,
-        amount REAL NOT NULL,
-        expense_date TEXT NOT NULL,
-        notes TEXT,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE TABLE IF NOT EXISTS pending_approvals (
-        id TEXT PRIMARY KEY,
-        entity_type TEXT NOT NULL,
-        action TEXT NOT NULL,
-        entity_id TEXT NOT NULL,
-        title TEXT NOT NULL,
-        payload_json TEXT NOT NULL,
-        submitted_by_id TEXT,
-        submitted_by_name TEXT,
-        submitted_by_role TEXT,
-        status TEXT DEFAULT 'pending',
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE TABLE IF NOT EXISTS offers (
-        id TEXT PRIMARY KEY,
-        code TEXT UNIQUE NOT NULL,
-        title TEXT NOT NULL,
-        description TEXT,
-        discount_type TEXT NOT NULL,
-        discount_value REAL NOT NULL,
-        min_order_amount REAL DEFAULT 0,
-        max_discount REAL,
-        is_active INTEGER DEFAULT 1,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE TABLE IF NOT EXISTS outlets (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        type TEXT NOT NULL,
-        address TEXT NOT NULL,
-        landmark TEXT,
-        phone TEXT NOT NULL,
-        timings TEXT NOT NULL,
-        status TEXT NOT NULL,
-        image TEXT NOT NULL,
-        features_json TEXT,
-        seating_capacity TEXT,
-        is_flagship INTEGER DEFAULT 0,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE TABLE IF NOT EXISTS orders (
-        id TEXT PRIMARY KEY,
-        user_id TEXT,
-        customer_name TEXT NOT NULL,
-        customer_email TEXT NOT NULL,
-        customer_phone TEXT NOT NULL,
-        delivery_type TEXT DEFAULT 'delivery',
-        delivery_address TEXT NOT NULL,
-        items_json TEXT NOT NULL,
-        subtotal REAL NOT NULL,
-        discount REAL DEFAULT 0,
-        tax REAL NOT NULL,
-        delivery_fee REAL DEFAULT 0,
-        total_amount REAL NOT NULL,
-        payment_method TEXT DEFAULT 'upi',
-        payment_status TEXT DEFAULT 'pending',
-        order_status TEXT DEFAULT 'pending',
-        order_notes TEXT,
-        fssai_license TEXT DEFAULT '22926112000173',
-        admin_notification_json TEXT,
-        customer_confirmation_json TEXT,
-        approved_at TEXT,
-        approved_by TEXT,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE TABLE IF NOT EXISTS party_orders (
-        id TEXT PRIMARY KEY,
-        user_id TEXT,
-        full_name TEXT NOT NULL,
-        phone TEXT NOT NULL,
-        email TEXT NOT NULL,
-        event_type TEXT NOT NULL,
-        guest_count INTEGER NOT NULL,
-        event_date TEXT NOT NULL,
-        event_time TEXT NOT NULL,
-        venue_address TEXT NOT NULL,
-        package_selected TEXT,
-        customized_items_json TEXT,
-        budget_estimate REAL NOT NULL,
-        payment_method TEXT DEFAULT 'online',
-        payment_status TEXT DEFAULT 'pending',
-        special_notes TEXT,
-        status TEXT DEFAULT 'pending',
-        admin_notification_json TEXT,
-        customer_confirmation_json TEXT,
-        approved_at TEXT,
-        approved_by TEXT,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE TABLE IF NOT EXISTS party_packages (
-        id TEXT PRIMARY KEY,
-        title TEXT NOT NULL,
-        tagline TEXT NOT NULL,
-        min_guests INTEGER DEFAULT 10,
-        price REAL NOT NULL,
-        price_type TEXT DEFAULT 'per_plate',
-        badge TEXT,
-        image TEXT NOT NULL,
-        includes_json TEXT NOT NULL,
-        recommended_for TEXT,
-        popular_items_json TEXT,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE TABLE IF NOT EXISTS users (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        email TEXT UNIQUE NOT NULL,
-        phone TEXT,
-        password_hash TEXT NOT NULL,
-        address TEXT,
-        role TEXT DEFAULT 'customer',
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE TABLE IF NOT EXISTS franchise_applications (
-        id TEXT PRIMARY KEY,
-        full_name TEXT NOT NULL,
-        phone TEXT NOT NULL,
-        email TEXT,
-        city TEXT NOT NULL,
-        state TEXT,
-        model_interested TEXT NOT NULL,
-        investment_budget TEXT,
-        has_property TEXT,
-        property_area TEXT,
-        prior_experience TEXT,
-        status TEXT DEFAULT 'new_inquiry',
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE TABLE IF NOT EXISTS otp_verifications (
-        id TEXT PRIMARY KEY,
-        phone TEXT NOT NULL,
-        otp TEXT NOT NULL,
-        expires_at INTEGER NOT NULL,
-        verified INTEGER DEFAULT 0,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE TABLE IF NOT EXISTS contact_messages (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        phone TEXT NOT NULL,
-        email TEXT,
-        subject TEXT NOT NULL,
-        message TEXT NOT NULL,
-        sent_to_email TEXT DEFAULT 'contact@mrbun.in',
-        status TEXT DEFAULT 'new',
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      );
-    `);
+    for (const stmt of WORKER_TABLE_SCHEMAS) {
+      try {
+        await db.prepare(stmt).run();
+      } catch (stmtErr) {
+        console.error('Error creating table:', stmtErr);
+      }
+    }
 
-    // Safe column migrations for existing store_settings table
-    try { await db.exec('ALTER TABLE store_settings ADD COLUMN address TEXT;'); } catch {}
-    try { await db.exec('ALTER TABLE store_settings ADD COLUMN about_story TEXT;'); } catch {}
-    try { await db.exec('ALTER TABLE store_settings ADD COLUMN about_hero_title TEXT;'); } catch {}
-    try { await db.exec('ALTER TABLE store_settings ADD COLUMN about_hero_description TEXT;'); } catch {}
-    try { await db.exec('ALTER TABLE store_settings ADD COLUMN msg91_auth_key TEXT;'); } catch {}
-    try { await db.exec('ALTER TABLE store_settings ADD COLUMN msg91_template_id TEXT;'); } catch {}
-    try { await db.exec('ALTER TABLE store_settings ADD COLUMN msg91_widget_id TEXT;'); } catch {}
-    try { await db.exec('ALTER TABLE store_settings ADD COLUMN msg91_token_auth TEXT;'); } catch {}
-    try { await db.exec('ALTER TABLE store_settings ADD COLUMN require_otp_verification INTEGER DEFAULT 1;'); } catch {}
-    try { await db.exec('ALTER TABLE users ADD COLUMN avatar_url TEXT;'); } catch {}
-    try { await db.exec('ALTER TABLE users ADD COLUMN assigned_outlet TEXT;'); } catch {}
-    try { await db.exec('ALTER TABLE users ADD COLUMN status TEXT DEFAULT "active";'); } catch {}
-    try { await db.exec("UPDATE store_settings SET brand_name = 'Mr Bun & Brew' WHERE id = 'default' AND brand_name = 'Mr Bun';"); } catch {}
+    // Safe column migrations for existing tables
+    const alterStatements = [
+      'ALTER TABLE store_settings ADD COLUMN address TEXT',
+      'ALTER TABLE store_settings ADD COLUMN about_story TEXT',
+      'ALTER TABLE store_settings ADD COLUMN about_hero_title TEXT',
+      'ALTER TABLE store_settings ADD COLUMN about_hero_description TEXT',
+      'ALTER TABLE store_settings ADD COLUMN msg91_auth_key TEXT',
+      'ALTER TABLE store_settings ADD COLUMN msg91_template_id TEXT',
+      'ALTER TABLE store_settings ADD COLUMN msg91_widget_id TEXT',
+      'ALTER TABLE store_settings ADD COLUMN msg91_token_auth TEXT',
+      'ALTER TABLE store_settings ADD COLUMN require_otp_verification INTEGER DEFAULT 1',
+      'ALTER TABLE users ADD COLUMN avatar_url TEXT',
+      'ALTER TABLE users ADD COLUMN assigned_outlet TEXT',
+      'ALTER TABLE users ADD COLUMN status TEXT DEFAULT "active"',
+      "UPDATE store_settings SET brand_name = 'Mr Bun & Brew' WHERE id = 'default' AND brand_name = 'Mr Bun'",
+    ];
+    for (const sql of alterStatements) {
+      try {
+        await db.prepare(sql).run();
+      } catch {}
+    }
 
     // Seed master administrator account if it does not exist (with PBKDF2 hashed password)
     try {
@@ -1672,6 +1688,21 @@ export default {
 
       const seedDefaultCategoriesIfEmpty = async () => {
         if (!env.DB) return;
+        await env.DB.prepare('CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT)').run();
+        await env.DB.prepare(`
+          CREATE TABLE IF NOT EXISTS categories (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            icon TEXT DEFAULT '',
+            tag TEXT,
+            description TEXT,
+            order_index INTEGER DEFAULT 0,
+            is_active INTEGER DEFAULT 1,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          )
+        `).run();
+        const seededFlag: any = await env.DB.prepare('SELECT value FROM app_meta WHERE key = "categories_seeded" LIMIT 1').first();
+        if (seededFlag) return;
         const countRow: any = await env.DB.prepare('SELECT COUNT(*) as cnt FROM categories').first();
         if (!countRow || Number(countRow.cnt) === 0) {
           for (const cat of DEFAULT_CATEGORIES) {
@@ -1689,7 +1720,7 @@ export default {
             ).run();
           }
         }
-        await env.DB.prepare('INSERT OR REPLACE INTO app_meta (key, value) VALUES ("outlets_seeded", "1")').run();
+        await env.DB.prepare('INSERT OR REPLACE INTO app_meta (key, value) VALUES ("categories_seeded", "1")').run();
       };
 
       if (request.method === 'GET') {
@@ -3119,6 +3150,9 @@ export default {
 
       const seedDefaultPackagesIfEmpty = async () => {
         if (!env.DB) return;
+        await env.DB.prepare('CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT)').run();
+        const seededFlag: any = await env.DB.prepare('SELECT value FROM app_meta WHERE key = "packages_seeded" LIMIT 1').first();
+        if (seededFlag) return;
         const countRow: any = await env.DB.prepare('SELECT COUNT(*) as cnt FROM party_packages').first();
         if (!countRow || Number(countRow.cnt) === 0) {
           for (const defPkg of DEFAULT_PACKAGES) {
@@ -3142,7 +3176,7 @@ export default {
             ).run();
           }
         }
-        await env.DB.prepare('INSERT OR REPLACE INTO app_meta (key, value) VALUES ("outlets_seeded", "1")').run();
+        await env.DB.prepare('INSERT OR REPLACE INTO app_meta (key, value) VALUES ("packages_seeded", "1")').run();
       };
 
       if (request.method === 'GET') {
