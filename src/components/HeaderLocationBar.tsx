@@ -273,10 +273,32 @@ export const HeaderLocationBar: React.FC = () => {
       {/* 1. Top Location Pin Code & Announcement Bar (Visible on Mobile & Desktop) */}
       <div className="bg-gradient-to-r from-amber-700 via-amber-600 to-red-600 text-white text-[11px] sm:text-xs font-medium py-1.5 px-3 sm:px-6">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-2">
+          {/* Left: Contact & FSSAI Trust Info */}
           <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+            <span className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+              <Phone className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-200 shrink-0" />
+              <a href={`tel:${settings.phone}`} className="font-bold underline hover:text-amber-200">
+                {settings.phone}
+              </a>
+            </span>
+            <span className="hidden lg:flex items-center gap-1.5 shrink-0">
+              <Mail className="w-3.5 h-3.5 text-amber-200 shrink-0" />
+              <a href={`mailto:${settings.email}`} className="hover:text-amber-200">
+                {settings.email}
+              </a>
+            </span>
+            <span className="hidden xl:flex items-center gap-1.5 bg-black/20 px-2 py-0.5 rounded-full shrink-0">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+              <span>FSSAI Lic:</span>
+              <span className="font-mono font-bold tracking-wide">{settings.fssaiLicense}</span>
+            </span>
+          </div>
+
+          {/* Right Top: Area Pin Code Detector + Bulk & Parties */}
+          <div className="flex items-center gap-2 ml-auto shrink-0">
             <div className="relative" ref={pickerRef}>
               {/* Compact Location Pill */}
-              <div className="flex items-center gap-1.5 min-w-0">
+              <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
                 <button
                   type="button"
                   onClick={() => {
@@ -284,7 +306,7 @@ export const HeaderLocationBar: React.FC = () => {
                     setManualInput(locationState?.pincode || '');
                     setIsPickerOpen((prev) => !prev);
                   }}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition max-w-full min-w-0 ${
+                  className={`inline-flex items-center gap-1 sm:gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition max-w-[190px] sm:max-w-[260px] min-w-0 ${
                     isNonDeliverable
                       ? 'bg-red-900/90 hover:bg-red-900 border-red-300/70 text-white'
                       : matchedZone
@@ -313,7 +335,7 @@ export const HeaderLocationBar: React.FC = () => {
                       ) : null}
                     </span>
                   ) : (
-                    <span className="truncate">Detect Area Pin Code</span>
+                    <span className="truncate">Detect Pin Code</span>
                   )}
 
                   <ChevronDown className="w-3 h-3 opacity-80 shrink-0" />
@@ -336,9 +358,9 @@ export const HeaderLocationBar: React.FC = () => {
                 </button>
               </div>
 
-              {/* Location Picker Popover */}
+              {/* Location Picker Popover (Right-aligned so it stays inside viewport) */}
               {isPickerOpen && (
-                <div className="absolute left-0 top-full mt-2 w-72 sm:w-80 bg-white text-slate-900 rounded-2xl shadow-2xl border border-amber-200 p-4 z-50 space-y-3 animate-in fade-in zoom-in-95">
+                <div className="absolute right-0 top-full mt-2 w-72 sm:w-80 bg-white text-slate-900 rounded-2xl shadow-2xl border border-amber-200 p-4 z-50 space-y-3 animate-in fade-in zoom-in-95">
                   <div className="flex items-center justify-between">
                     <h3 className="text-xs font-black text-slate-900 uppercase tracking-wide flex items-center gap-1.5">
                       <MapPin className="w-3.5 h-3.5 text-amber-600" />
@@ -415,65 +437,13 @@ export const HeaderLocationBar: React.FC = () => {
                       )}
                     </div>
                   )}
-
-                  {zones.length > 0 && (
-                    <div className="space-y-1.5 pt-1 border-t border-slate-100">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        Deliverable Areas
-                      </p>
-                      <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
-                        {zones.map((z) => (
-                          <button
-                            key={z.id}
-                            type="button"
-                            onClick={() => {
-                              saveLocation({
-                                pincode: z.pincode,
-                                area: z.area_name,
-                                city: 'Port Blair',
-                                source: 'manual',
-                              });
-                              setIsPickerOpen(false);
-                            }}
-                            className={`text-[10px] font-bold px-2 py-1 rounded-lg border transition ${
-                              locationState?.pincode === z.pincode
-                                ? 'bg-emerald-600 text-white border-emerald-600'
-                                : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-200'
-                            }`}
-                          >
-                            <span className="font-mono">{z.pincode}</span> · {z.area_name}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
                 </div>
               )}
             </div>
 
-            <span className="hidden md:flex items-center gap-1.5 shrink-0">
-              <Phone className="w-3.5 h-3.5 text-amber-200 shrink-0" />
-              <a href={`tel:${settings.phone}`} className="font-bold underline hover:text-amber-200">
-                {settings.phone}
-              </a>
-            </span>
-            <span className="hidden lg:flex items-center gap-1.5 shrink-0">
-              <Mail className="w-3.5 h-3.5 text-amber-200 shrink-0" />
-              <a href={`mailto:${settings.email}`} className="hover:text-amber-200">
-                {settings.email}
-              </a>
-            </span>
-            <span className="hidden xl:flex items-center gap-1.5 bg-black/20 px-2 py-0.5 rounded-full shrink-0">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
-              <span>FSSAI Lic:</span>
-              <span className="font-mono font-bold tracking-wide">{settings.fssaiLicense}</span>
-            </span>
-          </div>
-
-          <div className="hidden md:flex items-center gap-2 ml-auto shrink-0">
             <Link
               to="/parties"
-              className="flex items-center gap-1 bg-amber-400 hover:bg-amber-300 text-amber-950 px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-bold transition transform hover:scale-105 shadow-xs whitespace-nowrap"
+              className="hidden md:flex items-center gap-1 bg-amber-400 hover:bg-amber-300 text-amber-950 px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-bold transition transform hover:scale-105 shadow-xs whitespace-nowrap"
             >
               <PartyPopper className="w-3.5 h-3.5 shrink-0" />
               <span>
