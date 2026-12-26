@@ -57,12 +57,18 @@ import {
   Utensils,
   Store,
   MoreVertical,
-  MessageSquare
+  MessageSquare,
+  ArrowUp,
+  ArrowDown,
+  ArrowLeft,
+  ArrowLeftRight,
+  ListOrdered
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { useDialog } from '../context/DialogContext';
 import { dbService, DEFAULT_STORE_SETTINGS } from '../services/db';
+import { sortMenuProducts } from '../utils/menuSort';
 import { 
   Order, 
   PartyOrderBooking, 
@@ -70,6 +76,7 @@ import {
   Product, 
   CategoryItem,
   CategoryType, 
+  MenuSortMode,
   StoreOffer, 
   Outlet, 
   StoreSettings,
@@ -91,9 +98,11 @@ export const AdminPage: React.FC = () => {
     categories,
     saveCategory,
     deleteCategory,
+    reorderCategories,
     products, 
     saveProduct, 
     deleteProduct, 
+    reorderProducts,
     syncDefaultMenu,
     offers, 
     saveOffer, 
@@ -178,6 +187,8 @@ export const AdminPage: React.FC = () => {
   const [isSavingBrand, setIsSavingBrand] = useState(false);
   const [isSavingPayment, setIsSavingPayment] = useState(false);
   const [isSyncingMenu, setIsSyncingMenu] = useState(false);
+  const [isSavingOrder, setIsSavingOrder] = useState(false);
+  const [swapSourceId, setSwapSourceId] = useState<string | null>(null);
   const [deletingOrderId, setDeletingOrderId] = useState<string | null>(null);
 
   // Category Form Modal State
@@ -766,6 +777,7 @@ export const AdminPage: React.FC = () => {
       image: productForm.image || 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=800&q=80',
       isPopular: !!productForm.isPopular,
       isNew: !!productForm.isNew,
+      orderIndex: editingProduct ? (editingProduct.orderIndex ?? 0) : (products.length + 1),
       tags: tagsArray,
       options: productForm.options
     };
@@ -801,6 +813,99 @@ export const AdminPage: React.FC = () => {
     } finally {
       setIsSyncingMenu(false);
     }
+  };
+
+  // --- STOREFRONT MENU DISPLAY ORDER & SWAP HANDLERS ---
+  const sortedCategories = [...categories].sort(
+    (a, b) => (a.orderIndex ?? 999) - (b.orderIndex ?? 999)
+  );
+
+  const orderedProductsForAdmin = sortMenuProducts(products, sortedCategories, {
+    sortMode: settings.menuSortMode || 'custom',
+    groupByCategory: Boolean(settings.menuGroupByCategory),
+  });
+
+  const handleChangeMenuSortRule = async (
+    nextSortMode: MenuSortMode,
+    nextGroupByCategory: boolean
+  ) => {
+    setIsSavingOrder(true);
+    try {
+      await updateSettings({
+        menuSortMode: nextSortMode,
+        menuGroupByCategory: nextGroupByCategory,
+      });
+      showNotification('Menu display order preference updated for customers!');
+    } catch (err: any) {
+      await showAlert(err?.message || 'Failed to update menu display order preference.');
+    } finally {
+      setIsSavingOrder(false);
+    }
+  };
+
+  const handleMoveCategory = async (catId: string, direction: -1 | 1) => {
+    const idx = sortedCategories.findIndex((c) => c.id === catId);
+    const targetIdx = idx + direction;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= sortedCategories.length) return;
+    const next = [...sortedCategories];
+    [next[idx], next[targetIdx]] = [next[targetIdx], next[idx]];
+    setIsSavingOrder(true);
+    try {
+      await reorderCategories(next);
+      showNotification(`Updated category display order (${next[targetIdx].name}).`);
+    } catch (err: any) {
+      await showAlert(err?.message || 'Failed to reorder categories.');
+    } finally {
+      setIsSavingOrder(false);
+    }
+  };
+
+  const persistSwappedProducts = async (idA: string, idB: string, label: string) => {
+    const list = [...orderedProductsForAdmin];
+    const idxA = list.findIndex((p) => p.id === idA);
+    const idxB = list.findIndex((p) => p.id === idB);
+    if (idxA < 0 || idxB < 0 || idxA === idxB) return;
+    [list[idxA], list[idxB]] = [list[idxB], list[idxA]];
+    setIsSavingOrder(true);
+    try {
+      await reorderProducts(list);
+      showNotification(label);
+    } catch (err: any) {
+      await showAlert(err?.message || 'Failed to save item display order.');
+    } finally {
+      setIsSavingOrder(false);
+    }
+  };
+
+  const handleMoveProductInView = async (prodId: string, direction: -1 | 1) => {
+    const viewList = filteredProducts;
+    const idx = viewList.findIndex((p) => p.id === prodId);
+    const targetIdx = idx + direction;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= viewList.length) return;
+    await persistSwappedProducts(
+      viewList[idx].id,
+      viewList[targetIdx].id,
+      `Moved "${viewList[idx].name}" ${direction === -1 ? 'up' : 'down'} in display order.`
+    );
+  };
+
+  const handleSwapClick = async (prodId: string) => {
+    if (!swapSourceId) {
+      setSwapSourceId(prodId);
+      return;
+    }
+    if (swapSourceId === prodId) {
+      setSwapSourceId(null);
+      return;
+    }
+    const sourceProd = orderedProductsForAdmin.find((p) => p.id === swapSourceId);
+    const targetProd = orderedProductsForAdmin.find((p) => p.id === prodId);
+    setSwapSourceId(null);
+    await persistSwappedProducts(
+      swapSourceId,
+      prodId,
+      `Swapped "${sourceProd?.name || 'Item'}" with "${targetProd?.name || 'Item'}".`
+    );
   };
 
   // --- OFFERS CRUD HANDLERS ---
@@ -1408,8 +1513,8 @@ export const AdminPage: React.FC = () => {
     return true;
   });
 
-  // Filtered products list for Menu tab
-  const filteredProducts = products.filter(p => {
+  // Filtered & sorted products list for Menu tab (matches customer display order)
+  const filteredProducts = orderedProductsForAdmin.filter(p => {
     if (productCategoryFilter !== 'all' && p.category !== productCategoryFilter) return false;
     if (productSearch.trim()) {
       const q = productSearch.toLowerCase();
@@ -2700,43 +2805,56 @@ export const AdminPage: React.FC = () => {
 
             {/* Dynamic Categories Manager Strip */}
             <div className="bg-amber-50/50 p-4 rounded-2xl border border-amber-200/80 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="text-xs font-extrabold uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
                   <Tag className="w-3.5 h-3.5 text-amber-600" />
-                  <span>Menu Categories ({categories.length})</span>
+                  <span>Menu Categories ({sortedCategories.length}) — Use ◀ ▶ to reorder</span>
                 </span>
-                <button
-                  type="button"
-                  onClick={handleOpenPresetManager}
-                  className="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-4 py-2.5 rounded-xl text-xs transition shadow flex items-center gap-1.5"
-                  title="Create reusable sub-category customization options (sizes, buns, upgrades)"
-                >
-                  <Sparkles className="w-4 h-4" />
-                  <span>Sub-Category Options</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleOpenAddCategory}
-                  className="text-[11px] font-bold text-amber-800 hover:text-amber-950 underline flex items-center gap-1"
-                >
-                  <Plus className="w-3 h-3" />
-                  <span>New Category</span>
-                </button>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={handleOpenPresetManager}
+                    className="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-3.5 py-2 rounded-xl text-xs transition shadow flex items-center gap-1.5"
+                    title="Create reusable sub-category customization options (sizes, buns, upgrades)"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Sub-Category Options</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOpenAddCategory}
+                    className="text-[11px] font-bold text-amber-800 hover:text-amber-950 underline flex items-center gap-1"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>New Category</span>
+                  </button>
+                </div>
               </div>
 
               <div className="flex flex-wrap gap-2">
-                {categories.map((cat) => {
+                {sortedCategories.map((cat, catIdx) => {
                   const count = products.filter(p => p.category === cat.id).length;
                   const isSelected = productCategoryFilter === cat.id;
                   return (
                     <div
                       key={cat.id}
-                      className={`inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 rounded-xl border text-xs transition ${
+                      className={`inline-flex items-center gap-1 pl-2 pr-1.5 py-1.5 rounded-xl border text-xs transition ${
                         isSelected
                           ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
                           : 'bg-white text-slate-800 border-amber-200 hover:border-amber-400'
                       }`}
                     >
+                      <button
+                        type="button"
+                        disabled={isSavingOrder || catIdx === 0}
+                        onClick={() => handleMoveCategory(cat.id, -1)}
+                        className={`p-0.5 rounded transition disabled:opacity-25 ${
+                          isSelected ? 'hover:bg-white/20 text-white' : 'text-slate-400 hover:text-amber-700 hover:bg-amber-50'
+                        }`}
+                        title="Move category left"
+                      >
+                        <ArrowLeft className="w-3 h-3" />
+                      </button>
                       <button
                         type="button"
                         onClick={() => setProductCategoryFilter(isSelected ? 'all' : cat.id)}
@@ -2750,6 +2868,17 @@ export const AdminPage: React.FC = () => {
                         }`}>
                           {count}
                         </span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isSavingOrder || catIdx === sortedCategories.length - 1}
+                        onClick={() => handleMoveCategory(cat.id, 1)}
+                        className={`p-0.5 rounded transition disabled:opacity-25 ${
+                          isSelected ? 'hover:bg-white/20 text-white' : 'text-slate-400 hover:text-amber-700 hover:bg-amber-50'
+                        }`}
+                        title="Move category right"
+                      >
+                        <ArrowRight className="w-3 h-3" />
                       </button>
 
                       <button
@@ -2778,6 +2907,70 @@ export const AdminPage: React.FC = () => {
               </div>
             </div>
 
+            {/* Storefront Menu Display Order Controls */}
+            <div className="bg-white p-4 rounded-2xl border border-amber-200 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                  <ListOrdered className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-xs sm:text-sm font-black text-slate-900">
+                    Customer Menu Display Order
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Choose Veg-first, Non-Veg-first, Category grouping, or click <strong>Swap / ↑ ↓</strong> on items below.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <select
+                  value={settings.menuSortMode || 'custom'}
+                  disabled={isSavingOrder}
+                  onChange={(e) =>
+                    handleChangeMenuSortRule(
+                      e.target.value as MenuSortMode,
+                      Boolean(settings.menuGroupByCategory)
+                    )
+                  }
+                  className="text-xs px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-bold text-slate-800 focus:outline-none focus:border-amber-500"
+                >
+                  <option value="custom">Custom Order (Manual Swap)</option>
+                  <option value="veg_first">Veg First (Pure Veg → Non-Veg)</option>
+                  <option value="non_veg_first">Non-Veg First (Non-Veg → Pure Veg)</option>
+                  <option value="popular_first">Bestsellers First</option>
+                  <option value="price_low">Price: Low to High</option>
+                  <option value="price_high">Price: High to Low</option>
+                </select>
+
+                <label className="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer hover:bg-amber-50/60 transition">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(settings.menuGroupByCategory)}
+                    disabled={isSavingOrder}
+                    onChange={(e) =>
+                      handleChangeMenuSortRule(
+                        settings.menuSortMode || 'custom',
+                        e.target.checked
+                      )
+                    }
+                    className="w-3.5 h-3.5 rounded text-amber-600 focus:ring-amber-500"
+                  />
+                  <span>Group by Category Order</span>
+                </label>
+
+                {swapSourceId && (
+                  <button
+                    type="button"
+                    onClick={() => setSwapSourceId(null)}
+                    className="text-xs font-bold text-red-600 bg-red-50 border border-red-200 px-3 py-2 rounded-xl hover:bg-red-100 transition"
+                  >
+                    Cancel Swap
+                  </button>
+                )}
+              </div>
+            </div>
+
             {/* Menu Filters */}
             <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-50 p-3 rounded-2xl border border-slate-200">
               <div className="relative w-full sm:w-80">
@@ -2799,7 +2992,7 @@ export const AdminPage: React.FC = () => {
                   className="text-xs px-3 py-1.5 rounded-xl border border-slate-200 bg-white font-bold"
                 >
                   <option value="all">All Categories ({products.length})</option>
-                  {categories.map((cat) => (
+                  {sortedCategories.map((cat) => (
                     <option key={cat.id} value={cat.id}>
                       {cat.icon} {cat.name}
                     </option>
@@ -2810,18 +3003,32 @@ export const AdminPage: React.FC = () => {
 
             {/* Product Table / Cards */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredProducts.map((prod) => (
+              {filteredProducts.map((prod, idx) => {
+                const isSwapSelected = swapSourceId === prod.id;
+                const isSwapTargetReady = Boolean(swapSourceId && swapSourceId !== prod.id);
+                return (
                 <div
                   key={prod.id}
-                  className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col justify-between space-y-3 hover:border-amber-300 transition"
+                  className={`bg-white rounded-2xl border p-4 shadow-xs flex flex-col justify-between space-y-3 transition ${
+                    isSwapSelected
+                      ? 'border-indigo-500 ring-2 ring-indigo-300 bg-indigo-50/40'
+                      : isSwapTargetReady
+                      ? 'border-amber-400 hover:border-indigo-500'
+                      : 'border-slate-200 hover:border-amber-300'
+                  }`}
                 >
                   <div className="flex gap-3">
-                    <img 
-                      src={prod.image} 
-                      alt={prod.name}
-                      className="w-20 h-20 rounded-xl object-cover shrink-0 bg-slate-100" 
-                      onError={(e) => { (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=800&q=80'; }}
-                    />
+                    <div className="relative shrink-0">
+                      <img 
+                        src={prod.image} 
+                        alt={prod.name}
+                        className="w-20 h-20 rounded-xl object-cover bg-slate-100" 
+                        onError={(e) => { (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=800&q=80'; }}
+                      />
+                      <span className="absolute -top-1.5 -left-1.5 bg-slate-900 text-white text-[10px] font-black px-1.5 py-0.5 rounded-lg shadow">
+                        #{idx + 1}
+                      </span>
+                    </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className={`w-3 h-3 rounded-full flex items-center justify-center p-0.5 border ${
@@ -2845,24 +3052,67 @@ export const AdminPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                    <button
-                      onClick={() => handleOpenEditProduct(prod)}
-                      className="px-2.5 py-1 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition flex items-center gap-1"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>Edit</span>
-                    </button>
-                    <button
-                      onClick={() => handleDeleteProductItem(prod)}
-                      className="px-2.5 py-1 text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 rounded-lg transition flex items-center gap-1"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Delete</span>
-                    </button>
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 flex-wrap">
+                    {/* Display Order Swap Controls */}
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={isSavingOrder || idx === 0}
+                        onClick={() => handleMoveProductInView(prod.id, -1)}
+                        className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 disabled:opacity-30 transition"
+                        title="Move earlier in menu"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isSavingOrder || idx === filteredProducts.length - 1}
+                        onClick={() => handleMoveProductInView(prod.id, 1)}
+                        className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 disabled:opacity-30 transition"
+                        title="Move later in menu"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isSavingOrder}
+                        onClick={() => handleSwapClick(prod.id)}
+                        className={`px-2 py-1 text-[11px] font-bold rounded-lg transition flex items-center gap-1 ${
+                          isSwapSelected
+                            ? 'bg-indigo-600 text-white'
+                            : isSwapTargetReady
+                            ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                            : 'bg-slate-100 hover:bg-amber-100 text-slate-700'
+                        }`}
+                        title="Swap display position with another item"
+                      >
+                        <ArrowLeftRight className="w-3 h-3" />
+                        <span>{isSwapSelected ? 'Selected' : isSwapTargetReady ? 'Swap Here' : 'Swap'}</span>
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEditProduct(prod)}
+                        className="px-2.5 py-1 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition flex items-center gap-1"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Edit</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteProductItem(prod)}
+                        className="px-2.5 py-1 text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 rounded-lg transition flex items-center gap-1"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}

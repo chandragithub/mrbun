@@ -10,6 +10,14 @@ export interface CategoryItem {
   isActive?: boolean;
 }
 
+export type MenuSortMode =
+  | 'custom'
+  | 'veg_first'
+  | 'non_veg_first'
+  | 'popular_first'
+  | 'price_low'
+  | 'price_high';
+
 export interface Product {
   id: string;
   name: string;
@@ -24,6 +32,7 @@ export interface Product {
   image: string;
   isPopular?: boolean;
   isNew?: boolean;
+  orderIndex?: number;
   tags?: string[];
   options?: {
     size?: { name: string; extraPrice: number }[];
@@ -195,6 +204,8 @@ export interface StoreSettings {
   msg91WidgetId?: string;
   msg91TokenAuth?: string;
   requireOtpVerification?: boolean;
+  menuSortMode?: MenuSortMode;
+  menuGroupByCategory?: boolean;
   paymentOptions: StorePaymentOptions;
 }
 

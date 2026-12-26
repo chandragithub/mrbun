@@ -71,6 +71,8 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   msg91WidgetId: ((import.meta as any).env?.VITE_MSG91_WIDGET_ID as string) || '',
   msg91TokenAuth: '',
   requireOtpVerification: true,
+  menuSortMode: 'custom',
+  menuGroupByCategory: false,
   paymentOptions: {
     cashEnabled: true,
     cashPolicyNotice: 'Cash payment is accepted strictly BEFORE food preparation begins in kitchen.',
@@ -527,6 +529,33 @@ export const dbService = {
     return res.data?.product || product;
   },
 
+  reorderProducts: async (orderedProducts: Product[]): Promise<Product[]> => {
+    const normalized = orderedProducts.map((p, idx) => ({ ...p, orderIndex: idx + 1 }));
+    setStoredData(PRODUCTS_STORAGE_KEY, normalized);
+    window.dispatchEvent(new CustomEvent('mrbun-products-changed', { detail: normalized }));
+
+    const res = await apiCall<{ success: boolean; error?: string }>('/api/products/reorder', {
+      method: 'POST',
+      body: JSON.stringify({
+        items: normalized.map((p) => ({ id: p.id, orderIndex: p.orderIndex }))
+      })
+    });
+
+    if (!res.success || res.data?.success === false) {
+      const errMsg = res.data?.error || res.error || 'Failed to save menu order to Cloudflare D1.';
+      const isAuthOrServerReject = /401|403|400|500|Unauthorized|Forbidden/i.test(errMsg);
+      if (!isLocalEnvironment || isAuthOrServerReject) {
+        throw new Error(
+          /401|Unauthorized/i.test(errMsg)
+            ? 'Admin session expired or missing token. Please Sign Out and Sign In again as Admin.'
+            : errMsg
+        );
+      }
+    }
+
+    return normalized;
+  },
+
   deleteProduct: async (id: string): Promise<boolean> => {
     const res = await apiCall<{ success: boolean; error?: string }>(`/api/products/${encodeURIComponent(id)}`, {
       method: 'DELETE'
@@ -598,6 +627,33 @@ export const dbService = {
     setStoredData(CATEGORIES_STORAGE_KEY, cats);
     window.dispatchEvent(new CustomEvent('mrbun-categories-changed', { detail: cats }));
     return confirmedCat;
+  },
+
+  reorderCategories: async (orderedCategories: CategoryItem[]): Promise<CategoryItem[]> => {
+    const normalized = orderedCategories.map((c, idx) => ({ ...c, orderIndex: idx + 1 }));
+    setStoredData(CATEGORIES_STORAGE_KEY, normalized);
+    window.dispatchEvent(new CustomEvent('mrbun-categories-changed', { detail: normalized }));
+
+    const res = await apiCall<{ success: boolean; error?: string }>('/api/categories/reorder', {
+      method: 'POST',
+      body: JSON.stringify({
+        categories: normalized.map((c) => ({ id: c.id, orderIndex: c.orderIndex }))
+      })
+    });
+
+    if (!res.success || res.data?.success === false) {
+      const errMsg = res.data?.error || res.error || 'Failed to save category order to Cloudflare D1.';
+      const isAuthOrServerReject = /401|403|400|500|Unauthorized|Forbidden/i.test(errMsg);
+      if (!isLocalEnvironment || isAuthOrServerReject) {
+        throw new Error(
+          /401|Unauthorized/i.test(errMsg)
+            ? 'Admin session expired or missing token. Please Sign Out and Sign In again as Admin.'
+            : errMsg
+        );
+      }
+    }
+
+    return normalized;
   },
 
   deleteCategory: async (id: string): Promise<boolean> => {

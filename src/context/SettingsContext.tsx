@@ -8,9 +8,11 @@ interface SettingsContextType {
   categories: CategoryItem[];
   saveCategory: (category: CategoryItem) => Promise<CategoryItem>;
   deleteCategory: (id: string) => Promise<boolean>;
+  reorderCategories: (orderedCategories: CategoryItem[]) => Promise<CategoryItem[]>;
   products: Product[];
   saveProduct: (product: Product) => Promise<Product>;
   deleteProduct: (id: string) => Promise<boolean>;
+  reorderProducts: (orderedProducts: Product[]) => Promise<Product[]>;
   syncDefaultMenu: () => Promise<Product[]>;
   offers: StoreOffer[];
   saveOffer: (offer: StoreOffer) => StoreOffer;
@@ -188,6 +190,12 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return res;
   };
 
+  const reorderCategories = async (orderedCategories: CategoryItem[]): Promise<CategoryItem[]> => {
+    const reordered = await dbService.reorderCategories(orderedCategories);
+    setCategories(reordered);
+    return reordered;
+  };
+
   const saveProduct = async (product: Product): Promise<Product> => {
     const saved = await dbService.saveProduct(product);
     const updatedProds = await dbService.getProducts();
@@ -200,6 +208,12 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const updatedProds = await dbService.getProducts();
     setProducts(updatedProds);
     return res;
+  };
+
+  const reorderProducts = async (orderedProducts: Product[]): Promise<Product[]> => {
+    const reordered = await dbService.reorderProducts(orderedProducts);
+    setProducts(reordered);
+    return reordered;
   };
 
   const syncDefaultMenu = async (): Promise<Product[]> => {
@@ -270,9 +284,11 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         categories,
         saveCategory,
         deleteCategory,
+        reorderCategories,
         products,
         saveProduct,
         deleteProduct,
+        reorderProducts,
         syncDefaultMenu,
         offers,
         saveOffer,

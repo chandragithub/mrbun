@@ -25,6 +25,7 @@ import { useSettings } from '../context/SettingsContext';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { dbService } from '../services/db';
+import { sortMenuProducts } from '../utils/menuSort';
 
 interface MenuPageProps {
   onCustomizeProduct: (product: Product) => void;
@@ -49,16 +50,31 @@ export const MenuPage: React.FC<MenuPageProps> = ({
     setIsCartOpen,
   } = useCart();
   const { user, isAuthenticated } = useAuth();
-  const availableProducts = contextProducts && contextProducts.length > 0 ? contextProducts : MENU_PRODUCTS;
+  const rawProducts = contextProducts && contextProducts.length > 0 ? contextProducts : MENU_PRODUCTS;
+  const rawCategories = contextCategories && contextCategories.length > 0 ? contextCategories : INITIAL_CATEGORIES;
+
+  const sortedCategories = useMemo(
+    () => [...rawCategories].sort((a, b) => (a.orderIndex ?? 999) - (b.orderIndex ?? 999)),
+    [rawCategories]
+  );
+
+  const availableProducts = useMemo(
+    () =>
+      sortMenuProducts(rawProducts, sortedCategories, {
+        sortMode: settings.menuSortMode || 'custom',
+        groupByCategory: Boolean(settings.menuGroupByCategory),
+      }),
+    [rawProducts, sortedCategories, settings.menuSortMode, settings.menuGroupByCategory]
+  );
+
   const activeOffers = useMemo(() => (offers || []).filter((o) => o.isActive), [offers]);
 
   const displayCategories = useMemo(() => {
-    const baseCats = contextCategories && contextCategories.length > 0 ? contextCategories : INITIAL_CATEGORIES;
     return [
       { id: 'all', name: 'All Menu', icon: '✨' },
-      ...baseCats.filter(c => c.isActive !== false).map(c => ({ id: c.id, name: c.name, icon: c.icon || '🍽️' }))
+      ...sortedCategories.filter(c => c.isActive !== false).map(c => ({ id: c.id, name: c.name, icon: c.icon || '🍽️' }))
     ];
-  }, [contextCategories]);
+  }, [sortedCategories]);
 
   const [searchParams, setSearchParams] = useSearchParams();
   const categoryParam = (searchParams.get('category') as CategoryType) || 'all';

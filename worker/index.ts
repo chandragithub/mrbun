@@ -253,6 +253,8 @@ const DEFAULT_SETTINGS = {
   msg91TemplateId: '',
   msg91WidgetId: '',
   msg91TokenAuth: '',
+  menuSortMode: 'custom',
+  menuGroupByCategory: false,
   paymentOptions: {
     cashEnabled: true,
     cashPolicyNotice: 'Cash payment is accepted strictly BEFORE food preparation begins in kitchen.',
@@ -545,6 +547,7 @@ const WORKER_TABLE_SCHEMAS: string[] = [
     image TEXT NOT NULL,
     is_popular INTEGER DEFAULT 0,
     is_new INTEGER DEFAULT 1,
+    order_index INTEGER DEFAULT 0,
     tags TEXT,
     options_json TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -735,6 +738,9 @@ async function ensureTables(db: any) {
       'ALTER TABLE store_settings ADD COLUMN msg91_widget_id TEXT',
       'ALTER TABLE store_settings ADD COLUMN msg91_token_auth TEXT',
       'ALTER TABLE store_settings ADD COLUMN require_otp_verification INTEGER DEFAULT 1',
+      'ALTER TABLE store_settings ADD COLUMN menu_sort_mode TEXT DEFAULT "custom"',
+      'ALTER TABLE store_settings ADD COLUMN menu_group_by_category INTEGER DEFAULT 0',
+      'ALTER TABLE products ADD COLUMN order_index INTEGER DEFAULT 0',
       'ALTER TABLE users ADD COLUMN avatar_url TEXT',
       'ALTER TABLE users ADD COLUMN assigned_outlet TEXT',
       'ALTER TABLE users ADD COLUMN status TEXT DEFAULT "active"',
@@ -1049,6 +1055,8 @@ export default {
                   msg91WidgetId: row.msg91_widget_id || env.MSG91_WIDGET_ID || DEFAULT_SETTINGS.msg91WidgetId || '',
                   msg91TokenAuth: isAdmin ? (row.msg91_token_auth || env.MSG91_TOKEN_AUTH || DEFAULT_SETTINGS.msg91TokenAuth || '') : '',
                   requireOtpVerification: row.require_otp_verification !== 0,
+                  menuSortMode: row.menu_sort_mode || 'custom',
+                  menuGroupByCategory: row.menu_group_by_category === 1,
                   paymentOptions: safePaymentOptions
                 }
               });
@@ -1083,6 +1091,8 @@ export default {
           const msg91WidgetId = body.msg91WidgetId ?? current.msg91_widget_id ?? DEFAULT_SETTINGS.msg91WidgetId ?? '';
           const msg91TokenAuth = body.msg91TokenAuth ?? current.msg91_token_auth ?? DEFAULT_SETTINGS.msg91TokenAuth ?? '';
           const requireOtpVerification = body.requireOtpVerification !== undefined ? (body.requireOtpVerification ? 1 : 0) : (current.require_otp_verification ?? 1);
+          const menuSortMode = body.menuSortMode ?? current.menu_sort_mode ?? 'custom';
+          const menuGroupByCategory = body.menuGroupByCategory !== undefined ? (body.menuGroupByCategory ? 1 : 0) : (current.menu_group_by_category ?? 0);
           
           let paymentOptions = DEFAULT_SETTINGS.paymentOptions;
           if (current.payment_options_json) {
@@ -1110,9 +1120,9 @@ export default {
               INSERT INTO store_settings (
                 id, brand_name, tagline, logo_url, phone, email, address,
                 about_story, about_hero_title, about_hero_description,
-                fssai_license, msg91_auth_key, msg91_template_id, msg91_widget_id, msg91_token_auth, require_otp_verification, payment_options_json, updated_at
+                fssai_license, msg91_auth_key, msg91_template_id, msg91_widget_id, msg91_token_auth, require_otp_verification, menu_sort_mode, menu_group_by_category, payment_options_json, updated_at
               )
-              VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+              VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
               ON CONFLICT(id) DO UPDATE SET
                 brand_name = excluded.brand_name,
                 tagline = excluded.tagline,
@@ -1129,6 +1139,8 @@ export default {
                 msg91_widget_id = excluded.msg91_widget_id,
                 msg91_token_auth = excluded.msg91_token_auth,
                 require_otp_verification = excluded.require_otp_verification,
+                menu_sort_mode = excluded.menu_sort_mode,
+                menu_group_by_category = excluded.menu_group_by_category,
                 payment_options_json = excluded.payment_options_json,
                 updated_at = CURRENT_TIMESTAMP
             `).bind(
@@ -1147,6 +1159,8 @@ export default {
               msg91WidgetId,
               msg91TokenAuth,
               requireOtpVerification,
+              menuSortMode,
+              menuGroupByCategory,
               JSON.stringify(paymentOptions)
             ).run();
           }
@@ -1168,6 +1182,9 @@ export default {
               msg91TemplateId,
               msg91WidgetId,
               msg91TokenAuth,
+              requireOtpVerification: requireOtpVerification !== 0,
+              menuSortMode,
+              menuGroupByCategory: menuGroupByCategory === 1,
               paymentOptions
             },
             message: 'Settings updated in Cloudflare D1 database.'
@@ -1494,13 +1511,14 @@ export default {
           const countRow: any = await env.DB.prepare('SELECT COUNT(*) as cnt FROM products').first();
           if (countRow && Number(countRow.cnt) > 0) return;
         }
-        for (const p of MENU_PRODUCTS) {
+        for (let idx = 0; idx < MENU_PRODUCTS.length; idx++) {
+          const p = MENU_PRODUCTS[idx];
           await env.DB.prepare(`
             INSERT OR IGNORE INTO products (
               id, name, category, description, price, original_price,
               is_veg, spicy_level, rating, reviews_count, image,
-              is_popular, is_new, tags, options_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              is_popular, is_new, order_index, tags, options_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           `).bind(
             p.id,
             p.name,
@@ -1515,6 +1533,7 @@ export default {
             p.image || '/logo.png',
             p.isPopular ? 1 : 0,
             p.isNew ? 1 : 0,
+            Number((p as any).orderIndex ?? idx + 1),
             Array.isArray(p.tags) ? p.tags.join(',') : '',
             p.options ? JSON.stringify(p.options) : null
           ).run();
@@ -1535,6 +1554,7 @@ export default {
         image: r.image,
         isPopular: r.is_popular === 1,
         isNew: r.is_new === 1,
+        orderIndex: Number(r.order_index ?? 0),
         tags: r.tags ? r.tags.split(',').map((t: string) => t.trim()).filter(Boolean) : [],
         options: r.options_json ? JSON.parse(r.options_json) : undefined
       });
@@ -1544,10 +1564,10 @@ export default {
           const category = url.searchParams.get('category');
           if (env.DB) {
             await seedDefaultProducts(true);
-            let query = 'SELECT * FROM products ORDER BY created_at DESC';
+            let query = 'SELECT * FROM products ORDER BY order_index ASC, created_at DESC';
             let stmt = env.DB.prepare(query);
             if (category && category !== 'all') {
-              query = 'SELECT * FROM products WHERE category = ? ORDER BY created_at DESC';
+              query = 'SELECT * FROM products WHERE category = ? ORDER BY order_index ASC, created_at DESC';
               stmt = env.DB.prepare(query).bind(category);
             }
             const { results } = await stmt.all();
@@ -1563,6 +1583,33 @@ export default {
         }
       }
 
+      // POST /api/products/reorder - Batch update product display order_index
+      if (url.pathname === '/api/products/reorder' && request.method === 'POST') {
+        const auth = await requireAuth(request, env, ['admin', 'manager']);
+        if (auth.response) return auth.response;
+
+        try {
+          const body: any = await request.json();
+          const itemsList: { id: string; orderIndex: number }[] = Array.isArray(body.items) ? body.items : [];
+          if (env.DB && itemsList.length > 0) {
+            const stmts = itemsList.map((it, idx) =>
+              env.DB.prepare('UPDATE products SET order_index = ? WHERE id = ?').bind(
+                Number(it.orderIndex ?? idx + 1),
+                String(it.id)
+              )
+            );
+            if (typeof env.DB.batch === 'function') {
+              await env.DB.batch(stmts);
+            } else {
+              for (const s of stmts) await s.run();
+            }
+          }
+          return jsonResponse({ success: true, message: 'Menu item display order updated.' });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+
       // POST /api/products/seed - Backfill all 20 default menu items into D1 without overwriting edited items
       if (url.pathname === '/api/products/seed' && request.method === 'POST') {
         const auth = await requireAuth(request, env, ['admin', 'manager']);
@@ -1572,7 +1619,7 @@ export default {
           await seedDefaultProducts(false);
           let mapped = MENU_PRODUCTS;
           if (env.DB) {
-            const { results } = await env.DB.prepare('SELECT * FROM products ORDER BY created_at DESC').all();
+            const { results } = await env.DB.prepare('SELECT * FROM products ORDER BY order_index ASC, created_at DESC').all();
             if (results && results.length > 0) {
               mapped = results.map(mapProductRow);
             }
@@ -1624,8 +1671,8 @@ export default {
               INSERT INTO products (
                 id, name, category, description, price, original_price,
                 is_veg, spicy_level, rating, reviews_count, image,
-                is_popular, is_new, tags, options_json
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                is_popular, is_new, order_index, tags, options_json
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
               ON CONFLICT(id) DO UPDATE SET
                 name = excluded.name,
                 category = excluded.category,
@@ -1639,6 +1686,7 @@ export default {
                 image = excluded.image,
                 is_popular = excluded.is_popular,
                 is_new = excluded.is_new,
+                order_index = excluded.order_index,
                 tags = excluded.tags,
                 options_json = excluded.options_json
             `).bind(
@@ -1655,6 +1703,7 @@ export default {
               p.image || '/logo.png',
               p.isPopular ? 1 : 0,
               p.isNew ? 1 : 0,
+              Number(p.orderIndex ?? 0),
               tagsStr,
               p.options ? JSON.stringify(p.options) : null
             ).run();
@@ -1744,6 +1793,34 @@ export default {
           return jsonResponse({ success: true, categories: DEFAULT_CATEGORIES });
         } catch (err: any) {
           return jsonResponse({ success: false, error: err.message, categories: DEFAULT_CATEGORIES }, 200);
+        }
+      }
+
+      // POST /api/categories/reorder - Batch update category display order
+      if (url.pathname === '/api/categories/reorder' && request.method === 'POST') {
+        const auth = await requireAuth(request, env, ['admin', 'manager']);
+        if (auth.response) return auth.response;
+
+        try {
+          const body: any = await request.json();
+          const catList: { id: string; orderIndex: number }[] = Array.isArray(body.categories) ? body.categories : [];
+          if (env.DB && catList.length > 0) {
+            await seedDefaultCategoriesIfEmpty();
+            const stmts = catList.map((c, idx) =>
+              env.DB.prepare('UPDATE categories SET order_index = ? WHERE id = ?').bind(
+                Number(c.orderIndex ?? idx + 1),
+                String(c.id)
+              )
+            );
+            if (typeof env.DB.batch === 'function') {
+              await env.DB.batch(stmts);
+            } else {
+              for (const s of stmts) await s.run();
+            }
+          }
+          return jsonResponse({ success: true, message: 'Category display order updated.' });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
         }
       }
 
