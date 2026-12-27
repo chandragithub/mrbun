@@ -1529,8 +1529,10 @@ export const dbService = {
     aadharNumber: string;
     panNumber: string;
     vehicleNumber?: string;
+    photoImage?: string;
     aadharImage?: string;
     panImage?: string;
+    payoutPerDelivery?: number;
     verificationStatus?: DeliveryPartnerVerificationStatus;
   }): Promise<{ success: boolean; id?: string }> => {
     const res = await apiCall<{ success: boolean; id?: string; error?: string }>('/api/delivery-partners', {
@@ -1609,6 +1611,7 @@ export const dbService = {
     aadharNumber: string;
     panNumber: string;
     vehicleNumber?: string;
+    photoImage?: string;
     aadharImage?: string;
     panImage?: string;
     accessToken?: string;
@@ -1729,6 +1732,30 @@ export const dbService = {
       throw formatD1Error(res.data?.error || res.error || '', 'Failed to update availability.');
     }
     return true;
+  },
+
+  updateDeliveryPartnerPayout: async (
+    id: string,
+    payload: { payoutPerDelivery?: number; settledAmount?: number; addSettledAmount?: number }
+  ): Promise<{ payoutPerDelivery: number; settledAmount: number; lastSettledAt?: string }> => {
+    const res = await apiCall<{
+      success: boolean;
+      payoutPerDelivery?: number;
+      settledAmount?: number;
+      lastSettledAt?: string;
+      error?: string;
+    }>(`/api/delivery-partners/${encodeURIComponent(id)}/payout`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload)
+    });
+    if (!res.success || res.data?.success === false) {
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to update partner payout.');
+    }
+    return {
+      payoutPerDelivery: Number(res.data?.payoutPerDelivery || 35),
+      settledAmount: Number(res.data?.settledAmount || 0),
+      lastSettledAt: res.data?.lastSettledAt
+    };
   },
 
   fetchAuthorizedImageBlobUrl: async (url: string): Promise<string> => {

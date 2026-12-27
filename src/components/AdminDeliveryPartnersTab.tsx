@@ -18,6 +18,9 @@ import {
   FileText,
   X,
   RefreshCw,
+  BarChart3,
+  Camera,
+  Edit3,
 } from 'lucide-react';
 import { DeliveryPartner, Order } from '../types';
 import { dbService } from '../services/db';
@@ -29,6 +32,7 @@ import {
   buildOrderDispatchShareText,
 } from '../utils/gpsLocation';
 import { RightSideDrawer } from './RightSideDrawer';
+import { AdminDeliveryPartnerReportSection } from './AdminDeliveryPartnerReportSection';
 import {
   openWhatsAppOrderDispatch,
   rankVerifiedPartners,
@@ -48,15 +52,17 @@ export const AdminDeliveryPartnersTab: React.FC<AdminDeliveryPartnersTabProps> =
 
   const [partners, setPartners] = useState<DeliveryPartner[]>([]);
   const [loading, setLoading] = useState(true);
+  const [subTab, setSubTab] = useState<'dispatch' | 'reports'>('dispatch');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'verified' | 'rejected'>('all');
   const [toast, setToast] = useState<string | null>(null);
   const [copiedOrderId, setCopiedOrderId] = useState<string | null>(null);
   const [assigningOrderId, setAssigningOrderId] = useState<string | null>(null);
 
-  // Add Partner Modal
+  // Add / Edit Partner Drawer
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [form, setForm] = useState({
+    id: undefined as string | undefined,
     name: '',
     phone: '',
     email: '',
@@ -64,6 +70,8 @@ export const AdminDeliveryPartnersTab: React.FC<AdminDeliveryPartnersTabProps> =
     aadharNumber: '',
     panNumber: '',
     vehicleNumber: '',
+    payoutPerDelivery: '35',
+    photoImage: '',
     aadharImage: '',
     panImage: '',
     verificationStatus: 'verified' as 'verified' | 'pending',
@@ -127,17 +135,62 @@ export const AdminDeliveryPartnersTab: React.FC<AdminDeliveryPartnersTabProps> =
     }
   };
 
-  const handleUploadDoc = async (field: 'aadharImage' | 'panImage', e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleUploadDoc = async (field: 'photoImage' | 'aadharImage' | 'panImage', e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     try {
-      const compressed = await compressImageFile(file, { maxDim: 900, quality: 0.75 });
+      const compressed = await compressImageFile(file, {
+        maxDim: field === 'photoImage' ? 600 : 900,
+        quality: 0.75,
+      });
       setForm((prev) => ({ ...prev, [field]: compressed }));
-      flash(`${field === 'aadharImage' ? 'Aadhar' : 'PAN'} photo ready.`);
+      flash(
+        field === 'photoImage'
+          ? 'Profile photo ready.'
+          : `${field === 'aadharImage' ? 'Aadhar' : 'PAN'} photo ready.`
+      );
     } catch (err: any) {
       await showAlert(err?.message || 'Failed to read document image.');
     }
+  };
+
+  const handleOpenAddDrawer = () => {
+    setForm({
+      id: undefined,
+      name: '',
+      phone: '',
+      email: '',
+      password: '',
+      aadharNumber: '',
+      panNumber: '',
+      vehicleNumber: '',
+      payoutPerDelivery: '35',
+      photoImage: '',
+      aadharImage: '',
+      panImage: '',
+      verificationStatus: 'verified',
+    });
+    setIsAddOpen(true);
+  };
+
+  const handleEditPartner = (partner: DeliveryPartner) => {
+    setForm({
+      id: partner.id,
+      name: partner.name,
+      phone: partner.phone,
+      email: partner.email || '',
+      password: '',
+      aadharNumber: partner.aadharNumber,
+      panNumber: partner.panNumber,
+      vehicleNumber: partner.vehicleNumber || '',
+      payoutPerDelivery: String(partner.payoutPerDelivery || 35),
+      photoImage: '',
+      aadharImage: '',
+      panImage: '',
+      verificationStatus: partner.verificationStatus === 'pending' ? 'pending' : 'verified',
+    });
+    setIsAddOpen(true);
   };
 
   const handleSavePartner = async (e: React.FormEvent) => {
@@ -161,7 +214,9 @@ export const AdminDeliveryPartnersTab: React.FC<AdminDeliveryPartnersTabProps> =
 
     setIsSaving(true);
     try {
+      const rateVal = Number(form.payoutPerDelivery);
       await dbService.saveDeliveryPartnerAdmin({
+        ...(form.id ? { id: form.id } : {}),
         name: form.name.trim(),
         phone: cleanPhone,
         email: form.email.trim(),
@@ -169,23 +224,13 @@ export const AdminDeliveryPartnersTab: React.FC<AdminDeliveryPartnersTabProps> =
         aadharNumber: cleanAadhar,
         panNumber: cleanPan,
         vehicleNumber: form.vehicleNumber.trim().toUpperCase(),
+        payoutPerDelivery: Number.isFinite(rateVal) && rateVal > 0 ? rateVal : 35,
+        photoImage: form.photoImage,
         aadharImage: form.aadharImage,
         panImage: form.panImage,
         verificationStatus: form.verificationStatus,
       });
       setIsAddOpen(false);
-      setForm({
-        name: '',
-        phone: '',
-        email: '',
-        password: '',
-        aadharNumber: '',
-        panNumber: '',
-        vehicleNumber: '',
-        aadharImage: '',
-        panImage: '',
-        verificationStatus: 'verified',
-      });
       await loadPartners();
       flash(`Delivery partner "${form.name.trim()}" saved!`);
     } catch (err: any) {
@@ -332,7 +377,7 @@ export const AdminDeliveryPartnersTab: React.FC<AdminDeliveryPartnersTabProps> =
           </a>
           <button
             type="button"
-            onClick={() => setIsAddOpen(true)}
+            onClick={handleOpenAddDrawer}
             className="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold px-4 py-2.5 rounded-xl text-xs shadow flex items-center gap-1.5 transition"
           >
             <Plus className="w-4 h-4" />
@@ -364,6 +409,45 @@ export const AdminDeliveryPartnersTab: React.FC<AdminDeliveryPartnersTabProps> =
           <p className="text-[11px] text-blue-700 mt-0.5">Need rider / live map</p>
         </div>
       </div>
+
+      {/* Sub-navigation: Dispatch/KYC vs Reports & Payouts */}
+      <div className="flex flex-wrap gap-2 bg-slate-100 p-1.5 rounded-2xl w-fit">
+        <button
+          type="button"
+          onClick={() => setSubTab('dispatch')}
+          className={`px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition ${
+            subTab === 'dispatch'
+              ? 'bg-slate-900 text-white shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Bike className="w-3.5 h-3.5" />
+          <span>Live Dispatch &amp; KYC ({partners.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('reports')}
+          className={`px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition ${
+            subTab === 'reports'
+              ? 'bg-amber-600 text-white shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <BarChart3 className="w-3.5 h-3.5" />
+          <span>Partner Report, Ranking &amp; Payouts</span>
+        </button>
+      </div>
+
+      {subTab === 'reports' ? (
+        <AdminDeliveryPartnerReportSection
+          partners={partners}
+          orders={orders}
+          onRefreshPartners={loadPartners}
+          onViewDoc={handleOpenDoc}
+          onFlash={flash}
+        />
+      ) : (
+        <>
 
       {/* Live Order Assignment & Google Maps Dispatch Board */}
       <div className="bg-slate-50/80 border border-slate-200 rounded-3xl p-4 sm:p-5 space-y-3">
@@ -544,6 +628,23 @@ export const AdminDeliveryPartnersTab: React.FC<AdminDeliveryPartnersTabProps> =
               }`}
             >
               <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3 min-w-0">
+                  {p.photoImage ? (
+                    <img
+                      src={p.photoImage}
+                      alt={p.name}
+                      className="w-12 h-12 rounded-2xl object-cover border border-slate-200 shadow-xs shrink-0 bg-slate-100"
+                    />
+                  ) : (
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 text-white font-black text-sm flex items-center justify-center shrink-0">
+                      {p.name
+                        .split(/\s+/)
+                        .filter(Boolean)
+                        .slice(0, 2)
+                        .map((x) => x[0]?.toUpperCase() || '')
+                        .join('') || 'DP'}
+                    </div>
+                  )}
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h4 className="text-base font-black text-slate-900">{p.name}</h4>
@@ -608,20 +709,32 @@ export const AdminDeliveryPartnersTab: React.FC<AdminDeliveryPartnersTabProps> =
                     )}
                     {p.vehicleNumber && (
                       <p className="text-[11px] font-semibold text-slate-700">
-                        🛵 Vehicle: <span className="font-mono font-bold">{p.vehicleNumber}</span>
+                        🛵 Vehicle: <span className="font-mono font-bold">{p.vehicleNumber}</span> • Payout:{' '}
+                        <span className="font-bold text-emerald-700">₹{p.payoutPerDelivery || 35}/delivery</span>
                       </p>
                     )}
                   </div>
                 </div>
+                </div>
 
-                <button
-                  type="button"
-                  onClick={() => handleDelete(p)}
-                  className="p-2 text-red-500 hover:bg-red-50 rounded-xl transition shrink-0"
-                  title="Delete partner"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleEditPartner(p)}
+                    className="p-2 text-slate-600 hover:bg-slate-100 rounded-xl transition"
+                    title="Edit partner & photo"
+                  >
+                    <Edit3 className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(p)}
+                    className="p-2 text-red-500 hover:bg-red-50 rounded-xl transition"
+                    title="Delete partner"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
               {/* Aadhar & PAN Card Details */}
@@ -703,13 +816,15 @@ export const AdminDeliveryPartnersTab: React.FC<AdminDeliveryPartnersTabProps> =
           ))}
         </div>
       )}
+        </>
+      )}
 
-      {/* Add Delivery Partner Drawer */}
+      {/* Add / Edit Delivery Partner Drawer */}
       <RightSideDrawer
         isOpen={isAddOpen}
         onClose={() => setIsAddOpen(false)}
-        title="Add Delivery Partner"
-        subtitle="Onboard a rider with KYC verification and portal credentials."
+        title={form.id ? 'Edit Delivery Partner' : 'Add Delivery Partner'}
+        subtitle="Onboard or update rider profile photo, payout rate, and KYC credentials."
         icon={
           <div className="w-9 h-9 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
             <Bike className="w-4 h-4" />
@@ -779,21 +894,37 @@ export const AdminDeliveryPartnersTab: React.FC<AdminDeliveryPartnersTabProps> =
                     type="text"
                     value={form.password}
                     onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
-                    placeholder="Default: mrbun123"
+                    placeholder={form.id ? 'Leave blank to keep unchanged' : 'Default: mrbun123'}
                     className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Payout Rate Per Delivery (₹)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={form.payoutPerDelivery}
+                    onChange={(e) => setForm((p) => ({ ...p, payoutPerDelivery: e.target.value }))}
+                    placeholder="35"
+                    className="w-full text-xs font-mono px-3.5 py-2.5 rounded-xl border border-slate-200"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                <label className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-dashed border-amber-300 bg-amber-50/60 hover:bg-amber-100/70 text-xs font-bold text-amber-950 cursor-pointer">
+                  <Camera className="w-3.5 h-3.5 text-amber-700" />
+                  <span>{form.photoImage ? '✓ Rider Photo Ready' : 'Upload Rider Photo'}</span>
+                  <input type="file" accept="image/*" onChange={(e) => handleUploadDoc('photoImage', e)} className="hidden" />
+                </label>
                 <label className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-dashed border-slate-300 bg-slate-50 hover:bg-amber-50 text-xs font-bold text-slate-700 cursor-pointer">
                   <Upload className="w-3.5 h-3.5" />
-                  <span>{form.aadharImage ? '✓ Aadhar Photo Attached' : 'Upload Aadhar Photo'}</span>
+                  <span>{form.aadharImage ? '✓ Aadhar Attached' : 'Aadhar Photo'}</span>
                   <input type="file" accept="image/*" onChange={(e) => handleUploadDoc('aadharImage', e)} className="hidden" />
                 </label>
                 <label className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-dashed border-slate-300 bg-slate-50 hover:bg-amber-50 text-xs font-bold text-slate-700 cursor-pointer">
                   <Upload className="w-3.5 h-3.5" />
-                  <span>{form.panImage ? '✓ PAN Photo Attached' : 'Upload PAN Photo'}</span>
+                  <span>{form.panImage ? '✓ PAN Attached' : 'PAN Photo'}</span>
                   <input type="file" accept="image/*" onChange={(e) => handleUploadDoc('panImage', e)} className="hidden" />
                 </label>
               </div>

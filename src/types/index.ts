@@ -122,9 +122,13 @@ export interface DeliveryPartner {
   email?: string;
   aadharNumber: string;
   panNumber: string;
+  photoImage?: string;
   aadharImage?: string;
   panImage?: string;
   vehicleNumber?: string;
+  payoutPerDelivery?: number;
+  settledAmount?: number;
+  lastSettledAt?: string;
   phoneVerified: boolean;
   verificationStatus: DeliveryPartnerVerificationStatus;
   verificationNotes?: string;

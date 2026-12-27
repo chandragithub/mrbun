@@ -543,7 +543,11 @@ const WORKER_TABLE_SCHEMAS: string[] = [
     pan_number TEXT NOT NULL,
     aadhar_image TEXT,
     pan_image TEXT,
+    photo_image TEXT,
     vehicle_number TEXT,
+    payout_per_delivery REAL DEFAULT 35,
+    settled_amount REAL DEFAULT 0,
+    last_settled_at TEXT,
     phone_verified INTEGER DEFAULT 0,
     verification_status TEXT DEFAULT 'pending',
     verification_notes TEXT,
@@ -674,6 +678,10 @@ async function ensureTables(db: any) {
       'ALTER TABLE orders ADD COLUMN assigned_at TEXT',
       'CREATE INDEX IF NOT EXISTS idx_orders_customer_lookup ON orders(customer_email, customer_phone, user_id, created_at DESC)',
       'CREATE INDEX IF NOT EXISTS idx_orders_assigned_partner ON orders(assigned_partner_id, created_at DESC)',
+      'ALTER TABLE delivery_partners ADD COLUMN photo_image TEXT',
+      'ALTER TABLE delivery_partners ADD COLUMN payout_per_delivery REAL DEFAULT 35',
+      'ALTER TABLE delivery_partners ADD COLUMN settled_amount REAL DEFAULT 0',
+      'ALTER TABLE delivery_partners ADD COLUMN last_settled_at TEXT',
       'CREATE INDEX IF NOT EXISTS idx_delivery_partners_status ON delivery_partners(verification_status, is_available, created_at DESC)',
       'ALTER TABLE products ADD COLUMN order_index INTEGER DEFAULT 0',
       'ALTER TABLE users ADD COLUMN avatar_url TEXT',
@@ -5144,9 +5152,13 @@ export default {
         email: r.email || '',
         aadharNumber: r.aadhar_number,
         panNumber: r.pan_number,
+        photoImage: r.photo_image || '',
         aadharImage: r.aadhar_image || '',
         panImage: r.pan_image || '',
         vehicleNumber: r.vehicle_number || '',
+        payoutPerDelivery: Number(r.payout_per_delivery || 35),
+        settledAmount: Number(r.settled_amount || 0),
+        lastSettledAt: r.last_settled_at || undefined,
         phoneVerified: r.phone_verified === 1,
         verificationStatus: (r.verification_status || 'pending') as 'pending' | 'verified' | 'rejected',
         verificationNotes: r.verification_notes || '',
@@ -5239,6 +5251,19 @@ export default {
         return { ok: false, error: 'Invalid or expired OTP code. Please verify your phone number again.' };
       };
 
+      // Serve Delivery Partner profile photo directly (compressed asset)
+      if (
+        request.method === 'GET' &&
+        url.pathname.startsWith('/api/delivery-partners/') &&
+        url.pathname.endsWith('/photo-image')
+      ) {
+        const id = decodeURIComponent(
+          url.pathname.slice('/api/delivery-partners/'.length, -'/photo-image'.length)
+        ).replace(/\/+$/, '').trim();
+        const row: any = await env.DB.prepare('SELECT photo_image as img FROM delivery_partners WHERE id = ?').bind(id).first();
+        return serveDataImageResponse(request, row?.img);
+      }
+
       // Serve Aadhar or PAN card image (Admin/Owner/Manager only)
       if (
         request.method === 'GET' &&
@@ -5272,6 +5297,7 @@ export default {
           const aadharNumber = String(body.aadharNumber || '').replace(/\D/g, '');
           const panNumber = String(body.panNumber || '').trim().toUpperCase();
           const vehicleNumber = String(body.vehicleNumber || '').trim().toUpperCase();
+          const photoImage = String(body.photoImage || '').trim();
           const aadharImage = String(body.aadharImage || '').trim();
           const panImage = String(body.panImage || '').trim();
           const accessToken = String(body.accessToken || body['access-token'] || '').trim();
@@ -5326,15 +5352,16 @@ export default {
           await env.DB.prepare(`
             INSERT INTO delivery_partners (
               id, user_id, name, phone, email, aadhar_number, pan_number,
-              aadhar_image, pan_image, vehicle_number, phone_verified,
+              photo_image, aadhar_image, pan_image, vehicle_number, phone_verified,
               verification_status, verification_notes, is_available, updated_at, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'pending', '', 1, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'pending', '', 1, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
               user_id = excluded.user_id,
               name = excluded.name,
               email = excluded.email,
               aadhar_number = excluded.aadhar_number,
               pan_number = excluded.pan_number,
+              photo_image = CASE WHEN excluded.photo_image != '' THEN excluded.photo_image ELSE delivery_partners.photo_image END,
               aadhar_image = CASE WHEN excluded.aadhar_image != '' THEN excluded.aadhar_image ELSE delivery_partners.aadhar_image END,
               pan_image = CASE WHEN excluded.pan_image != '' THEN excluded.pan_image ELSE delivery_partners.pan_image END,
               vehicle_number = excluded.vehicle_number,
@@ -5344,7 +5371,7 @@ export default {
               updated_at = excluded.updated_at
           `).bind(
             partnerId, userId, name, cleanPhone, email, aadharNumber, panNumber,
-            aadharImage, panImage, vehicleNumber, now, now
+            photoImage, aadharImage, panImage, vehicleNumber, now, now
           ).run();
 
           return jsonResponse({
@@ -5458,7 +5485,12 @@ export default {
             success: true,
             token,
             user: userObj,
-            partner: mapPartnerRow({ ...partnerRow, aadhar_image: '', pan_image: '' })
+            partner: mapPartnerRow({
+              ...partnerRow,
+              photo_image: partnerRow.photo_image ? `/api/delivery-partners/${encodeURIComponent(partnerRow.id)}/photo-image?v=${String(partnerRow.photo_image).length}` : '',
+              aadhar_image: '',
+              pan_image: ''
+            })
           });
         } catch (err: any) {
           return jsonResponse({ success: false, error: err.message }, 500);
@@ -5536,7 +5568,12 @@ export default {
 
           return jsonResponse({
             success: true,
-            partner: mapPartnerRow({ ...partnerRow, aadhar_image: '', pan_image: '' }),
+            partner: mapPartnerRow({
+              ...partnerRow,
+              photo_image: partnerRow.photo_image ? `/api/delivery-partners/${encodeURIComponent(partnerRow.id)}/photo-image?v=${String(partnerRow.photo_image).length}` : '',
+              aadhar_image: '',
+              pan_image: ''
+            }),
             orders: mappedOrders
           });
         } catch (err: any) {
@@ -5569,9 +5606,10 @@ export default {
         try {
           const { results } = await env.DB.prepare(`
             SELECT id, user_id, name, phone, email, aadhar_number, pan_number,
+              CASE WHEN length(photo_image) > 0 THEN '/api/delivery-partners/' || id || '/photo-image?v=' || length(photo_image) ELSE '' END as photo_image,
               CASE WHEN length(aadhar_image) > 0 THEN '/api/delivery-partners/' || id || '/aadhar-image?v=' || length(aadhar_image) ELSE '' END as aadhar_image,
               CASE WHEN length(pan_image) > 0 THEN '/api/delivery-partners/' || id || '/pan-image?v=' || length(pan_image) ELSE '' END as pan_image,
-              vehicle_number, phone_verified, verification_status, verification_notes,
+              vehicle_number, payout_per_delivery, settled_amount, last_settled_at, phone_verified, verification_status, verification_notes,
               is_available, verified_at, verified_by, created_at
             FROM delivery_partners
             ORDER BY CASE WHEN verification_status = 'pending' THEN 0 WHEN verification_status = 'verified' THEN 1 ELSE 2 END, created_at DESC
@@ -5616,8 +5654,11 @@ export default {
           const aadharNumber = String(body.aadharNumber || '').replace(/\D/g, '');
           const panNumber = String(body.panNumber || '').trim().toUpperCase();
           const vehicleNumber = String(body.vehicleNumber || '').trim().toUpperCase();
+          const photoImage = String(body.photoImage || '').trim();
           const aadharImage = String(body.aadharImage || '').trim();
           const panImage = String(body.panImage || '').trim();
+          const payoutPerDeliveryRaw = Number(body.payoutPerDelivery);
+          const payoutPerDelivery = Number.isFinite(payoutPerDeliveryRaw) && payoutPerDeliveryRaw > 0 ? payoutPerDeliveryRaw : 35;
           const password = String(body.password || 'mrbun123').trim();
           const verificationStatus = body.verificationStatus === 'pending' ? 'pending' : 'verified';
           const now = new Date().toISOString();
@@ -5661,9 +5702,9 @@ export default {
           await env.DB.prepare(`
             INSERT INTO delivery_partners (
               id, user_id, name, phone, email, aadhar_number, pan_number,
-              aadhar_image, pan_image, vehicle_number, phone_verified,
+              photo_image, aadhar_image, pan_image, vehicle_number, payout_per_delivery, phone_verified,
               verification_status, verification_notes, is_available, verified_at, verified_by, updated_at, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, '', 1, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, '', 1, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
               user_id = excluded.user_id,
               name = excluded.name,
@@ -5671,9 +5712,11 @@ export default {
               email = excluded.email,
               aadhar_number = excluded.aadhar_number,
               pan_number = excluded.pan_number,
+              photo_image = CASE WHEN excluded.photo_image != '' THEN excluded.photo_image ELSE delivery_partners.photo_image END,
               aadhar_image = CASE WHEN excluded.aadhar_image != '' THEN excluded.aadhar_image ELSE delivery_partners.aadhar_image END,
               pan_image = CASE WHEN excluded.pan_image != '' THEN excluded.pan_image ELSE delivery_partners.pan_image END,
               vehicle_number = excluded.vehicle_number,
+              payout_per_delivery = excluded.payout_per_delivery,
               phone_verified = 1,
               verification_status = excluded.verification_status,
               verified_at = excluded.verified_at,
@@ -5681,13 +5724,61 @@ export default {
               updated_at = excluded.updated_at
           `).bind(
             partnerId, userId, name, cleanPhone, email, aadharNumber, panNumber,
-            aadharImage, panImage, vehicleNumber, verificationStatus,
+            photoImage, aadharImage, panImage, vehicleNumber, payoutPerDelivery, verificationStatus,
             verificationStatus === 'verified' ? now : null,
             verificationStatus === 'verified' ? (auth.user.name || 'Admin') : null,
             now, now
           ).run();
 
           return jsonResponse({ success: true, id: partnerId }, 201);
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+
+      // PATCH /api/delivery-partners/:id/payout - Update per-delivery payout rate or settle paid amount
+      if (url.pathname.endsWith('/payout') && (request.method === 'PATCH' || request.method === 'POST')) {
+        const auth = await requireAuth(request, env, ['admin', 'owner']);
+        if (auth.response) return auth.response;
+
+        try {
+          const parts = url.pathname.split('/');
+          const partnerId = decodeURIComponent(parts[parts.length - 2]);
+          const body: any = await request.json();
+          const now = new Date().toISOString();
+
+          const current: any = await env.DB.prepare('SELECT id, payout_per_delivery, settled_amount, last_settled_at FROM delivery_partners WHERE id = ?').bind(partnerId).first();
+          if (!current) {
+            return jsonResponse({ success: false, error: 'Delivery partner not found.' }, 404);
+          }
+
+          const nextRate =
+            body.payoutPerDelivery !== undefined && Number.isFinite(Number(body.payoutPerDelivery)) && Number(body.payoutPerDelivery) > 0
+              ? Number(body.payoutPerDelivery)
+              : Number(current.payout_per_delivery || 35);
+
+          let nextSettled = Number(current.settled_amount || 0);
+          let nextSettledAt = current.last_settled_at || null;
+          if (body.addSettledAmount !== undefined && Number.isFinite(Number(body.addSettledAmount)) && Number(body.addSettledAmount) > 0) {
+            nextSettled += Number(body.addSettledAmount);
+            nextSettledAt = now;
+          } else if (body.settledAmount !== undefined && Number.isFinite(Number(body.settledAmount)) && Number(body.settledAmount) >= 0) {
+            nextSettled = Number(body.settledAmount);
+            nextSettledAt = now;
+          }
+
+          await env.DB.prepare(
+            `UPDATE delivery_partners
+             SET payout_per_delivery = ?, settled_amount = ?, last_settled_at = ?, updated_at = ?
+             WHERE id = ?`
+          ).bind(nextRate, nextSettled, nextSettledAt, now, partnerId).run();
+
+          return jsonResponse({
+            success: true,
+            payoutPerDelivery: nextRate,
+            settledAmount: nextSettled,
+            lastSettledAt: nextSettledAt
+          });
         } catch (err: any) {
           return jsonResponse({ success: false, error: err.message }, 500);
         }

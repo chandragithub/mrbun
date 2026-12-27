@@ -16,6 +16,8 @@ import {
   Smartphone,
   LogOut,
   PackageCheck,
+  Camera,
+  IndianRupee,
 } from 'lucide-react';
 import { DeliveryPartner, Order } from '../types';
 import { dbService } from '../services/db';
@@ -24,6 +26,7 @@ import { useSettings } from '../context/SettingsContext';
 import { useDialog } from '../context/DialogContext';
 import { compressImageFile } from '../utils/imageCompression';
 import { buildGoogleMapsNavigationUrl } from '../utils/gpsLocation';
+import { estimateOrderPayout, toLocalDateKey } from '../utils/deliveryDispatch';
 
 export const DeliveryPartnerPage: React.FC = () => {
   const { user, logout, syncSessionUser } = useAuth();
@@ -62,6 +65,7 @@ export const DeliveryPartnerPage: React.FC = () => {
     aadharNumber: '',
     panNumber: '',
     vehicleNumber: '',
+    photoImage: '',
     aadharImage: '',
     panImage: '',
   });
@@ -215,17 +219,20 @@ export const DeliveryPartnerPage: React.FC = () => {
   };
 
   const handleRegDocUpload = async (
-    field: 'aadharImage' | 'panImage',
+    field: 'photoImage' | 'aadharImage' | 'panImage',
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     try {
-      const compressed = await compressImageFile(file, { maxDim: 900, quality: 0.75 });
+      const compressed = await compressImageFile(file, {
+        maxDim: field === 'photoImage' ? 600 : 900,
+        quality: 0.75,
+      });
       setRegForm((prev) => ({ ...prev, [field]: compressed }));
     } catch (err: any) {
-      await showAlert(err?.message || 'Failed to read document image.');
+      await showAlert(err?.message || 'Failed to read image file.');
     }
   };
 
@@ -291,6 +298,7 @@ export const DeliveryPartnerPage: React.FC = () => {
         aadharNumber: regForm.aadharNumber.replace(/\D/g, ''),
         panNumber: regForm.panNumber.trim().toUpperCase(),
         vehicleNumber: regForm.vehicleNumber.trim().toUpperCase(),
+        photoImage: regForm.photoImage,
         aadharImage: regForm.aadharImage,
         panImage: regForm.panImage,
         otp: regOtp.trim(),
@@ -342,11 +350,37 @@ export const DeliveryPartnerPage: React.FC = () => {
   if (isPartnerLoggedIn) {
     const activeOrders = orders.filter((o) => o.orderStatus !== 'delivered' && o.orderStatus !== 'cancelled');
     const deliveredOrders = orders.filter((o) => o.orderStatus === 'delivered');
+    const todayKey = toLocalDateKey(new Date());
+    const todayDelivered = deliveredOrders.filter(
+      (o) => toLocalDateKey(o.approvedAt || o.createdAt) === todayKey
+    );
+    const todayEarnings = todayDelivered.reduce(
+      (sum, o) => sum + estimateOrderPayout(o, partner || undefined),
+      0
+    );
+    const totalEarned = deliveredOrders.reduce(
+      (sum, o) => sum + estimateOrderPayout(o, partner || undefined),
+      0
+    );
+    const settledAmt = Number(partner?.settledAmount || 0);
+    const balanceDue = Math.max(0, totalEarned - settledAmt);
 
     return (
       <div className="py-8 max-w-5xl mx-auto px-4 sm:px-6 space-y-6">
         {/* Partner Header */}
         <div className="bg-slate-950 text-white rounded-3xl p-5 sm:p-7 border border-slate-800 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            {partner?.photoImage ? (
+              <img
+                src={partner.photoImage}
+                alt={partner.name}
+                className="w-16 h-16 rounded-2xl object-cover border-2 border-amber-400/60 shrink-0"
+              />
+            ) : (
+              <div className="w-16 h-16 rounded-2xl bg-amber-500 text-slate-950 font-black text-xl flex items-center justify-center shrink-0">
+                {(partner?.name || user?.name || 'DP').slice(0, 2).toUpperCase()}
+              </div>
+            )}
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
@@ -365,6 +399,7 @@ export const DeliveryPartnerPage: React.FC = () => {
             <p className="text-xs text-slate-400">
               {settings.brandName} Delivery Portal • Registered Mobile: <strong className="text-white">{partner?.phone || user?.phone}</strong>
             </p>
+          </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -397,6 +432,30 @@ export const DeliveryPartnerPage: React.FC = () => {
               <LogOut className="w-3.5 h-3.5" />
               <span>Sign Out</span>
             </button>
+          </div>
+        </div>
+
+        {/* Partner Daily Deliveries & Payout Summary */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="bg-white border border-slate-200 rounded-2xl p-4">
+            <p className="text-[11px] font-bold uppercase text-slate-500">Today&apos;s Deliveries</p>
+            <p className="text-2xl font-black text-slate-900 mt-1">{todayDelivered.length}</p>
+            <p className="text-[11px] text-slate-500">Completed today</p>
+          </div>
+          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4">
+            <p className="text-[11px] font-bold uppercase text-amber-800">Today&apos;s Est. Earnings</p>
+            <p className="text-2xl font-black text-amber-950 mt-1">₹{todayEarnings.toFixed(0)}</p>
+            <p className="text-[11px] text-amber-700">Rate ₹{partner?.payoutPerDelivery || 35}/delivery</p>
+          </div>
+          <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4">
+            <p className="text-[11px] font-bold uppercase text-blue-800">Lifetime Earned</p>
+            <p className="text-2xl font-black text-blue-950 mt-1">₹{totalEarned.toFixed(0)}</p>
+            <p className="text-[11px] text-blue-700">{deliveredOrders.length} total deliveries</p>
+          </div>
+          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4">
+            <p className="text-[11px] font-bold uppercase text-emerald-800">Amount Payable To You</p>
+            <p className="text-2xl font-black text-emerald-950 mt-1">₹{balanceDue.toFixed(0)}</p>
+            <p className="text-[11px] text-emerald-700">Settled: ₹{settledAmt.toFixed(0)}</p>
           </div>
         </div>
 
@@ -545,13 +604,19 @@ export const DeliveryPartnerPage: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {deliveredOrders.map((ord) => (
                 <div key={ord.id} className="bg-white rounded-2xl p-4 border border-slate-200 text-xs space-y-1">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="font-mono font-bold text-slate-900">{ord.id}</span>
-                    <span className="text-[10px] font-black bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
-                      DELIVERED
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="inline-flex items-center gap-0.5 text-[10px] font-black bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full">
+                        <IndianRupee className="w-2.5 h-2.5" />
+                        <span>Est. Payout: ₹{estimateOrderPayout(ord, partner || undefined)}</span>
+                      </span>
+                      <span className="text-[10px] font-black bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
+                        DELIVERED
+                      </span>
+                    </div>
                   </div>
-                  <p className="font-bold text-slate-800">{ord.customerName} • ₹{ord.totalAmount}</p>
+                  <p className="font-bold text-slate-800">{ord.customerName} • Order ₹{ord.totalAmount}</p>
                   <p className="text-slate-500 truncate">{ord.deliveryAddress}</p>
                 </div>
               ))}
@@ -775,7 +840,17 @@ export const DeliveryPartnerPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">OTP Code *</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-bold text-slate-700">OTP Code *</label>
+                <button
+                  type="button"
+                  disabled={isSubmittingReg}
+                  onClick={handleStartRegOtp as any}
+                  className="text-[11px] font-bold text-amber-700 hover:underline disabled:opacity-50"
+                >
+                  Resend OTP
+                </button>
+              </div>
               <input
                 type="text"
                 required
@@ -874,7 +949,16 @@ export const DeliveryPartnerPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <label className="flex flex-col items-center justify-center gap-1.5 p-3.5 rounded-2xl border-2 border-dashed border-amber-300 bg-amber-50/50 hover:bg-amber-100/70 cursor-pointer text-center">
+                <Camera className="w-5 h-5 text-amber-700" />
+                <span className="text-xs font-bold text-slate-800">
+                  {regForm.photoImage ? '✓ Your Photo Uploaded' : 'Upload Profile Photo'}
+                </span>
+                <span className="text-[10px] text-slate-500">Shown in partner report</span>
+                <input type="file" accept="image/*" onChange={(e) => handleRegDocUpload('photoImage', e)} className="hidden" />
+              </label>
+
               <label className="flex flex-col items-center justify-center gap-1.5 p-3.5 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 hover:bg-amber-50 cursor-pointer text-center">
                 <FileText className="w-5 h-5 text-amber-600" />
                 <span className="text-xs font-bold text-slate-800">
