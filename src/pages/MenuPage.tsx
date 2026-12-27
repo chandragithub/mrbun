@@ -47,6 +47,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({
     appliedCoupon,
     pendingCoupon,
     selectPromoCode,
+    setDeliveryType,
     setIsCartOpen,
   } = useCart();
   const { user, isAuthenticated } = useAuth();
@@ -67,7 +68,10 @@ export const MenuPage: React.FC<MenuPageProps> = ({
     [rawProducts, sortedCategories, settings.menuSortMode, settings.menuGroupByCategory]
   );
 
-  const activeOffers = useMemo(() => (offers || []).filter((o) => o.isActive), [offers]);
+  const activeOffers = useMemo(
+    () => (offers || []).filter((o) => o.isActive && (o.offerScope || 'cafe') !== 'mart'),
+    [offers]
+  );
 
   const displayCategories = useMemo(() => {
     return [
@@ -160,11 +164,23 @@ export const MenuPage: React.FC<MenuPageProps> = ({
     };
   }, [isAuthenticated, user?.id, user?.email]);
 
-  const handleOneClickPromo = (code: string) => {
-    const res = selectPromoCode(code);
-    setPromoNotice(res.message);
+  const handleOneClickPromo = (
+    code: string,
+    applicableOrderType?: 'all' | 'takeaway' | 'delivery'
+  ) => {
+    if (applicableOrderType === 'takeaway') {
+      setDeliveryType('pickup');
+    } else if (applicableOrderType === 'delivery') {
+      setDeliveryType('delivery');
+    }
+    const res = selectPromoCode(code, applicableOrderType === 'takeaway' ? 'pickup' : undefined);
+    const msg =
+      applicableOrderType === 'takeaway'
+        ? `🏪 Switched to Store Takeaway! ${res.message}`
+        : res.message;
+    setPromoNotice(msg);
     setTimeout(() => {
-      setPromoNotice((prev) => (prev === res.message ? null : prev));
+      setPromoNotice((prev) => (prev === msg ? null : prev));
     }, 3500);
   };
 
@@ -285,7 +301,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({
                 <button
                   key={offer.id}
                   type="button"
-                  onClick={() => handleOneClickPromo(offer.code)}
+                  onClick={() => handleOneClickPromo(offer.code, offer.applicableOrderType)}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-extrabold transition active:scale-95 border ${
                     isApplied
                       ? 'bg-emerald-500 text-slate-950 border-emerald-300 shadow-sm'
@@ -297,6 +313,11 @@ export const MenuPage: React.FC<MenuPageProps> = ({
                   <Tag className="w-3 h-3 shrink-0" />
                   <span>{offer.code}</span>
                   <span className="opacity-85">({label})</span>
+                  {offer.applicableOrderType === 'takeaway' && (
+                    <span className="bg-emerald-400/25 text-emerald-100 px-1.5 py-0.5 rounded text-[9px] uppercase">
+                      🏪 Takeaway
+                    </span>
+                  )}
                   {isApplied && <Check className="w-3 h-3 shrink-0" />}
                 </button>
               );

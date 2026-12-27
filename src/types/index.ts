@@ -33,6 +33,7 @@ export interface Product {
   isPopular?: boolean;
   isNew?: boolean;
   orderIndex?: number;
+  productScope?: 'cafe' | 'mart';
   tags?: string[];
   options?: {
     size?: { name: string; extraPrice: number }[];
@@ -272,6 +273,7 @@ export interface StoreOffer {
   maxDiscount?: number;
   offerScope?: 'cafe' | 'mart';
   targetCategory?: string;
+  applicableOrderType?: 'all' | 'takeaway' | 'delivery';
   isActive: boolean;
 }
 

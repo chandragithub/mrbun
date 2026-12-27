@@ -682,6 +682,9 @@ async function ensureTables(db: any) {
       'ALTER TABLE delivery_partners ADD COLUMN payout_per_delivery REAL DEFAULT 35',
       'ALTER TABLE delivery_partners ADD COLUMN settled_amount REAL DEFAULT 0',
       'ALTER TABLE delivery_partners ADD COLUMN last_settled_at TEXT',
+      'ALTER TABLE offers ADD COLUMN offer_scope TEXT DEFAULT "cafe"',
+      'ALTER TABLE offers ADD COLUMN target_category TEXT DEFAULT "all"',
+      'ALTER TABLE offers ADD COLUMN applicable_order_type TEXT DEFAULT "all"',
       'CREATE INDEX IF NOT EXISTS idx_delivery_partners_status ON delivery_partners(verification_status, is_available, created_at DESC)',
       'ALTER TABLE products ADD COLUMN order_index INTEGER DEFAULT 0',
       'ALTER TABLE users ADD COLUMN avatar_url TEXT',
@@ -2731,6 +2734,7 @@ export default {
       if (env.DB) {
         try { await env.DB.prepare(`ALTER TABLE offers ADD COLUMN offer_scope TEXT DEFAULT 'cafe'`).run(); } catch {}
         try { await env.DB.prepare(`ALTER TABLE offers ADD COLUMN target_category TEXT DEFAULT 'all'`).run(); } catch {}
+        try { await env.DB.prepare(`ALTER TABLE offers ADD COLUMN applicable_order_type TEXT DEFAULT 'all'`).run(); } catch {}
       }
 
       if (request.method === 'GET') {
@@ -2748,6 +2752,7 @@ export default {
               maxDiscount: r.max_discount,
               offerScope: r.offer_scope || 'cafe',
               targetCategory: r.target_category || 'all',
+              applicableOrderType: (r.applicable_order_type || 'all') as 'all' | 'takeaway' | 'delivery',
               isActive: r.is_active === 1
             }));
             return jsonResponse({ success: true, offers: mapped });
@@ -2771,8 +2776,8 @@ export default {
             await env.DB.prepare(`
               INSERT INTO offers (
                 id, code, title, description, discount_type, discount_value,
-                min_order_amount, max_discount, offer_scope, target_category, is_active
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                min_order_amount, max_discount, offer_scope, target_category, applicable_order_type, is_active
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
               ON CONFLICT(id) DO UPDATE SET
                 code = excluded.code,
                 title = excluded.title,
@@ -2783,6 +2788,7 @@ export default {
                 max_discount = excluded.max_discount,
                 offer_scope = excluded.offer_scope,
                 target_category = excluded.target_category,
+                applicable_order_type = excluded.applicable_order_type,
                 is_active = excluded.is_active
             `).bind(
               offerId,
@@ -2795,6 +2801,7 @@ export default {
               o.maxDiscount || null,
               o.offerScope || 'cafe',
               o.targetCategory || 'all',
+              o.applicableOrderType || 'all',
               o.isActive ? 1 : 0
             ).run();
           }

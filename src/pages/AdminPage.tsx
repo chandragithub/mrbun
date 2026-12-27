@@ -982,6 +982,9 @@ export const AdminPage: React.FC = () => {
       discountValue: 20,
       minOrderAmount: 299,
       maxDiscount: 150,
+      offerScope: 'cafe',
+      targetCategory: 'all',
+      applicableOrderType: 'all',
       isActive: true
     });
     setIsOfferModalOpen(true);
@@ -1011,6 +1014,7 @@ export const AdminPage: React.FC = () => {
       maxDiscount: offerForm.maxDiscount ? Number(offerForm.maxDiscount) : undefined,
       offerScope: (offerForm as any).offerScope || 'cafe',
       targetCategory: (offerForm as any).targetCategory || 'all',
+      applicableOrderType: (offerForm as any).applicableOrderType || 'all',
       isActive: offerForm.isActive ?? true
     };
 
@@ -4083,6 +4087,21 @@ export const AdminPage: React.FC = () => {
                           <span className="font-mono text-xs font-black bg-amber-100 text-amber-900 border border-amber-300 px-2.5 py-1 rounded-lg">
                             {offer.code}
                           </span>
+                          <div className="mt-1 flex items-center gap-1 flex-wrap">
+                            <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                              {offer.offerScope === 'mart' ? '🛒 Mart' : '🍔 Café'}
+                            </span>
+                            {offer.applicableOrderType === 'takeaway' && (
+                              <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                                🏪 Takeaway Only
+                              </span>
+                            )}
+                            {offer.applicableOrderType === 'delivery' && (
+                              <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-blue-100 text-blue-800">
+                                🛵 Delivery Only
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="py-3 px-4 max-w-[260px]">
                           <p className="font-bold text-slate-900">{offer.title}</p>
@@ -4141,20 +4160,35 @@ export const AdminPage: React.FC = () => {
                   }`}
                 >
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
                       <span className="font-mono text-sm font-black bg-amber-100 text-amber-900 border border-amber-300 px-3 py-1 rounded-xl">
                         {offer.code}
                       </span>
-                      <button
-                        onClick={() => handleToggleOfferActive(offer)}
-                        className={`text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full transition ${
-                          offer.isActive 
-                            ? 'bg-emerald-100 text-emerald-800' 
-                            : 'bg-slate-200 text-slate-600'
-                        }`}
-                      >
-                        {offer.isActive ? 'Active' : 'Disabled'}
-                      </button>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                          {offer.offerScope === 'mart' ? '🛒 Mart' : '🍔 Café'}
+                        </span>
+                        {offer.applicableOrderType === 'takeaway' && (
+                          <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                            🏪 Takeaway Only
+                          </span>
+                        )}
+                        {offer.applicableOrderType === 'delivery' && (
+                          <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 border border-blue-200">
+                            🛵 Delivery Only
+                          </span>
+                        )}
+                        <button
+                          onClick={() => handleToggleOfferActive(offer)}
+                          className={`text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full transition ${
+                            offer.isActive 
+                              ? 'bg-emerald-100 text-emerald-800' 
+                              : 'bg-slate-200 text-slate-600'
+                          }`}
+                        >
+                          {offer.isActive ? 'Active' : 'Disabled'}
+                        </button>
+                      </div>
                     </div>
 
                     <h4 className="text-base font-bold text-slate-900">{offer.title}</h4>
@@ -5698,6 +5732,31 @@ export const AdminPage: React.FC = () => {
                       ))
                     )}
                   </select>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Order Type Applicability (Attract Store Takeaway Walk-Ins)
+                  </label>
+                  <select
+                    value={(offerForm as any).applicableOrderType || 'all'}
+                    onChange={(e) =>
+                      setOfferForm((prev) => ({
+                        ...prev,
+                        applicableOrderType: e.target.value as 'all' | 'takeaway' | 'delivery',
+                      }))
+                    }
+                    className="w-full text-xs font-bold px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white"
+                  >
+                    <option value="all">🌐 All Order Types (Delivery &amp; Store Takeaway)</option>
+                    <option value="takeaway">🏪 Takeaway / Store Pickup Only (Walk-in Discount)</option>
+                    <option value="delivery">🛵 Express Delivery Only</option>
+                  </select>
+                  {(offerForm as any).applicableOrderType === 'takeaway' && (
+                    <p className="text-[11px] text-emerald-700 font-semibold mt-1">
+                      ✓ Valid strictly when customer chooses <strong>Store Takeaway</strong> in {((offerForm as any).offerScope || 'cafe') === 'mart' ? 'Mart' : 'Café'}. Encourages walk-in pickup!
+                    </p>
+                  )}
                 </div>
 
                 <div>

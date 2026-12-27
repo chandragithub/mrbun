@@ -1,4 +1,5 @@
 import {
+  CartItem,
   Order,
   PartyOrderBooking,
   Product,
@@ -563,11 +564,19 @@ export const dbService = {
     return true;
   },
 
-  validateOffer: (code: string, subtotal: number): {
+  validateOffer: (
+    code: string,
+    subtotal: number,
+    options?: {
+      deliveryType?: 'delivery' | 'pickup';
+      cartItems?: CartItem[];
+    }
+  ): {
     success: boolean;
     discountAmount: number;
     discountPercent: number;
     message: string;
+    requiresTakeaway?: boolean;
     offer?: StoreOffer;
   } => {
     const normalized = code.trim().toUpperCase();
@@ -582,35 +591,91 @@ export const dbService = {
       };
     }
 
-    if (subtotal < found.minOrderAmount) {
+    const orderTypeRule = found.applicableOrderType || 'all';
+    if (orderTypeRule === 'takeaway' && options?.deliveryType === 'delivery') {
       return {
         success: false,
         discountAmount: 0,
         discountPercent: 0,
-        message: `Coupon "${found.code}" requires minimum order of ₹${found.minOrderAmount}. (Current: ₹${subtotal})`
+        requiresTakeaway: true,
+        offer: found,
+        message: `🏪 "${found.code}" is a Takeaway-Only offer! Switch to Store Takeaway to apply this discount.`
+      };
+    }
+    if (orderTypeRule === 'delivery' && options?.deliveryType === 'pickup') {
+      return {
+        success: false,
+        discountAmount: 0,
+        discountPercent: 0,
+        offer: found,
+        message: `🛵 "${found.code}" is valid on Express Delivery orders only.`
+      };
+    }
+
+    let applicableSubtotal = subtotal;
+    const cartItems = options?.cartItems;
+    if (cartItems && cartItems.length > 0) {
+      const offerScope = found.offerScope || 'cafe';
+      const targetCat = found.targetCategory || 'all';
+      const martCategories = new Set(['bakery-buns', 'cool-drinks', 'frozen', 'grocery']);
+      const matchingItems = cartItems.filter((item) => {
+        const isMartItem =
+          item.product?.productScope === 'mart' ||
+          martCategories.has(String(item.product?.category || '').toLowerCase()) ||
+          String(item.product?.id || '').startsWith('gprod-') ||
+          String(item.product?.id || '').startsWith('gp-');
+        const itemScope = isMartItem ? 'mart' : 'cafe';
+        if (itemScope !== offerScope) return false;
+        if (targetCat !== 'all' && String(item.product?.category || '') !== targetCat) {
+          return false;
+        }
+        return true;
+      });
+
+      if (matchingItems.length === 0) {
+        return {
+          success: false,
+          discountAmount: 0,
+          discountPercent: 0,
+          offer: found,
+          message:
+            offerScope === 'mart'
+              ? `🛒 "${found.code}" applies only to Mr Bun Mart items${targetCat !== 'all' ? ` (${targetCat})` : ''}.`
+              : `🍔 "${found.code}" applies only to Café Food Menu items${targetCat !== 'all' ? ` (${targetCat})` : ''}.`
+        };
+      }
+      applicableSubtotal = matchingItems.reduce((sum, it) => sum + Number(it.totalPrice || 0), 0);
+    }
+
+    if (applicableSubtotal < found.minOrderAmount) {
+      return {
+        success: false,
+        discountAmount: 0,
+        discountPercent: 0,
+        offer: found,
+        message: `Coupon "${found.code}" requires minimum ${found.offerScope === 'mart' ? 'Mart' : 'order'} amount of ₹${found.minOrderAmount}. (Current: ₹${applicableSubtotal})`
       };
     }
 
     if (found.discountType === 'percentage') {
-      const discountPercent = found.discountValue;
-      let discountAmount = Math.round((subtotal * found.discountValue) / 100);
+      let discountAmount = Math.round((applicableSubtotal * found.discountValue) / 100);
       if (found.maxDiscount && discountAmount > found.maxDiscount) {
         discountAmount = found.maxDiscount;
       }
       return {
         success: true,
         discountAmount,
-        discountPercent,
-        message: `🎉 ${found.discountValue}% OFF applied! Saved ₹${discountAmount}.`,
+        discountPercent: applicableSubtotal === subtotal ? found.discountValue : 0,
+        message: `🎉 ${found.discountValue}% OFF applied${orderTypeRule === 'takeaway' ? ' (Store Takeaway Offer)' : ''}! Saved ₹${discountAmount}.`,
         offer: found
       };
     } else {
-      const discountAmount = Math.min(found.discountValue, subtotal);
+      const discountAmount = Math.min(found.discountValue, applicableSubtotal);
       return {
         success: true,
         discountAmount,
         discountPercent: 0,
-        message: `🎉 Flat ₹${discountAmount} cash discount applied to your order!`,
+        message: `🎉 Flat ₹${discountAmount} cash discount applied${orderTypeRule === 'takeaway' ? ' (Store Takeaway Offer)' : ''}!`,
         offer: found
       };
     }

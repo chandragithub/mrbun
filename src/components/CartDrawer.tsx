@@ -51,17 +51,62 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
     [offers]
   );
 
+  const martCategories = useMemo(() => new Set(['bakery-buns', 'cool-drinks', 'frozen', 'grocery']), []);
+
+  const matchesCartScope = (o: (typeof activeOffers)[number]) => {
+    if (items.length === 0) return true;
+    const scope = o.offerScope || 'cafe';
+    const targetCat = o.targetCategory || 'all';
+    return items.some((it) => {
+      const isMart =
+        it.product?.productScope === 'mart' ||
+        martCategories.has(String(it.product?.category || '').toLowerCase()) ||
+        String(it.product?.id || '').startsWith('gprod-') ||
+        String(it.product?.id || '').startsWith('gp-');
+      if ((isMart ? 'mart' : 'cafe') !== scope) return false;
+      if (targetCat !== 'all' && String(it.product?.category || '') !== targetCat) return false;
+      return true;
+    });
+  };
+
+  const scopeMatchedOffers = useMemo(
+    () => activeOffers.filter(matchesCartScope),
+    [activeOffers, items]
+  );
+
   const eligibleOffers = useMemo(
-    () => activeOffers.filter((o) => subtotal >= (Number(o.minOrderAmount) || 0)),
-    [activeOffers, subtotal]
+    () =>
+      scopeMatchedOffers.filter((o) => {
+        if (subtotal < (Number(o.minOrderAmount) || 0)) return false;
+        const rule = o.applicableOrderType || 'all';
+        if (rule === 'takeaway' && deliveryType !== 'pickup') return false;
+        if (rule === 'delivery' && deliveryType !== 'delivery') return false;
+        return true;
+      }),
+    [scopeMatchedOffers, subtotal, deliveryType]
+  );
+
+  const takeawaySwitchOffers = useMemo(
+    () =>
+      deliveryType === 'delivery'
+        ? scopeMatchedOffers.filter(
+            (o) => (o.applicableOrderType || 'all') === 'takeaway' && subtotal >= (Number(o.minOrderAmount) || 0)
+          )
+        : [],
+    [scopeMatchedOffers, deliveryType, subtotal]
   );
 
   const upcomingOffers = useMemo(
     () =>
-      activeOffers
-        .filter((o) => subtotal < (Number(o.minOrderAmount) || 0))
+      scopeMatchedOffers
+        .filter((o) => {
+          const rule = o.applicableOrderType || 'all';
+          if (rule === 'takeaway' && deliveryType !== 'pickup') return false;
+          if (rule === 'delivery' && deliveryType !== 'delivery') return false;
+          return subtotal < (Number(o.minOrderAmount) || 0);
+        })
         .sort((a, b) => (Number(a.minOrderAmount) || 0) - (Number(b.minOrderAmount) || 0)),
-    [activeOffers, subtotal]
+    [scopeMatchedOffers, subtotal, deliveryType]
   );
 
   const bestEligibleOffer = useMemo(() => {
@@ -100,10 +145,13 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
 
   if (!isCartOpen) return null;
 
-  const handleApplyCoupon = (code: string) => {
+  const handleApplyCoupon = (code: string, forceTakeaway = false) => {
     setCouponError(null);
     setCouponSuccess(null);
-    const res = applyCoupon(code);
+    if (forceTakeaway) {
+      setDeliveryType('pickup');
+    }
+    const res = applyCoupon(code, forceTakeaway ? 'pickup' : deliveryType);
     if (res.success) {
       setCouponSuccess(res.message);
       setInputCoupon('');
@@ -335,16 +383,47 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onProceedToCheckout }) =
                           key={offer.id}
                           type="button"
                           onClick={() => handleApplyCoupon(offer.code)}
-                          className={`text-[10px] font-bold px-2.5 py-1 rounded-md transition ${
+                          className={`text-[10px] font-bold px-2.5 py-1 rounded-md transition flex items-center gap-1 ${
                             offer.discountType === 'percentage'
                               ? 'bg-red-100 hover:bg-red-200 text-red-900'
                               : 'bg-amber-100 hover:bg-amber-200 text-amber-900'
                           }`}
                         >
-                          {offer.code} ({label})
+                          <span>{offer.code} ({label})</span>
+                          {offer.applicableOrderType === 'takeaway' && (
+                            <span className="bg-emerald-600 text-white px-1 py-0.5 rounded text-[8px] uppercase">
+                              🏪 Takeaway
+                            </span>
+                          )}
                         </button>
                       );
                     })}
+                  </div>
+                )}
+
+                {!appliedCoupon && takeawaySwitchOffers.length > 0 && (
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 space-y-1.5">
+                    <p className="text-[11px] font-bold text-emerald-900">
+                      🏪 Takeaway Exclusive Offer Available! Switch to Store Takeaway to save:
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {takeawaySwitchOffers.map((offer) => {
+                        const label =
+                          offer.discountType === 'percentage'
+                            ? `${offer.discountValue}% OFF`
+                            : `₹${offer.discountValue} OFF`;
+                        return (
+                          <button
+                            key={offer.id}
+                            type="button"
+                            onClick={() => handleApplyCoupon(offer.code, true)}
+                            className="text-[10px] font-extrabold px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition"
+                          >
+                            Switch to Takeaway &amp; Apply {offer.code} ({label})
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
 

@@ -32,8 +32,8 @@ interface CartContextType {
   couponCode: string;
   appliedCoupon: string | null;
   pendingCoupon: string | null;
-  applyCoupon: (code: string) => { success: boolean; message: string };
-  selectPromoCode: (code: string) => { applied: boolean; pending: boolean; message: string };
+  applyCoupon: (code: string, overrideDeliveryType?: 'delivery' | 'pickup') => { success: boolean; message: string; requiresTakeaway?: boolean };
+  selectPromoCode: (code: string, overrideDeliveryType?: 'delivery' | 'pickup') => { applied: boolean; pending: boolean; message: string };
   removeCoupon: () => void;
   deliveryType: 'delivery' | 'pickup';
   setDeliveryType: (type: 'delivery' | 'pickup') => void;
@@ -187,10 +187,13 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setCouponFlatDiscount(0);
   };
 
-  const applyCoupon = (code: string) => {
-    const result = dbService.validateOffer(code, subtotal);
+  const applyCoupon = (code: string, overrideDeliveryType?: 'delivery' | 'pickup') => {
+    const result = dbService.validateOffer(code, subtotal, {
+      deliveryType: overrideDeliveryType || deliveryType,
+      cartItems: items,
+    });
     if (!result.success) {
-      return { success: false, message: result.message };
+      return { success: false, message: result.message, requiresTakeaway: result.requiresTakeaway };
     }
 
     setAppliedCoupon(code.trim().toUpperCase());
@@ -205,9 +208,12 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { success: true, message: result.message };
   };
 
-  const selectPromoCode = (code: string) => {
+  const selectPromoCode = (code: string, overrideDeliveryType?: 'delivery' | 'pickup') => {
     const normalized = code.trim().toUpperCase();
-    const res = dbService.validateOffer(normalized, subtotal);
+    const res = dbService.validateOffer(normalized, subtotal, {
+      deliveryType: overrideDeliveryType || deliveryType,
+      cartItems: items,
+    });
     if (res.success) {
       setAppliedCoupon(normalized);
       setPendingCoupon(null);
@@ -224,7 +230,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return {
       applied: false,
       pending: true,
-      message: `${normalized} locked in! It will apply automatically once your cart qualifies.`,
+      message: res.requiresTakeaway
+        ? res.message
+        : `${normalized} locked in! It will apply automatically once your cart qualifies.`,
     };
   };
 
@@ -238,10 +246,10 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const totalItemsCount = items.reduce((acc, curr) => acc + curr.quantity, 0);
   const subtotal = items.reduce((acc, curr) => acc + curr.totalPrice, 0);
 
-  // Auto-apply pending coupon when subtotal qualifies, and revalidate active coupon on cart changes
+  // Auto-apply pending coupon when subtotal/deliveryType/items qualify, and revalidate active coupon
   useEffect(() => {
     if (pendingCoupon) {
-      const res = dbService.validateOffer(pendingCoupon, subtotal);
+      const res = dbService.validateOffer(pendingCoupon, subtotal, { deliveryType, cartItems: items });
       if (res.success) {
         setAppliedCoupon(pendingCoupon);
         setPendingCoupon(null);
@@ -254,15 +262,21 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       }
     } else if (appliedCoupon) {
-      const res = dbService.validateOffer(appliedCoupon, subtotal);
+      const res = dbService.validateOffer(appliedCoupon, subtotal, { deliveryType, cartItems: items });
       if (!res.success) {
         setPendingCoupon(appliedCoupon);
         setAppliedCoupon(null);
         setCouponFlatDiscount(0);
         setCouponDiscountPercent(0);
+      } else if (res.discountPercent > 0) {
+        setCouponDiscountPercent(res.discountPercent);
+        setCouponFlatDiscount(0);
+      } else {
+        setCouponFlatDiscount(res.discountAmount);
+        setCouponDiscountPercent(0);
       }
     }
-  }, [subtotal, pendingCoupon, appliedCoupon]);
+  }, [subtotal, deliveryType, items, pendingCoupon, appliedCoupon]);
 
   let discount = 0;
   if (couponFlatDiscount > 0) {

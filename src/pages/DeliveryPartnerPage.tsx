@@ -37,14 +37,10 @@ export const DeliveryPartnerPage: React.FC = () => {
 
   // Auth / Onboarding tab state
   const [authTab, setAuthTab] = useState<'login' | 'register'>('login');
-  const [loginMethod, setLoginMethod] = useState<'password' | 'otp'>('password');
 
-  // Login form
+  // Login form (Password login only)
   const [loginPhone, setLoginPhone] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
-  const [loginOtp, setLoginOtp] = useState('');
-  const [loginOtpSent, setLoginOtpSent] = useState(false);
-  const [loginDevOtp, setLoginDevOtp] = useState<string | null>(null);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [kycStatusCard, setKycStatusCard] = useState<{
@@ -161,22 +157,6 @@ export const DeliveryPartnerPage: React.FC = () => {
     };
   }, [isPartnerLoggedIn, loadPartnerOrders]);
 
-  const handleSendLoginOtp = async () => {
-    const cleanPhone = loginPhone.replace(/\D/g, '').slice(-10);
-    if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
-      setAuthError('Please enter a valid 10-digit Indian mobile number.');
-      return;
-    }
-    setAuthError(null);
-    const res = await dbService.sendOtp(cleanPhone);
-    if (!res.success) {
-      setAuthError(res.error || 'Could not send OTP. Please try Password Login or call 9476088111.');
-      return;
-    }
-    setLoginOtpSent(true);
-    setLoginDevOtp(res.devOtp || null);
-  };
-
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
@@ -192,7 +172,7 @@ export const DeliveryPartnerPage: React.FC = () => {
     try {
       const res = await dbService.loginDeliveryPartner({
         phone: cleanPhone,
-        ...(loginMethod === 'otp' ? { otp: loginOtp.trim() } : { password: loginPassword }),
+        password: loginPassword,
       });
 
       if (res.success && res.user) {
@@ -702,40 +682,6 @@ export const DeliveryPartnerPage: React.FC = () => {
 
         {authTab === 'login' ? (
           <form onSubmit={handleLoginSubmit} className="space-y-4">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-bold text-slate-600">Sign In Method:</span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLoginMethod('password');
-                    setAuthError(null);
-                  }}
-                  className={`px-3 py-1 rounded-lg font-bold border ${
-                    loginMethod === 'password'
-                      ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-white text-slate-600 border-slate-200'
-                  }`}
-                >
-                  Password
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLoginMethod('otp');
-                    setAuthError(null);
-                  }}
-                  className={`px-3 py-1 rounded-lg font-bold border ${
-                    loginMethod === 'otp'
-                      ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-white text-slate-600 border-slate-200'
-                  }`}
-                >
-                  Phone OTP
-                </button>
-              </div>
-            </div>
-
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Registered Mobile Number *</label>
               <div className="relative">
@@ -751,51 +697,20 @@ export const DeliveryPartnerPage: React.FC = () => {
               </div>
             </div>
 
-            {loginMethod === 'password' ? (
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Password *</label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="password"
-                    required
-                    value={loginPassword}
-                    onChange={(e) => setLoginPassword(e.target.value)}
-                    placeholder="Enter your password"
-                    className="w-full text-xs pl-10 pr-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-amber-500"
-                  />
-                </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Password *</label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="password"
+                  required
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  className="w-full text-xs pl-10 pr-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:border-amber-500"
+                />
               </div>
-            ) : (
-              <div className="space-y-2.5">
-                <button
-                  type="button"
-                  onClick={handleSendLoginOtp}
-                  className="w-full bg-amber-100 hover:bg-amber-200 text-amber-950 font-bold py-2.5 rounded-xl text-xs border border-amber-300 transition flex items-center justify-center gap-1.5"
-                >
-                  <Smartphone className="w-4 h-4" />
-                  <span>{loginOtpSent ? 'Resend OTP to Mobile' : 'Send OTP to Mobile Number'}</span>
-                </button>
-                {loginOtpSent && (
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Enter OTP *</label>
-                    <input
-                      type="text"
-                      required
-                      value={loginOtp}
-                      onChange={(e) => setLoginOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      placeholder="Enter OTP code"
-                      className="w-full text-xs font-mono px-4 py-3 rounded-xl border border-slate-200"
-                    />
-                    {loginDevOtp && (
-                      <p className="text-[11px] text-emerald-700 font-bold mt-1">
-                        Dev Mode OTP: {loginDevOtp}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+            </div>
 
             <button
               type="submit"

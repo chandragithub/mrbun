@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Search, Plus, Check, Package, ShoppingBag } from 'lucide-react';
+import { Search, Plus, Check, Package, ShoppingBag, Tag, Store } from 'lucide-react';
 import { useCart } from '../context/CartContext';
+import { useSettings } from '../context/SettingsContext';
 import { Product } from '../types';
 import { PageLoader } from '../components/PageLoader';
 import { resolveMediaUrl } from '../services/db';
@@ -29,13 +30,35 @@ export interface GroceryProduct {
 }
 
 export const GroceryPage: React.FC = () => {
-  const { addToCart, items } = useCart();
+  const { addToCart, items, selectPromoCode, appliedCoupon, pendingCoupon, setDeliveryType } = useCart();
+  const { offers } = useSettings();
   const [categories, setCategories] = useState<GroceryCategory[]>([]);
   const [products, setProducts] = useState<GroceryProduct[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
   const [addedId, setAddedId] = useState<string | null>(null);
+  const [promoNotice, setPromoNotice] = useState<string | null>(null);
+
+  const martOffers = useMemo(
+    () => (offers || []).filter((o) => o.isActive && o.offerScope === 'mart'),
+    [offers]
+  );
+
+  const handleMartPromoClick = (code: string, applicableOrderType?: 'all' | 'takeaway' | 'delivery') => {
+    if (applicableOrderType === 'takeaway') {
+      setDeliveryType('pickup');
+    } else if (applicableOrderType === 'delivery') {
+      setDeliveryType('delivery');
+    }
+    const res = selectPromoCode(code);
+    const msg =
+      applicableOrderType === 'takeaway'
+        ? `🏪 Switched to Store Takeaway! ${res.message}`
+        : res.message;
+    setPromoNotice(msg);
+    setTimeout(() => setPromoNotice((prev) => (prev === msg ? null : prev)), 3500);
+  };
 
   useEffect(() => {
     let active = true;
@@ -99,6 +122,7 @@ export const GroceryPage: React.FC = () => {
       spicyLevel: 0,
       rating: 4.9,
       reviewsCount: 0,
+      productScope: 'mart',
       image: item.image,
     };
     addToCart(asProduct, {
@@ -114,6 +138,53 @@ export const GroceryPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-slate-950 text-white pt-6 pb-24">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+        {/* Mart & Takeaway Deals Strip */}
+        {martOffers.length > 0 && (
+          <div className="bg-gradient-to-r from-emerald-950 via-slate-900 to-amber-950 border border-emerald-500/30 rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs font-bold text-emerald-100">
+              <Store className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>Mart Exclusive &amp; Takeaway Deals — Tap to apply:</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {martOffers.map((offer) => {
+                const isApplied = appliedCoupon === offer.code;
+                const isLocked = pendingCoupon === offer.code;
+                const label =
+                  offer.discountType === 'percentage'
+                    ? `${offer.discountValue}% OFF`
+                    : `₹${offer.discountValue} OFF`;
+                return (
+                  <button
+                    key={offer.id}
+                    type="button"
+                    onClick={() => handleMartPromoClick(offer.code, offer.applicableOrderType)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-extrabold border transition ${
+                      isApplied
+                        ? 'bg-emerald-500 text-slate-950 border-emerald-300'
+                        : isLocked
+                        ? 'bg-amber-400 text-amber-950 border-amber-200'
+                        : 'bg-white/10 hover:bg-white/20 text-white border-white/20'
+                    }`}
+                  >
+                    <Tag className="w-3 h-3 shrink-0" />
+                    <span>{offer.code} ({label})</span>
+                    {offer.applicableOrderType === 'takeaway' && (
+                      <span className="bg-emerald-400/25 text-emerald-200 px-1.5 py-0.5 rounded text-[9px] uppercase">
+                        🏪 Takeaway Only
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        {promoNotice && (
+          <div className="bg-emerald-900/60 border border-emerald-400/40 text-emerald-100 text-xs font-bold px-4 py-2.5 rounded-xl">
+            {promoNotice}
+          </div>
+        )}
+
         {/* Search & Category Filter Bar */}
         <div className="space-y-4">
           <div className="relative max-w-md">
