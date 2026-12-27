@@ -19,6 +19,12 @@ import {
 } from 'lucide-react';
 import { Order, OrderStatus } from '../types';
 import { dbService } from '../services/db';
+import { useAuth } from '../context/AuthContext';
+import {
+  fetchOrderLiveStatuses,
+  isTerminalOrderStatus,
+  subscribeOrderStatusDeltas,
+} from '../services/orderLiveSync';
 
 interface OrderTrackingModalProps {
   order: Order | null;
@@ -59,6 +65,7 @@ const STEPS: { status: OrderStatus; label: string; icon: React.ReactNode; desc: 
 ];
 
 export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({ order, onClose }) => {
+  const { isAuthenticated } = useAuth();
   const [currentOrder, setCurrentOrder] = useState<Order | null>(order);
   const [currentStatus, setCurrentStatus] = useState<OrderStatus>(order?.orderStatus || 'pending');
   const [showInvoice, setShowInvoice] = useState(false);
@@ -72,14 +79,85 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({ order, o
     }
   }, [order]);
 
+  // Listen to global/BroadcastChannel deltas + fallback low-bandwidth ETag check for active open tracker
+  useEffect(() => {
+    if (!order) return;
+
+    const unsub = subscribeOrderStatusDeltas((deltas) => {
+      const match = deltas.find((d) => d.id === order.id);
+      if (match) {
+        setCurrentStatus(match.orderStatus);
+        setCurrentOrder((prev) =>
+          prev
+            ? {
+                ...prev,
+                orderStatus: match.orderStatus,
+                approvedAt: match.approvedAt ?? prev.approvedAt,
+              }
+            : prev
+        );
+      }
+    });
+
+    let etag: string | undefined;
+    let timer: number | null = null;
+    let cancelled = false;
+
+    const pollIfOpen = async () => {
+      if (cancelled || isTerminalOrderStatus(currentStatus) || document.visibilityState === 'hidden') {
+        return;
+      }
+      const res = await fetchOrderLiveStatuses({
+        orderIds: [order.id],
+        etag,
+      });
+      if (cancelled) return;
+      if (res.etag) etag = res.etag;
+      const match = res.orders?.find((o) => o.id === order.id);
+      if (match && match.orderStatus !== currentStatus) {
+        setCurrentStatus(match.orderStatus);
+        setCurrentOrder((prev) =>
+          prev
+            ? {
+                ...prev,
+                orderStatus: match.orderStatus,
+                approvedAt: match.approvedAt ?? prev.approvedAt,
+              }
+            : prev
+        );
+      }
+      if (!isTerminalOrderStatus(match?.orderStatus || currentStatus)) {
+        timer = window.setTimeout(pollIfOpen, 5000);
+      }
+    };
+
+    if (!isAuthenticated && !isTerminalOrderStatus(order.orderStatus)) {
+      timer = window.setTimeout(pollIfOpen, 5000);
+    }
+
+    return () => {
+      cancelled = true;
+      if (timer !== null) window.clearTimeout(timer);
+      unsub();
+    };
+  }, [order?.id, currentStatus, isAuthenticated]);
+
   if (!order || !currentOrder) return null;
 
   const refreshLiveOrder = async () => {
-    const all = await dbService.getAllOrders();
-    const found = all.find(o => o.id === currentOrder.id);
+    const res = await fetchOrderLiveStatuses({ orderIds: [currentOrder.id] });
+    const found = res.orders?.find((o) => o.id === currentOrder.id);
     if (found) {
-      setCurrentOrder(found);
       setCurrentStatus(found.orderStatus);
+      setCurrentOrder((prev) =>
+        prev
+          ? {
+              ...prev,
+              orderStatus: found.orderStatus,
+              approvedAt: found.approvedAt ?? prev.approvedAt,
+            }
+          : prev
+      );
     }
   };
 

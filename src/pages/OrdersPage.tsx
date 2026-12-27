@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { dbService } from '../services/db';
+import { subscribeOrderStatusDeltas } from '../services/orderLiveSync';
 import { Order, PartyOrderBooking } from '../types';
 
 interface OrdersPageProps {
@@ -38,11 +39,33 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onTrackOrder }) => {
     }
   }, [user]);
 
+  // Apply live order status deltas in place without refreshing the page or re-fetching full items
+  useEffect(() => {
+    if (!user) return;
+    return subscribeOrderStatusDeltas((deltas) => {
+      setOrders((prev) => {
+        if (prev.length === 0) return prev;
+        let hasMatch = false;
+        const next = prev.map((ord) => {
+          const delta = deltas.find((d) => d.id === ord.id);
+          if (!delta) return ord;
+          hasMatch = true;
+          return {
+            ...ord,
+            orderStatus: delta.orderStatus,
+            approvedAt: delta.approvedAt ?? ord.approvedAt,
+          };
+        });
+        return hasMatch ? next : prev;
+      });
+    });
+  }, [user?.id]);
+
   const loadData = async () => {
     if (!user) return;
     setIsLoading(true);
     try {
-      const userOrders = await dbService.getUserOrders(user.email);
+      const userOrders = await dbService.getUserOrders(user.email || user.phone || user.id);
       setOrders(userOrders);
 
       const allParties = await dbService.getAllPartyOrders();

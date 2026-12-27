@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { CartItem, Product } from '../types';
 import { dbService } from '../services/db';
+import { useAuth } from './AuthContext';
+import { resolveApiUrl } from '../utils/gpsLocation';
 
 interface CartContextType {
   items: CartItem[];
@@ -42,6 +44,7 @@ const CartContext = createContext<CartContextType | undefined>(undefined);
 const CART_STORAGE_KEY = 'mrbun_cart_items';
 
 export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user, isAuthenticated } = useAuth();
   const [items, setItems] = useState<CartItem[]>(() => {
     try {
       const saved = localStorage.getItem(CART_STORAGE_KEY);
@@ -66,26 +69,30 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       console.error(e);
     }
 
+    // Sync active cart ONLY for authenticated logged-in users (auto-clears after 24h or when empty)
+    if (!isAuthenticated || !user?.id) return;
+
     const timer = setTimeout(() => {
       try {
-        const rawUser = localStorage.getItem('mrbun_user');
-        const parsedUser = rawUser ? JSON.parse(rawUser) : null;
-        let guestId = localStorage.getItem('mrbun_guest_session');
-        if (!guestId) {
-          guestId = `guest-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-          localStorage.setItem('mrbun_guest_session', guestId);
-        }
-        const sessionKey = parsedUser?.id || guestId;
+        const token =
+          localStorage.getItem('mrbun_auth_token_v1') ||
+          localStorage.getItem('mrbun_token') ||
+          localStorage.getItem('mrbun_auth_token') ||
+          '';
         const cartTotal = items.reduce((s, i) => s + Number(i.totalPrice || 0), 0);
-        fetch('/api/cart-presence', {
+        fetch(resolveApiUrl('/api/cart-presence'), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
           body: JSON.stringify({
-            sessionKey,
-            userId: parsedUser?.id || '',
-            userName: parsedUser?.name || 'Guest Visitor',
-            userPhone: parsedUser?.phone || '',
-            isLoggedIn: Boolean(parsedUser?.id),
+            sessionKey: user.id,
+            userId: user.id,
+            userName: user.name || 'Customer',
+            userPhone: user.phone || '',
+            userEmail: user.email || '',
+            isLoggedIn: true,
             items: items.map((i) => ({
               name: i.product?.name || 'Item',
               quantity: i.quantity,
@@ -98,7 +105,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }, 800);
 
     return () => clearTimeout(timer);
-  }, [items]);
+  }, [items, isAuthenticated, user?.id, user?.name, user?.phone, user?.email]);
 
   const addToCart = (
     product: Product,

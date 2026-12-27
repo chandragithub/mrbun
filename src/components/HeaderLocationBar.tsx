@@ -15,14 +15,18 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
+import {
+  DetectedLocation,
+  LOCATION_STORAGE_KEY,
+  detectGpsPosition,
+  extractIndianPincode,
+  formatDetectedAddress,
+  resolveApiUrl,
+  reverseGeocodeCoordinates,
+} from '../utils/gpsLocation';
 
-export interface DetectedLocation {
-  pincode: string;
-  area?: string;
-  city?: string;
-  state?: string;
-  source: 'gps' | 'ip' | 'manual' | 'profile';
-}
+export type { DetectedLocation };
+export { LOCATION_STORAGE_KEY };
 
 interface DeliveryZone {
   id: string;
@@ -33,16 +37,8 @@ interface DeliveryZone {
   is_active?: number;
 }
 
-export const LOCATION_STORAGE_KEY = 'mrbun_detected_location';
-
-function extractIndianPincode(raw?: string | null): string {
-  if (!raw) return '';
-  const match = String(raw).match(/\b([1-9]\d{5})\b/);
-  return match ? match[1] : '';
-}
-
 export const HeaderLocationBar: React.FC = () => {
-  const { user } = useAuth();
+  const { user, isAuthenticated, updateProfile } = useAuth();
   const { settings } = useSettings();
   const [zones, setZones] = useState<DeliveryZone[]>([]);
   const [zonesLoaded, setZonesLoaded] = useState(false);
@@ -60,9 +56,13 @@ export const HeaderLocationBar: React.FC = () => {
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [manualInput, setManualInput] = useState('');
   const [gpsError, setGpsError] = useState<string | null>(null);
+  const [gpsSuccessNote, setGpsSuccessNote] = useState<string | null>(null);
   const [dismissedNonDeliverablePin, setDismissedNonDeliverablePin] = useState<string | null>(null);
 
   const pickerRef = useRef<HTMLDivElement>(null);
+  const lastAutoLoginUserIdRef = useRef<string | null>(null);
+  const zonesRef = useRef<DeliveryZone[]>([]);
+  zonesRef.current = zones;
 
   const saveLocation = (loc: DetectedLocation) => {
     setLocationState(loc);
@@ -76,7 +76,7 @@ export const HeaderLocationBar: React.FC = () => {
   // Load live delivery zones
   useEffect(() => {
     let active = true;
-    fetch('/api/delivery-zones')
+    fetch(resolveApiUrl('/api/delivery-zones'))
       .then((r) => r.json())
       .then((d) => {
         if (active && d?.success && Array.isArray(d.zones)) {
@@ -113,92 +113,127 @@ export const HeaderLocationBar: React.FC = () => {
     };
   }, [isPickerOpen]);
 
-  const reverseGeocodeCoords = async (lat: number, lon: number): Promise<DetectedLocation | null> => {
-    const res = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${encodeURIComponent(
-        lat
-      )}&lon=${encodeURIComponent(lon)}&addressdetails=1`
+  const resolveZonePinFallback = (loc: DetectedLocation): DetectedLocation => {
+    if (loc.pincode) return loc;
+    const blob = `${loc.area || ''} ${loc.city || ''}`.toLowerCase();
+    const matched = zonesRef.current.find((z) =>
+      String(z.area_name || '')
+        .toLowerCase()
+        .split(/[,/()]+/)
+        .map((t) => t.trim())
+        .filter((t) => t.length >= 4)
+        .some((token) => blob.includes(token))
     );
-    const data = await res.json().catch(() => null);
-    const addr = data?.address || {};
-    const pin = extractIndianPincode(addr.postcode);
-    if (!pin) return null;
-    const area =
-      addr.suburb ||
-      addr.neighbourhood ||
-      addr.village ||
-      addr.town ||
-      addr.city_district ||
-      addr.city ||
-      '';
-    const city = addr.city || addr.town || addr.state_district || '';
-    const state = addr.state || '';
-    return { pincode: pin, area, city, state, source: 'gps' };
+    if (matched) {
+      const updated = { ...loc, pincode: String(matched.pincode).trim() };
+      updated.formattedAddress = formatDetectedAddress(updated);
+      return updated;
+    }
+    return loc;
   };
 
   const detectViaGps = async (manualTrigger = false): Promise<boolean> => {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      if (manualTrigger) setGpsError('GPS is not supported on this device. Please enter your 6-digit pin code.');
-      return false;
-    }
     setIsDetecting(true);
     setGpsError(null);
-    return new Promise((resolve) => {
-      navigator.geolocation.getCurrentPosition(
-        async (pos) => {
-          try {
-            const loc = await reverseGeocodeCoords(pos.coords.latitude, pos.coords.longitude);
-            if (loc) {
-              saveLocation(loc);
-              setIsPickerOpen(false);
-              setIsDetecting(false);
-              resolve(true);
-              return;
-            }
-            if (manualTrigger) {
-              setGpsError('Could not determine pin code from GPS. Please enter your 6-digit pin code below.');
-            }
-          } catch {
-            if (manualTrigger) {
-              setGpsError('Failed to look up pin code from GPS. Please enter it manually.');
-            }
-          }
-          setIsDetecting(false);
-          resolve(false);
-        },
-        () => {
+    setGpsSuccessNote(null);
+
+    const posResult = await detectGpsPosition();
+    if (!posResult.ok || posResult.lat === undefined || posResult.lon === undefined) {
+      if (manualTrigger) {
+        setGpsError(
+          posResult.errorMessage ||
+            'Could not access device GPS. Please enter your 6-digit pin code manually.'
+        );
+      }
+      setIsDetecting(false);
+      return false;
+    }
+
+    const rawLoc = await reverseGeocodeCoordinates(posResult.lat, posResult.lon);
+    const resolvedLoc = rawLoc ? resolveZonePinFallback(rawLoc) : null;
+
+    if (resolvedLoc && resolvedLoc.pincode) {
+      saveLocation(resolvedLoc);
+
+      // Automatically update logged-in user's saved profile address when missing pin or triggered manually
+      if (isAuthenticated && user) {
+        const formattedAddr = formatDetectedAddress(resolvedLoc);
+        const existingPin = extractIndianPincode(user.address);
+        if (!user.address || !existingPin || (manualTrigger && existingPin !== resolvedLoc.pincode)) {
+          updateProfile({ address: formattedAddr }).catch(() => {});
           if (manualTrigger) {
-            setGpsError('Location permission denied or unavailable. Enter your 6-digit pin code manually.');
+            setGpsSuccessNote(`Location & profile updated to ${resolvedLoc.pincode}`);
           }
-          setIsDetecting(false);
-          resolve(false);
-        },
-        { enableHighAccuracy: false, timeout: 7000, maximumAge: 5 * 60 * 1000 }
+        }
+      }
+
+      setIsDetecting(false);
+      if (manualTrigger && !isAuthenticated) {
+        setIsPickerOpen(false);
+      }
+      return true;
+    }
+
+    if (manualTrigger) {
+      setGpsError(
+        resolvedLoc?.area
+          ? `Found "${resolvedLoc.area}", but could not read its 6-digit pin code. Please type your pin code below.`
+          : 'Could not determine 6-digit pin code from GPS coordinates. Please enter it manually.'
       );
-    });
+    }
+    setIsDetecting(false);
+    return false;
   };
 
-  // Auto-detect on initial mount (only if user hasn't manually chosen a pin code)
+  // Auto-detect on initial mount AND automatically re-detect / update when user logs in
   useEffect(() => {
-    if (locationState?.pincode) return;
+    const loggedInUserId = isAuthenticated && user ? user.id : null;
+    const isFreshLogin = Boolean(loggedInUserId && lastAutoLoginUserIdRef.current !== loggedInUserId);
+
+    if (loggedInUserId) {
+      lastAutoLoginUserIdRef.current = loggedInUserId;
+    } else {
+      lastAutoLoginUserIdRef.current = null;
+    }
+
+    // Skip only if we already have a location and this is NOT a fresh user login
+    if (locationState?.pincode && !isFreshLogin) return;
+    // Preserve explicit manual user choice across login unless they had IP-only fallback
+    if (isFreshLogin && locationState?.source === 'manual') return;
+
     let active = true;
 
     const autoDetect = async () => {
       setIsDetecting(true);
       try {
-        // 1. If browser geolocation is already granted, use exact GPS pin code silently
-        if (typeof navigator !== 'undefined' && navigator.permissions?.query) {
+        // 1. On fresh login or when permission is already granted, detect exact GPS location & auto-update profile
+        let shouldTryGps = isFreshLogin;
+        if (!shouldTryGps && typeof navigator !== 'undefined' && navigator.permissions?.query) {
           try {
             const perm = await navigator.permissions.query({ name: 'geolocation' as PermissionName });
-            if (perm.state === 'granted') {
-              const gpsOk = await detectViaGps(false);
-              if (gpsOk || !active) return;
-            }
+            shouldTryGps = perm.state === 'granted';
           } catch {}
         }
 
-        // 2. Auto-detect via Cloudflare Worker edge metadata (no browser prompt needed)
-        const res = await fetch('/api/location/detect');
+        if (shouldTryGps) {
+          const gpsOk = await detectViaGps(false);
+          if (gpsOk || !active) return;
+        }
+
+        // 2. Fallback to pin code stored in logged-in user's saved profile address
+        const profilePin = extractIndianPincode(user?.address);
+        if (active && profilePin) {
+          saveLocation({
+            pincode: profilePin,
+            area: 'Saved Address',
+            formattedAddress: user?.address,
+            source: 'profile',
+          });
+          return;
+        }
+
+        // 3. Fallback to Cloudflare Worker edge metadata (no browser prompt needed)
+        const res = await fetch(resolveApiUrl('/api/location/detect'));
         const data = await res.json().catch(() => null);
         const cfPin = extractIndianPincode(data?.pincode);
         if (active && cfPin) {
@@ -208,17 +243,6 @@ export const HeaderLocationBar: React.FC = () => {
             city: data?.city || '',
             state: data?.region || '',
             source: 'ip',
-          });
-          return;
-        }
-
-        // 3. Fallback to pin code in logged-in user's saved address
-        const profilePin = extractIndianPincode(user?.address);
-        if (active && profilePin) {
-          saveLocation({
-            pincode: profilePin,
-            area: 'Saved Address',
-            source: 'profile',
           });
         }
       } catch {
@@ -231,7 +255,7 @@ export const HeaderLocationBar: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [user?.address]);
+  }, [isAuthenticated, user?.id, user?.address]);
 
   const matchedZone = useMemo(() => {
     if (!locationState?.pincode || locationState.pincode.length !== 6) return undefined;
@@ -407,6 +431,12 @@ export const HeaderLocationBar: React.FC = () => {
                   {gpsError && (
                     <p className="text-[11px] font-semibold text-red-600 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5">
                       {gpsError}
+                    </p>
+                  )}
+
+                  {gpsSuccessNote && (
+                    <p className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5">
+                      ✓ {gpsSuccessNote}
                     </p>
                   )}
 

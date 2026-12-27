@@ -16,6 +16,8 @@ import { AuthModal } from './components/AuthModal';
 import { UserProfileModal } from './components/UserProfileModal';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
 import { WhatsAppButton } from './components/WhatsAppButton';
+import { GlobalOrderAlertMonitor } from './components/GlobalOrderAlertMonitor';
+import { CustomerOrderStatusMonitor } from './components/CustomerOrderStatusMonitor';
 import { Order, Product } from './types';
 
 // Lazy loaded page components
@@ -65,6 +67,8 @@ export const MainApp: React.FC = () => {
   return (
     <div className="min-h-screen flex flex-col bg-[#FFFDF7]">
       <ScrollToTop />
+      <GlobalOrderAlertMonitor />
+      <CustomerOrderStatusMonitor onOpenOrder={(ord) => setActiveTrackingOrder(ord)} />
 
       {/* Global Header Navigation with Route Links */}
       <Header />

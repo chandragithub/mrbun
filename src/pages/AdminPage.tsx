@@ -62,17 +62,22 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowLeftRight,
-  ListOrdered
+  ListOrdered,
+  Volume2,
+  Play
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { useDialog } from '../context/DialogContext';
 import { dbService, DEFAULT_STORE_SETTINGS } from '../services/db';
 import { sortMenuProducts } from '../utils/menuSort';
+import { ORDER_ALERT_SOUNDS, playOrderAlertSound, unlockOrderAlertAudio } from '../utils/orderAlertAudio';
+import { resolveApiUrl } from '../utils/gpsLocation';
 import { 
   Order, 
   PartyOrderBooking, 
   OrderStatus, 
+  OrderAlertSoundType,
   Product, 
   CategoryItem,
   CategoryType, 
@@ -125,8 +130,6 @@ export const AdminPage: React.FC = () => {
   const [contactMessages, setContactMessages] = useState<ContactMessage[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [autoRefreshKitchen, setAutoRefreshKitchen] = useState(true);
-  const [soundAlertEnabled, setSoundAlertEnabled] = useState(true);
-  const prevPendingCountRef = React.useRef<number | null>(null);
   const [searchFilter, setSearchFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [successToast, setSuccessToast] = useState<string | null>(null);
@@ -384,39 +387,14 @@ export const AdminPage: React.FC = () => {
     setTimeout(() => setSuccessToast(null), 5000);
   };
 
-  // Play a pleasant two-tone kitchen chime when new pending orders/parties arrive
-  const playKitchenChime = () => {
-    try {
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
-      const now = ctx.currentTime;
-      [587.33, 880].forEach((freq, idx) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, now + idx * 0.14);
-        gain.gain.setValueAtTime(0.12, now + idx * 0.14);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.25);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now + idx * 0.14);
-        osc.stop(now + idx * 0.14 + 0.26);
-      });
-    } catch {}
-  };
-
+  // Reload admin desk whenever GlobalOrderAlertMonitor detects incoming orders
   useEffect(() => {
-    const pendingCount =
-      orders.filter(o => o.orderStatus === 'pending').length +
-      parties.filter(p => p.status === 'pending').length;
-
-    if (prevPendingCountRef.current !== null && pendingCount > prevPendingCountRef.current && soundAlertEnabled) {
-      playKitchenChime();
-      showNotification(`🔔 New incoming order! (${pendingCount} awaiting approval)`);
-    }
-    prevPendingCountRef.current = pendingCount;
-  }, [orders, parties, soundAlertEnabled]);
+    const handleOrdersUpdated = () => {
+      loadData();
+    };
+    window.addEventListener('mrbun-orders-updated', handleOrdersUpdated);
+    return () => window.removeEventListener('mrbun-orders-updated', handleOrdersUpdated);
+  }, []);
 
   useEffect(() => {
     if (!autoRefreshKitchen) return;
@@ -430,7 +408,14 @@ export const AdminPage: React.FC = () => {
   const handleApproveOrder = async (orderId: string) => {
     const updated = await dbService.approveOrder(orderId);
     if (updated) {
-      showNotification(`Order #${orderId} Approved! Confirmation SMS sent to ${updated.customerPhone} and email to ${updated.customerEmail}. Customer dashboard updated to Confirmed!`);
+      const conf = updated.customerConfirmation;
+      const emailMsg =
+        conf?.emailSent === true
+          ? `Confirmation email sent to ${updated.customerEmail}.`
+          : conf?.emailError
+          ? `Email note: ${conf.emailError}`
+          : `Notification logged for ${updated.customerEmail}.`;
+      showNotification(`✅ Order #${orderId} Approved! ${emailMsg}`);
       loadData();
     }
   };
@@ -439,22 +424,30 @@ export const AdminPage: React.FC = () => {
   const handleApproveParty = async (partyId: string) => {
     const updated = await dbService.approvePartyOrder(partyId);
     if (updated) {
-      showNotification(`Party Booking #${partyId} Approved! Confirmation message sent to ${updated.phone} & ${updated.email}.`);
+      const conf = updated.customerConfirmation;
+      const emailMsg =
+        conf?.emailSent === true
+          ? `Confirmation email sent to ${updated.email}.`
+          : conf?.emailError
+          ? `Email note: ${conf.emailError}`
+          : `Confirmation dispatched to ${updated.email}.`;
+      showNotification(`✅ Party Booking #${partyId} Approved! ${emailMsg}`);
       loadData();
     }
   };
 
   const handleRejectParty = async (partyId: string, isPaid: boolean) => {
     const msg = isPaid
-      ? `Reject party booking #${partyId}? Since online payment was made, a refund will be initiated within 6 working days.`
-      : `Reject party booking #${partyId}?`;
+      ? `Reject party booking #${partyId}? Since online payment was made, a refund will be initiated within 6 working days and an email will be sent to the customer.`
+      : `Reject party booking #${partyId}? A rejection notification email will be sent to the customer.`;
     if (!await showConfirm({ title: 'Reject Party Booking', message: msg, confirmText: 'Reject Booking', variant: 'danger' })) return;
     try {
-      await dbService.rejectPartyOrder(partyId);
+      const updated = await dbService.rejectPartyOrder(partyId);
+      const emailSent = updated?.customerConfirmation?.emailSent;
       showNotification(
-        isPaid
-          ? `Party Booking #${partyId} rejected. Refund will be processed within 6 working days.`
-          : `Party Booking #${partyId} rejected.`
+        `${isPaid ? `Party Booking #${partyId} rejected (refund in 6 working days).` : `Party Booking #${partyId} rejected.`}${
+          emailSent ? ` Rejection email sent to ${updated?.email}.` : ''
+        }`
       );
       loadData();
     } catch (err: any) {
@@ -463,7 +456,42 @@ export const AdminPage: React.FC = () => {
   };
 
   const handleUpdateStatus = async (orderId: string, status: OrderStatus) => {
-    await dbService.updateOrderStatus(orderId, status);
+    const updated = await dbService.updateOrderStatus(orderId, status);
+    if (status === 'cancelled') {
+      const conf = updated?.customerConfirmation;
+      const emailMsg = conf?.emailSent
+        ? `Rejection email sent to ${updated?.customerEmail}.`
+        : conf?.emailError
+        ? `Email note: ${conf.emailError}`
+        : '';
+      showNotification(`Order #${orderId} declined. ${emailMsg}`);
+    }
+    loadData();
+  };
+
+  const handleUpdateOrderPayment = async (
+    orderId: string,
+    paymentStatus: Order['paymentStatus']
+  ) => {
+    await dbService.updateOrderPaymentStatus(orderId, paymentStatus);
+    showNotification(
+      paymentStatus === 'paid'
+        ? `💰 Order #${orderId} marked PAID — Live Order Budget updated.`
+        : `↩️ Order #${orderId} marked REFUNDED — removed from Live Order Budget.`
+    );
+    loadData();
+  };
+
+  const handleUpdatePartyPayment = async (
+    partyId: string,
+    paymentStatus: PartyOrderBooking['paymentStatus']
+  ) => {
+    await dbService.updatePartyPaymentStatus(partyId, paymentStatus);
+    showNotification(
+      paymentStatus === 'paid'
+        ? `💰 Party Booking #${partyId} marked PAID — Live Order Budget updated.`
+        : `↩️ Party Booking #${partyId} marked REFUNDED — removed from Live Order Budget.`
+    );
     loadData();
   };
 
@@ -1707,20 +1735,51 @@ export const AdminPage: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => {
-              const next = !soundAlertEnabled;
-              setSoundAlertEnabled(next);
-              if (next) playKitchenChime();
+            onClick={async () => {
+              const currentEnabled = settings.orderAlertEnabled !== false;
+              const next = !currentEnabled;
+              await unlockOrderAlertAudio();
+              await updateSettings({ orderAlertEnabled: next });
+              if (next) {
+                playOrderAlertSound(
+                  settings.orderAlertSound || 'classic_chime',
+                  settings.orderAlertVolume ?? 85
+                );
+              }
+              showNotification(
+                next
+                  ? `🔊 Order alert sound enabled (${settings.orderAlertVolume ?? 85}% volume) for all admin & owner devices.`
+                  : '🔇 Order alert sound muted across admin & owner devices.'
+              );
             }}
             className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold transition border ${
-              soundAlertEnabled
+              settings.orderAlertEnabled !== false
                 ? 'bg-amber-950/60 border-amber-500/40 text-amber-300'
                 : 'bg-slate-800 border-slate-700 text-slate-400'
             }`}
-            title="Toggle audio chime for new incoming orders"
+            title="Toggle new order sound alert across admin & owner login devices"
           >
             <BellRing className="w-3.5 h-3.5" />
-            <span>Chime: {soundAlertEnabled ? 'ON' : 'OFF'}</span>
+            <span>
+              Alert Sound: {settings.orderAlertEnabled !== false ? `ON (${settings.orderAlertVolume ?? 85}%)` : 'OFF'}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('brand');
+              setTimeout(() => {
+                document.getElementById('order-sound-settings')?.scrollIntoView({
+                  behavior: 'smooth',
+                  block: 'center',
+                });
+              }, 80);
+            }}
+            className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-amber-200 px-3 py-2.5 rounded-xl text-xs font-bold transition border border-slate-700"
+            title="Choose alert sound type and volume in Store Settings"
+          >
+            <Volume2 className="w-3.5 h-3.5 text-amber-400" />
+            <span>Sound Settings</span>
           </button>
           <button
             onClick={loadData}
@@ -2023,8 +2082,27 @@ export const AdminPage: React.FC = () => {
                           <Phone className="w-3.5 h-3.5 text-emerald-600" />
                           <span>Customer Notification: <strong>{ord.customerPhone}</strong> &amp; <strong>{ord.customerEmail}</strong></span>
                         </span>
-                        <span className={`font-bold ${ord.customerConfirmation ? 'text-emerald-700' : 'text-amber-600'}`}>
-                          {ord.customerConfirmation ? `✓ Confirmation SMS/Email Sent` : 'Pending Owner Approval'}
+                        <span
+                          className={`font-bold ${
+                            ord.customerConfirmation?.type === 'owner_rejected_to_customer'
+                              ? 'text-red-700'
+                              : ord.customerConfirmation
+                              ? ord.customerConfirmation.emailSent === false
+                                ? 'text-amber-700'
+                                : 'text-emerald-700'
+                              : 'text-amber-600'
+                          }`}
+                          title={ord.customerConfirmation?.emailError || ''}
+                        >
+                          {ord.customerConfirmation?.type === 'owner_rejected_to_customer'
+                            ? ord.customerConfirmation.emailSent
+                              ? '✕ Rejection Email Sent'
+                              : '✕ Order Declined'
+                            : ord.customerConfirmation
+                            ? ord.customerConfirmation.emailSent === false
+                              ? '✓ Approved (Email Key Missing)'
+                              : '✓ Confirmation SMS/Email Sent'
+                            : 'Pending Owner Approval'}
                         </span>
                       </div>
                     </div>
@@ -2095,16 +2173,40 @@ export const AdminPage: React.FC = () => {
                         </div>
                       )}
 
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteOrder(ord.id)}
-                        disabled={deletingOrderId === ord.id}
-                        className="ml-auto px-3 py-1.5 text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-xl transition flex items-center gap-1.5 disabled:opacity-50"
-                        title="Delete order"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>{deletingOrderId === ord.id ? 'Deleting...' : 'Delete Order'}</span>
-                      </button>
+                      <div className="flex items-center gap-2 ml-auto flex-wrap">
+                        {ord.orderStatus !== 'cancelled' && ord.paymentStatus === 'pending' && (
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateOrderPayment(ord.id, 'paid')}
+                            className="px-3 py-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition flex items-center gap-1"
+                            title="Mark Cash/Pending payment collected"
+                          >
+                            <Banknote className="w-3.5 h-3.5" />
+                            <span>Mark Paid</span>
+                          </button>
+                        )}
+                        {ord.paymentStatus === 'refund_pending' && (
+                          <button
+                            type="button"
+                            onClick={() => handleUpdateOrderPayment(ord.id, 'refunded')}
+                            className="px-3 py-1.5 text-xs font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-xl transition flex items-center gap-1"
+                            title="Confirm money refunded to customer"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>Mark Refunded</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteOrder(ord.id)}
+                          disabled={deletingOrderId === ord.id}
+                          className="px-3 py-1.5 text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-xl transition flex items-center gap-1.5 disabled:opacity-50"
+                          title="Delete order"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>{deletingOrderId === ord.id ? 'Deleting...' : 'Delete Order'}</span>
+                        </button>
+                      </div>
                     </div>
 
                   </div>
@@ -2203,14 +2305,36 @@ export const AdminPage: React.FC = () => {
                             </button>
                           ))}
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handleDeletePartyOrder(pt.id)}
-                          className="text-xs font-bold px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 transition flex items-center gap-1"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>Delete</span>
-                        </button>
+                        <div className="flex items-center gap-2 ml-auto flex-wrap">
+                          {pt.status !== 'rejected' && pt.status !== 'cancelled' && pt.paymentStatus !== 'paid' && (
+                            <button
+                              type="button"
+                              onClick={() => handleUpdatePartyPayment(pt.id, 'paid')}
+                              className="text-xs font-bold px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition flex items-center gap-1"
+                            >
+                              <Banknote className="w-3.5 h-3.5" />
+                              <span>Mark Paid</span>
+                            </button>
+                          )}
+                          {pt.paymentStatus === 'refund_pending' && (
+                            <button
+                              type="button"
+                              onClick={() => handleUpdatePartyPayment(pt.id, 'refunded')}
+                              className="text-xs font-bold px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 transition flex items-center gap-1"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              <span>Mark Refunded</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleDeletePartyOrder(pt.id)}
+                            className="text-xs font-bold px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 transition flex items-center gap-1"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Delete</span>
+                          </button>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -2724,6 +2848,245 @@ export const AdminPage: React.FC = () => {
                       className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-amber-500 bg-white"
                     />
                     <p className="text-[10px] text-slate-400 mt-1">This detailed narrative is displayed directly under &quot;Who is Mr Bun?&quot; on the About Us page.</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Feature 4: New Order Sound & Volume Alerts (Admin & Owner Devices) */}
+              <div
+                id="order-sound-settings"
+                className="bg-slate-950 text-white p-6 rounded-3xl border border-slate-800 space-y-5 shadow-lg"
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-extrabold text-amber-300 uppercase tracking-wider flex items-center gap-2">
+                      <BellRing className="w-4 h-4 text-amber-400" />
+                      <span>New Order Sound &amp; Volume Alerts</span>
+                    </h3>
+                    <p className="text-xs text-slate-300 mt-1">
+                      Plays an automatic audio alert on all logged-in <strong>Admin</strong> &amp; <strong>Owner</strong> devices whenever a new food order or party inquiry arrives (even when browsing another page).
+                    </p>
+                  </div>
+
+                  <label className="inline-flex items-center gap-2.5 bg-slate-900 border border-slate-700 px-3.5 py-2 rounded-2xl cursor-pointer shrink-0">
+                    <input
+                      type="checkbox"
+                      checked={brandForm.orderAlertEnabled !== false}
+                      onChange={(e) =>
+                        setBrandForm((prev) => ({
+                          ...prev,
+                          orderAlertEnabled: e.target.checked,
+                        }))
+                      }
+                      className="w-4 h-4 rounded text-amber-500 focus:ring-amber-500"
+                    />
+                    <span className="text-xs font-extrabold text-white">
+                      {brandForm.orderAlertEnabled !== false ? 'Sound Alerts ON' : 'Sound Alerts Muted'}
+                    </span>
+                  </label>
+                </div>
+
+                {/* Volume Control */}
+                <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <label
+                      htmlFor="order-alert-volume"
+                      className="text-xs font-bold text-slate-200 flex items-center gap-2"
+                    >
+                      <Volume2 className="w-4 h-4 text-amber-400" />
+                      <span>Alert Volume</span>
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs font-black bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2.5 py-0.5 rounded-full">
+                        {brandForm.orderAlertVolume ?? 85}%
+                      </span>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await unlockOrderAlertAudio();
+                          await playOrderAlertSound(
+                            (brandForm.orderAlertSound as OrderAlertSoundType) || 'classic_chime',
+                            brandForm.orderAlertVolume ?? 85
+                          );
+                        }}
+                        className="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-3 py-1.5 rounded-xl transition active:scale-95"
+                      >
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                        <span>Test Sound</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <input
+                    id="order-alert-volume"
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={brandForm.orderAlertVolume ?? 85}
+                    onChange={(e) =>
+                      setBrandForm((prev) => ({
+                        ...prev,
+                        orderAlertVolume: Number(e.target.value),
+                      }))
+                    }
+                    className="w-full accent-amber-500 cursor-pointer"
+                  />
+                  <div className="flex justify-between text-[10px] font-bold text-slate-400">
+                    <span>0% (Mute)</span>
+                    <span>50% (Normal)</span>
+                    <span>100% (Max Kitchen Loudness)</span>
+                  </div>
+                </div>
+
+                {/* Sound Type Picker */}
+                <div className="space-y-2.5">
+                  <p className="text-xs font-bold text-slate-200 uppercase tracking-wider">
+                    Choose Alert Sound Type
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {ORDER_ALERT_SOUNDS.map((sound) => {
+                      const activeSound =
+                        (brandForm.orderAlertSound || 'classic_chime') === sound.id;
+                      return (
+                        <div
+                          key={sound.id}
+                          onClick={() =>
+                            setBrandForm((prev) => ({
+                              ...prev,
+                              orderAlertSound: sound.id,
+                            }))
+                          }
+                          className={`rounded-2xl p-3.5 border transition cursor-pointer flex items-center justify-between gap-3 ${
+                            activeSound
+                              ? 'bg-amber-500/15 border-amber-400 ring-1 ring-amber-400/50'
+                              : 'bg-slate-900/70 border-slate-800 hover:border-slate-600'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                              <span>{sound.label}</span>
+                              {activeSound && (
+                                <CheckCircle2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                              )}
+                            </p>
+                            <p className="text-[11px] text-slate-400 mt-0.5 line-clamp-2">
+                              {sound.description}
+                            </p>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              setBrandForm((prev) => ({
+                                ...prev,
+                                orderAlertSound: sound.id,
+                              }));
+                              await unlockOrderAlertAudio();
+                              await playOrderAlertSound(
+                                sound.id,
+                                brandForm.orderAlertVolume ?? 85
+                              );
+                            }}
+                            className="inline-flex items-center gap-1 bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-amber-300 border border-slate-700 font-bold text-[11px] px-2.5 py-1.5 rounded-xl transition shrink-0"
+                            title={`Select and preview ${sound.label}`}
+                          >
+                            <Play className="w-3 h-3 fill-current" />
+                            <span>Preview</span>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Feature 5: Customer Order Decision Emails (Resend API) */}
+              <div className="bg-emerald-50/60 p-6 rounded-3xl border border-emerald-200 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-extrabold text-emerald-950 uppercase tracking-wider flex items-center gap-2">
+                      <Mail className="w-4 h-4 text-emerald-600" />
+                      <span>Customer Confirmation &amp; Rejection Emails (Resend)</span>
+                    </h3>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      Automatically sends an email to the customer&apos;s email ID whenever the Admin/Owner <strong>Accepts</strong> or <strong>Rejects</strong> a food order or party booking.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const targetEmail = (brandForm.email || user?.email || '').trim();
+                      if (!targetEmail) {
+                        await showAlert('Enter an Official Contact Email ID first.');
+                        return;
+                      }
+                      try {
+                        const token =
+                          localStorage.getItem('mrbun_auth_token_v1') ||
+                          localStorage.getItem('mrbun_token') ||
+                          localStorage.getItem('mrbun_auth_token');
+                        const res = await fetch(resolveApiUrl('/api/settings/test-email'), {
+                          method: 'POST',
+                          headers: {
+                            'Content-Type': 'application/json',
+                            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                          },
+                          body: JSON.stringify({
+                            toEmail: targetEmail,
+                            resendApiKey: brandForm.resendApiKey,
+                            resendFromEmail: brandForm.resendFromEmail,
+                          }),
+                        });
+                        const data = await res.json();
+                        if (data?.success) {
+                          showNotification(`✉️ Test email successfully sent to ${targetEmail}!`);
+                        } else {
+                          await showAlert(data?.error || 'Could not send test email. Verify Resend API Key & Sender Email.');
+                        }
+                      } catch (err: any) {
+                        await showAlert(err?.message || 'Failed to send test email.');
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition shadow-xs shrink-0"
+                  >
+                    <Mail className="w-3.5 h-3.5" />
+                    <span>Send Test Email</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Resend API Key
+                    </label>
+                    <input
+                      type="password"
+                      value={brandForm.resendApiKey || ''}
+                      onChange={(e) => setBrandForm((prev) => ({ ...prev, resendApiKey: e.target.value }))}
+                      placeholder="re_xxxxxxxxxxxxxxxxx (or set RESEND_API_KEY secret)"
+                      className="w-full text-xs font-mono px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-emerald-500"
+                    />
+                    <p className="text-[10px] text-slate-500 mt-1">
+                      Stored securely in Cloudflare D1 (redacted from public users). Or configure via <code>wrangler secret put RESEND_API_KEY</code>.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Sender Email (Verified Resend Domain)
+                    </label>
+                    <input
+                      type="text"
+                      value={brandForm.resendFromEmail || ''}
+                      onChange={(e) => setBrandForm((prev) => ({ ...prev, resendFromEmail: e.target.value }))}
+                      placeholder="Mr Bun & Brew <orders@ceansys.com>"
+                      className="w-full text-xs font-mono px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-emerald-500"
+                    />
+                    <p className="text-[10px] text-slate-500 mt-1">
+                      Use a domain verified in your Resend account (e.g. <code>Mr Bun &amp; Brew &lt;orders@ceansys.com&gt;</code> or <code>orders@mrbun.in</code>).
+                    </p>
                   </div>
                 </div>
               </div>

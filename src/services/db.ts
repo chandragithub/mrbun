@@ -18,6 +18,7 @@ import {
 import { MENU_PRODUCTS, INITIAL_CATEGORIES } from '../data/menuData';
 import { PARTY_PACKAGES } from '../data/partyPackages';
 import { INITIAL_FRANCHISE_MODELS } from '../data/franchiseModels';
+import { emitOrderStatusDeltas, notifyNewOrderPlaced } from './orderLiveSync';
 
 // Local Cache Keys for Instant UI rendering & Offline Resilience
 const SETTINGS_STORAGE_KEY = 'mrbun_settings_v4';
@@ -73,6 +74,11 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   requireOtpVerification: true,
   menuSortMode: 'custom',
   menuGroupByCategory: false,
+  orderAlertEnabled: true,
+  orderAlertSound: 'classic_chime',
+  orderAlertVolume: 85,
+  resendApiKey: '',
+  resendFromEmail: 'Mr Bun & Brew <orders@ceansys.com>',
   paymentOptions: {
     cashEnabled: true,
     cashPolicyNotice: 'Cash payment is accepted strictly BEFORE food preparation begins in kitchen.',
@@ -1248,6 +1254,12 @@ export const dbService = {
       body: JSON.stringify(newOrder)
     });
 
+    notifyNewOrderPlaced({
+      id: newOrder.id,
+      orderStatus: newOrder.orderStatus,
+      updatedAt: now,
+    });
+
     return newOrder;
   },
 
@@ -1274,9 +1286,28 @@ export const dbService = {
     }
 
     // Persist Approval to Cloudflare D1 database
-    await apiCall(`/api/orders/${orderId}/approve`, {
+    const res = await apiCall<{
+      success: boolean;
+      customerConfirmation?: NotificationDispatch;
+    }>(`/api/orders/${orderId}/approve`, {
       method: 'POST'
     });
+
+    if (order) {
+      if (res.data?.customerConfirmation) {
+        order.customerConfirmation = res.data.customerConfirmation;
+      }
+      setStoredData(ORDERS_STORAGE_KEY, orders);
+    }
+
+    emitOrderStatusDeltas([
+      {
+        id: orderId,
+        orderStatus: 'confirmed',
+        approvedAt: now,
+        updatedAt: now,
+      },
+    ]);
 
     return order || null;
   },
@@ -1290,11 +1321,53 @@ export const dbService = {
     }
 
     // Update in Cloudflare D1
-    await apiCall(`/api/orders/${orderId}/status`, {
+    const res = await apiCall<{
+      success: boolean;
+      customerConfirmation?: NotificationDispatch;
+    }>(`/api/orders/${orderId}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status })
     });
 
+    if (order) {
+      if (status === 'cancelled' && order.paymentStatus === 'paid') {
+        order.paymentStatus = 'refund_pending';
+      }
+      if (res.data?.customerConfirmation) {
+        order.customerConfirmation = res.data.customerConfirmation;
+      }
+      setStoredData(ORDERS_STORAGE_KEY, orders);
+    }
+
+    window.dispatchEvent(new CustomEvent('mrbun-orders-updated'));
+    emitOrderStatusDeltas([
+      {
+        id: orderId,
+        orderStatus: status,
+        updatedAt: new Date().toISOString(),
+      },
+    ]);
+
+    return order || null;
+  },
+
+  updateOrderPaymentStatus: async (
+    orderId: string,
+    paymentStatus: Order['paymentStatus']
+  ): Promise<Order | null> => {
+    const orders = getStoredData<Order[]>(ORDERS_STORAGE_KEY, INITIAL_ORDERS);
+    const order = orders.find((o) => o.id === orderId);
+    if (order) {
+      order.paymentStatus = paymentStatus;
+      setStoredData(ORDERS_STORAGE_KEY, orders);
+    }
+
+    await apiCall(`/api/orders/${orderId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ paymentStatus }),
+    });
+
+    window.dispatchEvent(new CustomEvent('mrbun-orders-updated'));
     return order || null;
   },
 
@@ -1401,9 +1474,17 @@ export const dbService = {
     }
 
     // Persist in Cloudflare D1
-    await apiCall(`/api/party/${partyId}/approve`, {
+    const res = await apiCall<{
+      success: boolean;
+      customerConfirmation?: NotificationDispatch;
+    }>(`/api/party/${partyId}/approve`, {
       method: 'POST'
     });
+
+    if (booking && res.data?.customerConfirmation) {
+      booking.customerConfirmation = res.data.customerConfirmation;
+      setStoredData(PARTY_ORDERS_STORAGE_KEY, bookings);
+    }
 
     return booking || null;
   },
@@ -1411,7 +1492,12 @@ export const dbService = {
   rejectPartyOrder: async (partyId: string): Promise<PartyOrderBooking | null> => {
     const bookings = getStoredData<PartyOrderBooking[]>(PARTY_ORDERS_STORAGE_KEY, INITIAL_PARTY_ORDERS);
     const booking = bookings.find(b => b.id === partyId);
-    const res = await apiCall<{ success: boolean; paymentStatus?: PartyOrderBooking['paymentStatus']; error?: string }>(`/api/party/${encodeURIComponent(partyId)}/reject`, {
+    const res = await apiCall<{
+      success: boolean;
+      paymentStatus?: PartyOrderBooking['paymentStatus'];
+      customerConfirmation?: NotificationDispatch;
+      error?: string;
+    }>(`/api/party/${encodeURIComponent(partyId)}/reject`, {
       method: 'POST'
     });
     if (!res.success || res.data?.success === false) {
@@ -1420,6 +1506,9 @@ export const dbService = {
     if (booking) {
       booking.status = 'rejected';
       booking.paymentStatus = res.data?.paymentStatus || (booking.paymentStatus === 'paid' ? 'refund_pending' : booking.paymentStatus);
+      if (res.data?.customerConfirmation) {
+        booking.customerConfirmation = res.data.customerConfirmation;
+      }
       setStoredData(PARTY_ORDERS_STORAGE_KEY, bookings);
     }
     return booking || null;
@@ -1449,6 +1538,27 @@ export const dbService = {
       body: JSON.stringify({ status })
     });
 
+    window.dispatchEvent(new CustomEvent('mrbun-orders-updated'));
+    return booking || null;
+  },
+
+  updatePartyPaymentStatus: async (
+    id: string,
+    paymentStatus: PartyOrderBooking['paymentStatus']
+  ): Promise<PartyOrderBooking | null> => {
+    const bookings = getStoredData<PartyOrderBooking[]>(PARTY_ORDERS_STORAGE_KEY, INITIAL_PARTY_ORDERS);
+    const booking = bookings.find((b) => b.id === id);
+    if (booking) {
+      booking.paymentStatus = paymentStatus;
+      setStoredData(PARTY_ORDERS_STORAGE_KEY, bookings);
+    }
+
+    await apiCall(`/api/party/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ paymentStatus }),
+    });
+
+    window.dispatchEvent(new CustomEvent('mrbun-orders-updated'));
     return booking || null;
   },
 

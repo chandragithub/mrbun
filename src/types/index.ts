@@ -105,7 +105,11 @@ export interface NotificationDispatch {
   sentToEmail: string;
   dispatchedAt: string;
   message: string;
-  type: 'order_placed_to_owner' | 'owner_approved_to_customer';
+  type: 'order_placed_to_owner' | 'owner_approved_to_customer' | 'owner_rejected_to_customer';
+  emailSent?: boolean;
+  emailProvider?: string;
+  emailMessageId?: string;
+  emailError?: string;
 }
 
 export interface Order {
@@ -123,7 +127,7 @@ export interface Order {
   deliveryFee: number;
   totalAmount: number;
   paymentMethod: 'cod' | 'upi' | 'card';
-  paymentStatus: 'pending' | 'paid';
+  paymentStatus: 'pending' | 'paid' | 'refund_pending' | 'refunded';
   orderStatus: OrderStatus;
   orderNotes?: string;
   fssaiLicense: string;
@@ -188,6 +192,13 @@ export interface StorePaymentOptions {
   isTestMode: boolean;
 }
 
+export type OrderAlertSoundType =
+  | 'classic_chime'
+  | 'urgent_bell'
+  | 'kitchen_buzzer'
+  | 'melody_ping'
+  | 'counter_bell';
+
 export interface StoreSettings {
   brandName: string;
   tagline: string;
@@ -206,6 +217,11 @@ export interface StoreSettings {
   requireOtpVerification?: boolean;
   menuSortMode?: MenuSortMode;
   menuGroupByCategory?: boolean;
+  orderAlertEnabled?: boolean;
+  orderAlertSound?: OrderAlertSoundType;
+  orderAlertVolume?: number;
+  resendApiKey?: string;
+  resendFromEmail?: string;
   paymentOptions: StorePaymentOptions;
 }
 

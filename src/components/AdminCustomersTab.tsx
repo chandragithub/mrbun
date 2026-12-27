@@ -15,8 +15,11 @@ import {
   Eye,
   CheckCircle2,
   Image as ImageIcon,
+  Phone,
+  Clock,
 } from 'lucide-react';
 import { ConfirmModal } from './ConfirmModal';
+import { resolveApiUrl } from '../utils/gpsLocation';
 
 interface UserRecord {
   id: string;
@@ -76,7 +79,11 @@ export const AdminCustomersTab: React.FC = () => {
   const [deliveryLogs, setDeliveryLogs] = useState<DeliveryLogItem[]>([]);
 
   const getAuthHeaders = (): HeadersInit => {
-    const token = localStorage.getItem('mrbun_token') || '';
+    const token =
+      localStorage.getItem('mrbun_auth_token_v1') ||
+      localStorage.getItem('mrbun_token') ||
+      localStorage.getItem('mrbun_auth_token') ||
+      '';
     return {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -87,16 +94,35 @@ export const AdminCustomersTab: React.FC = () => {
     setLoading(true);
     try {
       const [uRes, oRes, sRes] = await Promise.all([
-        fetch('/api/users', { headers: getAuthHeaders() }),
-        fetch('/api/orders', { headers: getAuthHeaders() }),
-        fetch('/api/cart-presence', { headers: getAuthHeaders() }),
+        fetch(resolveApiUrl('/api/users'), { headers: getAuthHeaders() }),
+        fetch(resolveApiUrl('/api/orders'), { headers: getAuthHeaders() }),
+        fetch(resolveApiUrl('/api/cart-presence'), { headers: getAuthHeaders() }),
       ]);
       const uData = await uRes.json();
       const oData = await oRes.json();
       const sData = await sRes.json().catch(() => ({}));
       if (uData.success && Array.isArray(uData.users)) setUsers(uData.users);
       if (oData.success && Array.isArray(oData.orders)) setOrders(oData.orders);
-      if (sData.success && Array.isArray(sData.sessions)) setLiveSessions(sData.sessions);
+      if (sData.success && Array.isArray(sData.sessions)) {
+        const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+        const onlyLoggedInActive = sData.sessions.filter((s: any) => {
+          if (!s.is_logged_in) return false;
+          let parsedItems: any[] = [];
+          try {
+            parsedItems = JSON.parse(s.cart_items_json || '[]');
+          } catch {}
+          if (!Array.isArray(parsedItems) || parsedItems.length === 0) return false;
+          if (s.last_seen) {
+            const iso = String(s.last_seen).includes('T')
+              ? s.last_seen
+              : `${String(s.last_seen).replace(' ', 'T')}Z`;
+            const ts = Date.parse(iso);
+            if (!Number.isNaN(ts) && ts < cutoff) return false;
+          }
+          return true;
+        });
+        setLiveSessions(onlyLoggedInActive);
+      }
     } catch (err) {
       console.error('Failed to load customers:', err);
     } finally {
@@ -523,71 +549,125 @@ export const AdminCustomersTab: React.FC = () => {
         </div>
       ) : (
         <div className="space-y-5">
-          {/* Live Logged-In Users & Active Carts */}
-          {liveSessions.length > 0 && (
-            <div className="bg-white rounded-2xl border border-emerald-200 p-4 space-y-3 shadow-sm">
-              <div className="flex items-center justify-between">
+          {/* Live Logged-In Users with Active Carts (24h Auto-Clear; Guests Excluded) */}
+          <div className="bg-white rounded-2xl border border-emerald-200 p-4 space-y-3 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
                 <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
                   <span>Live Logged-In Users &amp; Active Carts ({liveSessions.length})</span>
                 </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1">
+                  <Clock className="w-3 h-3 text-slate-400" />
+                  <span>Only shows logged-in customers with active cart items to assist with ordering. Clears automatically after 24 hours.</span>
+                </p>
+              </div>
+              {liveSessions.length > 0 && (
                 <button
                   type="button"
                   onClick={async () => {
-                    await fetch('/api/cart-presence', { method: 'DELETE', headers: getAuthHeaders() });
+                    await fetch(resolveApiUrl('/api/cart-presence'), { method: 'DELETE', headers: getAuthHeaders() });
                     await loadData();
                   }}
                   className="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-[11px] font-bold"
                 >
                   Clear All
                 </button>
-              </div>
+              )}
+            </div>
+
+            {liveSessions.length === 0 ? (
+              <p className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                No logged-in customers currently have pending cart items (entries older than 24 hours clear automatically).
+              </p>
+            ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {liveSessions.map((s) => {
                   let cartItems: any[] = [];
                   try { cartItems = JSON.parse(s.cart_items_json || '[]'); } catch {}
+                  const itemListText = cartItems.map((ci) => `${ci.name} ×${ci.quantity}`).join(', ');
+                  const cleanPhone = String(s.user_phone || '').replace(/\D/g, '').slice(-10);
+                  const matchedCustomer = users.find(
+                    (u) => u.id === s.user_id || (cleanPhone && (u.phone || '').replace(/\D/g, '').slice(-10) === cleanPhone)
+                  );
+                  const email = s.user_email || matchedCustomer?.email || '';
+                  const helpMsg = `Hi ${s.user_name || 'there'}, noticed you left ${itemListText} (₹${s.cart_total || 0}) in your Mr Bun & Brew cart! Would you like help completing your order or any combo deal?`;
+
                   return (
-                    <div key={s.session_key} className="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-black text-slate-900">
-                          {s.user_name || 'Guest'} {s.user_phone ? `(+91 ${s.user_phone})` : ''}
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            s.is_logged_in ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'
-                          }`}>
-                            {s.is_logged_in ? 'Logged In' : 'Guest'}
+                    <div key={s.session_key} className="p-3.5 rounded-xl border border-emerald-200/80 bg-emerald-50/30 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-xs font-black text-slate-900 truncate">
+                            {s.user_name || 'Logged-In Customer'}
+                          </p>
+                          <p className="text-[11px] text-slate-600 truncate">
+                            {cleanPhone ? `📞 +91 ${cleanPhone}` : 'No phone'}{email ? ` • ✉️ ${email}` : ''}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                            Logged In
                           </span>
                           <button
                             type="button"
                             onClick={async () => {
-                              await fetch(`/api/cart-presence/${encodeURIComponent(s.session_key)}`, {
+                              await fetch(resolveApiUrl(`/api/cart-presence/${encodeURIComponent(s.session_key)}`), {
                                 method: 'DELETE',
                                 headers: getAuthHeaders(),
                               });
                               await loadData();
                             }}
                             className="p-1 text-slate-400 hover:text-red-600"
-                            title="Delete session"
+                            title="Remove cart entry"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       </div>
-                      {cartItems.length > 0 ? (
-                        <div className="text-xs text-slate-600">
-                          <span className="font-bold text-amber-700">Cart (₹{s.cart_total || 0}): </span>
-                          {cartItems.map((ci) => `${ci.name} ×${ci.quantity}`).join(', ')}
-                        </div>
-                      ) : (
-                        <p className="text-[11px] text-slate-400">Cart is empty</p>
-                      )}
+
+                      <div className="text-xs text-slate-700 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
+                        <span className="font-extrabold text-amber-700">Cart (₹{Number(s.cart_total || 0).toLocaleString('en-IN')}): </span>
+                        <span>{itemListText}</span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                        {cleanPhone.length >= 10 && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openWhatsApp(cleanPhone, helpMsg)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#25D366] hover:bg-[#20bd5a] text-white text-[11px] font-bold transition"
+                            >
+                              <MessageCircle className="w-3 h-3" />
+                              <span>WhatsApp Help</span>
+                            </button>
+                            <a
+                              href={`tel:+91${cleanPhone}`}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition"
+                            >
+                              <Phone className="w-3 h-3" />
+                              <span>Call</span>
+                            </a>
+                          </>
+                        )}
+                        {email && (
+                          <a
+                            href={`mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(
+                              'Need help with your Mr Bun & Brew order?'
+                            )}&body=${encodeURIComponent(helpMsg)}`}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold transition"
+                          >
+                            <Mail className="w-3 h-3" />
+                            <span>Email</span>
+                          </a>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
               </div>
-            </div>
-          )}
+            )}
+          </div>
 
           {/* Search & Bulk Actions */}
           <div className="flex flex-wrap items-center justify-between gap-3">

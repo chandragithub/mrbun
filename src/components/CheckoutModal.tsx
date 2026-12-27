@@ -19,6 +19,7 @@ import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { dbService } from '../services/db';
 import { Order } from '../types';
+import { resolveApiUrl } from '../utils/gpsLocation';
 
 interface CheckoutModalProps {
   isOpen: boolean;
@@ -94,13 +95,23 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       if (detail?.pincode) setPincode(detail.pincode);
       if (detail?.city) setCity(detail.city);
       if (detail?.state) setStateName(detail.state);
+      if (detail?.formattedAddress) {
+        setAddress((prev) => prev || detail.formattedAddress);
+      }
     };
     window.addEventListener('mrbun-location-changed', syncDetected);
     return () => window.removeEventListener('mrbun-location-changed', syncDetected);
   }, []);
 
   useEffect(() => {
-    fetch('/api/delivery-zones')
+    if (user?.name) setName((prev) => prev || user.name);
+    if (user?.phone) setPhone((prev) => prev || user.phone);
+    if (user?.email) setEmail((prev) => prev || user.email);
+    if (user?.address) setAddress((prev) => prev || user.address || '');
+  }, [user?.name, user?.phone, user?.email, user?.address]);
+
+  useEffect(() => {
+    fetch(resolveApiUrl('/api/delivery-zones'))
       .then((r) => r.json())
       .then((d) => {
         if (d?.success && Array.isArray(d.zones)) {

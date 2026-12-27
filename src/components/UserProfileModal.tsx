@@ -2,9 +2,15 @@ import React, { useState, useEffect, useRef } from 'react';
 import { 
   X, User as UserIcon, Mail, Phone, MapPin, 
   Camera, CheckCircle2, AlertCircle, RotateCcw, 
-  ShieldCheck, Sparkles, KeyRound, Smartphone, Trash2
+  ShieldCheck, Sparkles, KeyRound, Smartphone, Trash2, Navigation
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import {
+  LOCATION_STORAGE_KEY,
+  detectGpsPosition,
+  formatDetectedAddress,
+  reverseGeocodeCoordinates,
+} from '../utils/gpsLocation';
 
 // Fun preset foodie avatars for Mr Bun lovers
 const FOODIE_AVATARS = [
@@ -49,6 +55,32 @@ export const UserProfileModal: React.FC = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [isSendingOtp, setIsSendingOtp] = useState(false);
   const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
+  const [isDetectingGps, setIsDetectingGps] = useState(false);
+
+  const handleDetectAddressWithGps = async () => {
+    setError(null);
+    setSuccess(null);
+    setIsDetectingGps(true);
+    const pos = await detectGpsPosition();
+    if (!pos.ok || pos.lat === undefined || pos.lon === undefined) {
+      setError(pos.errorMessage || 'Could not detect GPS location.');
+      setIsDetectingGps(false);
+      return;
+    }
+    const loc = await reverseGeocodeCoordinates(pos.lat, pos.lon);
+    setIsDetectingGps(false);
+    if (!loc) {
+      setError('GPS found your coordinates, but could not resolve the street/pin code. Please type your address manually.');
+      return;
+    }
+    const formatted = formatDetectedAddress(loc);
+    setAddress(formatted);
+    try {
+      localStorage.setItem(LOCATION_STORAGE_KEY, JSON.stringify(loc));
+      window.dispatchEvent(new CustomEvent('mrbun-location-changed', { detail: loc }));
+    } catch {}
+    setSuccess(`GPS detected${loc.pincode ? ` (${loc.pincode})` : ''}. Click Save Changes to persist.`);
+  };
 
   // Sync state when modal opens or user updates
   useEffect(() => {
@@ -607,7 +639,16 @@ export const UserProfileModal: React.FC = () => {
                   <MapPin className="w-3.5 h-3.5 text-amber-600" />
                   <span>Delivery Address Update</span>
                 </label>
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={handleDetectAddressWithGps}
+                    disabled={isDetectingGps}
+                    className="inline-flex items-center gap-1 text-[10px] bg-amber-500 hover:bg-amber-600 text-white px-2 py-0.5 rounded font-bold transition disabled:opacity-60"
+                  >
+                    <Navigation className={`w-2.5 h-2.5 ${isDetectingGps ? 'animate-spin' : ''}`} />
+                    <span>{isDetectingGps ? 'Detecting...' : 'Use GPS'}</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => appendAddressTag('Home')}

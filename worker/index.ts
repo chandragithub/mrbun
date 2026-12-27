@@ -21,13 +21,25 @@ export interface Env {
   AUTH_SECRET?: string;
   JWT_SECRET?: string;
   ADMIN_DEFAULT_PASSWORD?: string;
+  RESEND_API_KEY?: string;
+  RESEND_FROM?: string;
 }
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, If-None-Match',
+  'Access-Control-Expose-Headers': 'ETag',
 };
+
+function fnv1aHash(input: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(36);
+}
 
 function jsonResponse(data: any, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -253,8 +265,13 @@ const DEFAULT_SETTINGS = {
   msg91TemplateId: '',
   msg91WidgetId: '',
   msg91TokenAuth: '',
+  orderAlertEnabled: true,
+  orderAlertSound: 'classic_chime',
+  orderAlertVolume: 85,
   menuSortMode: 'custom',
   menuGroupByCategory: false,
+  resendApiKey: '',
+  resendFromEmail: 'Mr Bun & Brew <orders@ceansys.com>',
   paymentOptions: {
     cashEnabled: true,
     cashPolicyNotice: 'Cash payment is accepted strictly BEFORE food preparation begins in kitchen.',
@@ -630,6 +647,7 @@ const WORKER_TABLE_SCHEMAS: string[] = [
     customer_confirmation_json TEXT,
     approved_at TEXT,
     approved_by TEXT,
+    updated_at TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
   )`,
   `CREATE TABLE IF NOT EXISTS party_orders (
@@ -654,6 +672,7 @@ const WORKER_TABLE_SCHEMAS: string[] = [
     customer_confirmation_json TEXT,
     approved_at TEXT,
     approved_by TEXT,
+    updated_at TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
   )`,
   `CREATE TABLE IF NOT EXISTS party_packages (
@@ -740,6 +759,16 @@ async function ensureTables(db: any) {
       'ALTER TABLE store_settings ADD COLUMN require_otp_verification INTEGER DEFAULT 1',
       'ALTER TABLE store_settings ADD COLUMN menu_sort_mode TEXT DEFAULT "custom"',
       'ALTER TABLE store_settings ADD COLUMN menu_group_by_category INTEGER DEFAULT 0',
+      'ALTER TABLE store_settings ADD COLUMN order_alert_enabled INTEGER DEFAULT 1',
+      'ALTER TABLE store_settings ADD COLUMN order_alert_sound TEXT DEFAULT "classic_chime"',
+      'ALTER TABLE store_settings ADD COLUMN order_alert_volume INTEGER DEFAULT 85',
+      'ALTER TABLE store_settings ADD COLUMN resend_api_key TEXT',
+      'ALTER TABLE store_settings ADD COLUMN resend_from_email TEXT',
+      'ALTER TABLE party_orders ADD COLUMN customer_confirmation_json TEXT',
+      'ALTER TABLE party_orders ADD COLUMN approved_at TEXT',
+      'ALTER TABLE party_orders ADD COLUMN approved_by TEXT',
+      'ALTER TABLE orders ADD COLUMN updated_at TEXT',
+      'CREATE INDEX IF NOT EXISTS idx_orders_customer_lookup ON orders(customer_email, customer_phone, user_id, created_at DESC)',
       'ALTER TABLE products ADD COLUMN order_index INTEGER DEFAULT 0',
       'ALTER TABLE users ADD COLUMN avatar_url TEXT',
       'ALTER TABLE users ADD COLUMN assigned_outlet TEXT',
@@ -811,6 +840,179 @@ async function sendMsg91OrderSms(env: Env, phone: string, orderId: string, amoun
   }
 }
 
+interface EmailSendResult {
+  sent: boolean;
+  provider?: string;
+  messageId?: string;
+  error?: string;
+}
+
+function escapeEmailHtml(val: unknown): string {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+async function sendTransactionalEmail(
+  env: Env,
+  params: {
+    to: string;
+    subject: string;
+    html: string;
+    text: string;
+    apiKeyOverride?: string;
+    fromOverride?: string;
+  }
+): Promise<EmailSendResult> {
+  const toEmail = String(params.to || '').trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(toEmail)) {
+    return { sent: false, error: 'Invalid or missing customer email address' };
+  }
+
+  let apiKey = (params.apiKeyOverride || env.RESEND_API_KEY || '').trim();
+  let fromEmail = (params.fromOverride || env.RESEND_FROM || '').trim();
+  let brandName = env.COMPANY_NAME || 'Mr Bun & Brew';
+  let replyToEmail = env.CONTACT_EMAIL || 'contact@mrbun.in';
+
+  if (env.DB) {
+    try {
+      const row: any = await env.DB.prepare(
+        'SELECT brand_name, email, resend_api_key, resend_from_email FROM store_settings WHERE id = "default" LIMIT 1'
+      ).first();
+      if (row?.brand_name) brandName = row.brand_name;
+      if (row?.email) replyToEmail = row.email;
+      if (!apiKey && row?.resend_api_key) apiKey = String(row.resend_api_key).trim();
+      if (!fromEmail && row?.resend_from_email) fromEmail = String(row.resend_from_email).trim();
+    } catch {}
+  }
+
+  if (!apiKey) {
+    return {
+      sent: false,
+      error: 'Resend API Key not configured (set RESEND_API_KEY secret or add it in Store Settings).',
+    };
+  }
+
+  const finalFrom = fromEmail || `${brandName} <orders@ceansys.com>`;
+
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        from: finalFrom,
+        to: [toEmail],
+        reply_to: replyToEmail,
+        subject: params.subject,
+        html: params.html,
+        text: params.text,
+      }),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      return {
+        sent: false,
+        provider: 'resend',
+        error: `Resend HTTP ${res.status}: ${errText.slice(0, 180)}`,
+      };
+    }
+
+    const resData: any = await res.json().catch(() => ({}));
+    return {
+      sent: true,
+      provider: 'resend',
+      messageId: resData?.id,
+    };
+  } catch (err: any) {
+    return {
+      sent: false,
+      provider: 'resend',
+      error: err?.message || 'Network error calling Resend API',
+    };
+  }
+}
+
+function buildOrderDecisionEmail(opts: {
+  decision: 'accepted' | 'rejected';
+  kind: 'food_order' | 'party_booking';
+  id: string;
+  customerName: string;
+  amount: number;
+  summaryLine: string;
+  addressLine: string;
+  paymentNote: string;
+  isPaidRefund?: boolean;
+  brandName?: string;
+  helpline?: string;
+}) {
+  const brand = opts.brandName || 'Mr Bun & Brew';
+  const helpline = opts.helpline || '9476088111';
+  const isAccepted = opts.decision === 'accepted';
+  const isParty = opts.kind === 'party_booking';
+  const kindLabel = isParty ? 'Party & Catering Booking' : 'Food Order';
+
+  const subject = isAccepted
+    ? `✅ ${kindLabel} #${opts.id} Confirmed | ${brand}`
+    : `❌ ${kindLabel} #${opts.id} Declined | ${brand}`;
+
+  const headline = isAccepted
+    ? isParty
+      ? 'Your Party Booking Is Approved!'
+      : 'Your Order Has Been Accepted!'
+    : isParty
+    ? 'Party Booking Request Could Not Be Accepted'
+    : 'Your Order Could Not Be Accepted';
+
+  const statusText = isAccepted
+    ? isParty
+      ? `Great news! Our owner/catering desk has approved your booking #${opts.id} and reserved your event slot.`
+      : `Great news! Our kitchen owner has accepted order #${opts.id} and started preparing your meal.`
+    : opts.isPaidRefund
+    ? `We are sorry—your ${kindLabel.toLowerCase()} #${opts.id} was declined by our kitchen desk. Since payment was completed, a full refund of ₹${opts.amount} will be processed back to your original payment method within 6 working days.`
+    : `We are sorry—our kitchen is unable to fulfill your ${kindLabel.toLowerCase()} #${opts.id} at this moment.`;
+
+  const accentColor = isAccepted ? '#059669' : '#dc2626';
+  const bgBadge = isAccepted ? '#ecfdf5' : '#fef2f2';
+
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #fffdf7; border: 1px solid #fde68a; border-radius: 16px; overflow: hidden;">
+      <div style="background: linear-gradient(90deg, #b45309, #dc2626); padding: 20px 24px; color: #ffffff;">
+        <h1 style="margin: 0; font-size: 20px; font-weight: 800;">${escapeEmailHtml(brand)}</h1>
+        <p style="margin: 4px 0 0; font-size: 12px; opacity: 0.9;">Freshly Baked Pizzas, Smash Burgers &amp; Party Catering</p>
+      </div>
+      <div style="padding: 24px; color: #1e293b;">
+        <div style="display: inline-block; background: ${bgBadge}; color: ${accentColor}; border: 1px solid ${accentColor}; border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 800; margin-bottom: 12px;">
+          ${isAccepted ? 'CONFIRMED' : 'REJECTED / DECLINED'} • #${escapeEmailHtml(opts.id)}
+        </div>
+        <h2 style="margin: 0 0 10px; font-size: 18px; color: #0f172a;">${escapeEmailHtml(headline)}</h2>
+        <p style="margin: 0 0 16px; font-size: 14px; line-height: 1.5; color: #334155;">
+          Hi <strong>${escapeEmailHtml(opts.customerName)}</strong>,<br/><br/>
+          ${escapeEmailHtml(statusText)}
+        </p>
+        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; font-size: 13px; line-height: 1.6;">
+          <div><strong>Reference ID:</strong> #${escapeEmailHtml(opts.id)}</div>
+          <div><strong>Details:</strong> ${escapeEmailHtml(opts.summaryLine)}</div>
+          <div><strong>Location / Venue:</strong> ${escapeEmailHtml(opts.addressLine)}</div>
+          <div><strong>Total Amount:</strong> ₹${escapeEmailHtml(opts.amount)} (${escapeEmailHtml(opts.paymentNote)})</div>
+        </div>
+        <p style="margin: 18px 0 0; font-size: 12px; color: #64748b;">
+          Need help or want to modify your request? Call us on <strong>${escapeEmailHtml(helpline)}</strong>.
+        </p>
+      </div>
+    </div>
+  `.trim();
+
+  const text = `${brand} — ${headline}\n\nHi ${opts.customerName},\n\n${statusText}\n\nReference ID: #${opts.id}\nDetails: ${opts.summaryLine}\nLocation: ${opts.addressLine}\nTotal: ₹${opts.amount} (${opts.paymentNote})\n\nHelpline: ${helpline}`;
+
+  return { subject, html, text };
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: any): Promise<Response> {
     const url = new URL(request.url);
@@ -826,11 +1028,121 @@ export default {
       const cf = (request as any).cf || {};
       return jsonResponse({
         success: true,
-        pincode: cf.postalCode ? String(cf.postalCode).replace(/\D/g, '').slice(0, 6) : '',
+        pincode: cf.postalCode ? String(cf.postalCode).replace(/\s+/g, '').replace(/\D/g, '').slice(0, 6) : '',
         city: cf.city ? String(cf.city) : '',
         region: cf.region ? String(cf.region) : '',
         country: cf.country ? String(cf.country) : '',
       });
+    }
+
+    // 0b. SERVER-SIDE GPS REVERSE GEOCODING (Bypasses browser Nominatim blocks & resolves island/rural pin codes)
+    if (url.pathname === '/api/location/reverse' && request.method === 'GET') {
+      try {
+        const lat = Number(url.searchParams.get('lat'));
+        const lon = Number(url.searchParams.get('lon'));
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+          return jsonResponse({ success: false, error: 'Valid lat and lon are required.' }, 400);
+        }
+
+        const extractPin = (raw?: any): string => {
+          if (!raw) return '';
+          const normalized = String(raw).replace(/(\d{3})\s+(\d{3})/g, '$1$2');
+          const m = normalized.match(/\b([1-9]\d{5})\b/);
+          return m ? m[1] : '';
+        };
+
+        const bdcUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(
+          lat
+        )}&longitude=${encodeURIComponent(lon)}&localityLanguage=en`;
+        const nomUrl = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
+          lat
+        )}&lon=${encodeURIComponent(lon)}&zoom=16&addressdetails=1`;
+
+        const [bdcRes, nomRes] = await Promise.allSettled([
+          fetch(bdcUrl).then((r) => (r.ok ? r.json() : null)),
+          fetch(nomUrl, {
+            headers: {
+              'User-Agent': 'MrBunAndBrew/1.0 (contact@mrbun.in)',
+              'Accept-Language': 'en',
+            },
+          }).then((r) => (r.ok ? r.json() : null)),
+        ]);
+
+        const bdc: any = bdcRes.status === 'fulfilled' ? bdcRes.value : null;
+        const nom: any = nomRes.status === 'fulfilled' ? nomRes.value : null;
+        const addr: any = nom?.address || {};
+
+        let pincode =
+          extractPin(addr.postcode) ||
+          extractPin(bdc?.postcode) ||
+          extractPin(nom?.display_name);
+
+        const area =
+          addr.suburb ||
+          addr.neighbourhood ||
+          addr.village ||
+          addr.hamlet ||
+          bdc?.locality ||
+          addr.town ||
+          addr.city_district ||
+          '';
+        const city =
+          addr.city ||
+          addr.town ||
+          bdc?.city ||
+          addr.state_district ||
+          bdc?.locality ||
+          '';
+        const state = addr.state || bdc?.principalSubdivision || '';
+
+        // Smart fallback: match locality/display_name against D1 active delivery_zones area names
+        if (!pincode && env.DB) {
+          try {
+            await ensureTables(env.DB);
+            const { results } = await env.DB.prepare(
+              'SELECT pincode, area_name FROM delivery_zones WHERE is_active != 0'
+            ).all();
+            const searchBlob = `${area} ${city} ${nom?.display_name || ''}`.toLowerCase();
+            if (Array.isArray(results)) {
+              for (const z of results as any[]) {
+                const areaTokens = String(z.area_name || '')
+                  .toLowerCase()
+                  .split(/[,/()]+/)
+                  .map((t) => t.trim())
+                  .filter((t) => t.length >= 4);
+                if (areaTokens.some((token) => searchBlob.includes(token))) {
+                  pincode = extractPin(z.pincode);
+                  break;
+                }
+              }
+            }
+          } catch {}
+        }
+
+        // Last resort: Cloudflare edge postalCode
+        if (!pincode) {
+          const cf = (request as any).cf || {};
+          pincode = extractPin(cf.postalCode);
+        }
+
+        const addressParts = [area, city && city !== area ? city : '', state]
+          .filter(Boolean)
+          .join(', ');
+        const formattedAddress = addressParts
+          ? `${addressParts}${pincode ? ` - ${pincode}` : ''}`
+          : pincode || '';
+
+        return jsonResponse({
+          success: true,
+          pincode,
+          area: area || city || '',
+          city: city || area || '',
+          state,
+          formattedAddress,
+        });
+      } catch (err: any) {
+        return jsonResponse({ success: false, error: err.message }, 500);
+      }
     }
 
     // 0. Health check endpoint
@@ -1069,6 +1381,11 @@ export default {
                   requireOtpVerification: row.require_otp_verification !== 0,
                   menuSortMode: row.menu_sort_mode || 'custom',
                   menuGroupByCategory: row.menu_group_by_category === 1,
+                  orderAlertEnabled: row.order_alert_enabled !== 0,
+                  orderAlertSound: row.order_alert_sound || 'classic_chime',
+                  orderAlertVolume: row.order_alert_volume !== null && row.order_alert_volume !== undefined ? Number(row.order_alert_volume) : 85,
+                  resendApiKey: isAdmin ? (row.resend_api_key || env.RESEND_API_KEY || '') : '',
+                  resendFromEmail: row.resend_from_email || env.RESEND_FROM || DEFAULT_SETTINGS.resendFromEmail || '',
                   paymentOptions: safePaymentOptions
                 }
               });
@@ -1105,6 +1422,20 @@ export default {
           const requireOtpVerification = body.requireOtpVerification !== undefined ? (body.requireOtpVerification ? 1 : 0) : (current.require_otp_verification ?? 1);
           const menuSortMode = body.menuSortMode ?? current.menu_sort_mode ?? 'custom';
           const menuGroupByCategory = body.menuGroupByCategory !== undefined ? (body.menuGroupByCategory ? 1 : 0) : (current.menu_group_by_category ?? 0);
+          const orderAlertEnabled = body.orderAlertEnabled !== undefined ? (body.orderAlertEnabled ? 1 : 0) : (current.order_alert_enabled ?? 1);
+          const validSounds = ['classic_chime', 'urgent_bell', 'kitchen_buzzer', 'melody_ping', 'counter_bell'];
+          const orderAlertSound = validSounds.includes(body.orderAlertSound)
+            ? body.orderAlertSound
+            : (current.order_alert_sound || 'classic_chime');
+          const rawVol = body.orderAlertVolume !== undefined ? Number(body.orderAlertVolume) : (current.order_alert_volume ?? 85);
+          const orderAlertVolume = Number.isFinite(rawVol) ? Math.max(0, Math.min(100, Math.round(rawVol))) : 85;
+          const incomingResendKey = typeof body.resendApiKey === 'string' ? body.resendApiKey.trim() : undefined;
+          const resendApiKey = incomingResendKey !== undefined
+            ? (incomingResendKey || current.resend_api_key || '')
+            : (current.resend_api_key || '');
+          const resendFromEmail = typeof body.resendFromEmail === 'string'
+            ? (body.resendFromEmail.trim() || current.resend_from_email || DEFAULT_SETTINGS.resendFromEmail)
+            : (current.resend_from_email || DEFAULT_SETTINGS.resendFromEmail);
           
           let paymentOptions = DEFAULT_SETTINGS.paymentOptions;
           if (current.payment_options_json) {
@@ -1132,9 +1463,9 @@ export default {
               INSERT INTO store_settings (
                 id, brand_name, tagline, logo_url, phone, email, address,
                 about_story, about_hero_title, about_hero_description,
-                fssai_license, msg91_auth_key, msg91_template_id, msg91_widget_id, msg91_token_auth, require_otp_verification, menu_sort_mode, menu_group_by_category, payment_options_json, updated_at
+                fssai_license, msg91_auth_key, msg91_template_id, msg91_widget_id, msg91_token_auth, require_otp_verification, menu_sort_mode, menu_group_by_category, order_alert_enabled, order_alert_sound, order_alert_volume, resend_api_key, resend_from_email, payment_options_json, updated_at
               )
-              VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+              VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
               ON CONFLICT(id) DO UPDATE SET
                 brand_name = excluded.brand_name,
                 tagline = excluded.tagline,
@@ -1153,6 +1484,11 @@ export default {
                 require_otp_verification = excluded.require_otp_verification,
                 menu_sort_mode = excluded.menu_sort_mode,
                 menu_group_by_category = excluded.menu_group_by_category,
+                order_alert_enabled = excluded.order_alert_enabled,
+                order_alert_sound = excluded.order_alert_sound,
+                order_alert_volume = excluded.order_alert_volume,
+                resend_api_key = excluded.resend_api_key,
+                resend_from_email = excluded.resend_from_email,
                 payment_options_json = excluded.payment_options_json,
                 updated_at = CURRENT_TIMESTAMP
             `).bind(
@@ -1173,6 +1509,11 @@ export default {
               requireOtpVerification,
               menuSortMode,
               menuGroupByCategory,
+              orderAlertEnabled,
+              orderAlertSound,
+              orderAlertVolume,
+              resendApiKey,
+              resendFromEmail,
               JSON.stringify(paymentOptions)
             ).run();
           }
@@ -1197,6 +1538,11 @@ export default {
               requireOtpVerification: requireOtpVerification !== 0,
               menuSortMode,
               menuGroupByCategory: menuGroupByCategory === 1,
+              orderAlertEnabled: orderAlertEnabled !== 0,
+              orderAlertSound,
+              orderAlertVolume,
+              resendApiKey,
+              resendFromEmail,
               paymentOptions
             },
             message: 'Settings updated in Cloudflare D1 database.'
@@ -1204,6 +1550,33 @@ export default {
         } catch (err: any) {
           return jsonResponse({ success: false, error: err.message }, 500);
         }
+      }
+    }
+
+    // 1a. ADMIN TEST TRANSACTIONAL EMAIL (Resend API verification)
+    if (url.pathname === '/api/settings/test-email' && request.method === 'POST') {
+      const auth = await requireAuth(request, env, ['admin', 'owner']);
+      if (auth.response) return auth.response;
+
+      try {
+        await ensureTables(env.DB);
+        const body: any = await request.json().catch(() => ({}));
+        const toEmail = String(body.toEmail || auth.user?.email || '').trim();
+        const result = await sendTransactionalEmail(env, {
+          to: toEmail,
+          apiKeyOverride: body.resendApiKey,
+          fromOverride: body.resendFromEmail,
+          subject: `✅ Order Alert Email Test | ${env.COMPANY_NAME || 'Mr Bun & Brew'}`,
+          html: `<div style="font-family: sans-serif; padding: 16px;"><h2>Test Email Successful!</h2><p>Your Resend email configuration for <strong>${escapeEmailHtml(env.COMPANY_NAME || 'Mr Bun & Brew')}</strong> is working. Accepted and rejected order notifications will be delivered directly to customers at their email IDs.</p></div>`,
+          text: `Test Email Successful! Your Resend email configuration for ${env.COMPANY_NAME || 'Mr Bun & Brew'} is working.`,
+        });
+        return jsonResponse({
+          success: result.sent,
+          result,
+          error: result.error,
+        }, result.sent ? 200 : 400);
+      } catch (err: any) {
+        return jsonResponse({ success: false, error: err.message }, 500);
       }
     }
 
@@ -2264,7 +2637,7 @@ export default {
       }
     }
 
-    // 2E. LIVE USER SESSIONS & ACTIVE CARTS (Admin Visibility)
+    // 2E. LIVE LOGGED-IN USER ACTIVE CARTS (Auto-clears after 24 hours; excludes guests)
     if (url.pathname === '/api/cart-presence' || url.pathname.startsWith('/api/cart-presence/')) {
       try {
         await env.DB.prepare(`
@@ -2273,30 +2646,58 @@ export default {
             user_id TEXT,
             user_name TEXT,
             user_phone TEXT,
+            user_email TEXT,
             is_logged_in INTEGER DEFAULT 0,
             cart_items_json TEXT DEFAULT '[]',
             cart_total REAL DEFAULT 0,
             last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP
           )
         `).run();
+        try {
+          await env.DB.prepare('ALTER TABLE user_sessions_cart ADD COLUMN user_email TEXT').run();
+        } catch {}
       } catch {}
 
       if (request.method === 'POST') {
         try {
+          // Only record live cart details for authenticated logged-in users
+          const authUser = await getAuthUser(request, env);
           const body: any = await request.json();
-          const sessionKey = String(body.sessionKey || body.userId || '').trim();
-          if (!sessionKey) return jsonResponse({ success: false, error: 'sessionKey required' }, 400);
+
+          const userId = String(authUser?.id || (body.isLoggedIn ? body.userId : '') || '').trim();
+          const isLoggedIn = Boolean(authUser?.id || (body.isLoggedIn && userId && !userId.startsWith('guest-')));
+          if (!isLoggedIn || !userId) {
+            return jsonResponse({ success: true, ignored: true, reason: 'Guest sessions are not tracked' });
+          }
+
+          // Automatically clear sessions older than 24 hours & any legacy guest records
+          await env.DB.prepare(
+            `DELETE FROM user_sessions_cart WHERE last_seen < datetime('now', '-24 hours') OR is_logged_in != 1`
+          ).run();
+
+          const items = Array.isArray(body.items) ? body.items : [];
+          if (items.length === 0) {
+            await env.DB.prepare('DELETE FROM user_sessions_cart WHERE session_key = ? OR user_id = ?')
+              .bind(userId, userId)
+              .run();
+            return jsonResponse({ success: true, cleared: true });
+          }
+
+          const userName = String(authUser?.name || body.userName || 'Customer').trim();
+          const userPhone = String(authUser?.phone || body.userPhone || '').trim();
+          const userEmail = String(authUser?.email || body.userEmail || '').trim();
+
           await env.DB.prepare(
             `INSERT OR REPLACE INTO user_sessions_cart
-             (session_key, user_id, user_name, user_phone, is_logged_in, cart_items_json, cart_total, last_seen)
-             VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`
+             (session_key, user_id, user_name, user_phone, user_email, is_logged_in, cart_items_json, cart_total, last_seen)
+             VALUES (?, ?, ?, ?, ?, 1, ?, ?, CURRENT_TIMESTAMP)`
           ).bind(
-            sessionKey,
-            String(body.userId || ''),
-            String(body.userName || 'Guest'),
-            String(body.userPhone || ''),
-            body.isLoggedIn ? 1 : 0,
-            JSON.stringify(Array.isArray(body.items) ? body.items : []),
+            userId,
+            userId,
+            userName,
+            userPhone,
+            userEmail,
+            JSON.stringify(items),
             Number(body.cartTotal || 0)
           ).run();
           return jsonResponse({ success: true });
@@ -2307,11 +2708,14 @@ export default {
 
       if (request.method === 'GET') {
         const auth = await requireAuth(request, env, ['admin', 'owner', 'manager', 'employee']);
-        if ('error' in auth) return auth.error;
+        if (auth.response) return auth.response;
         try {
-          await env.DB.prepare(`DELETE FROM user_sessions_cart WHERE last_seen < datetime('now', '-24 hours')`).run();
+          // Purge expired (>24 hours), guest, or empty-cart rows
+          await env.DB.prepare(
+            `DELETE FROM user_sessions_cart WHERE last_seen < datetime('now', '-24 hours') OR is_logged_in != 1 OR cart_total <= 0`
+          ).run();
           const { results } = await env.DB.prepare(
-            `SELECT * FROM user_sessions_cart ORDER BY last_seen DESC LIMIT 50`
+            `SELECT * FROM user_sessions_cart WHERE is_logged_in = 1 AND cart_total > 0 AND last_seen >= datetime('now', '-24 hours') ORDER BY last_seen DESC LIMIT 50`
           ).all();
           return jsonResponse({ success: true, sessions: results || [] });
         } catch (err: any) {
@@ -2321,7 +2725,7 @@ export default {
 
       if (request.method === 'DELETE') {
         const auth = await requireAuth(request, env, ['admin', 'owner', 'manager', 'employee']);
-        if ('error' in auth) return auth.error;
+        if (auth.response) return auth.response;
         const key = url.pathname.startsWith('/api/cart-presence/')
           ? url.pathname.replace('/api/cart-presence/', '').replace(/\/$/, '').trim()
           : '';
@@ -2782,6 +3186,105 @@ export default {
       }
     }
 
+    // 5a. ULTRA-LIGHT ORDER STATUS DELTA SYNC (ETag 304 + Minimal Projection to save Bandwidth & D1 Budget)
+    if (url.pathname === '/api/orders/live-status' && request.method === 'GET') {
+      await ensureTables(env.DB);
+      try {
+        const authUser = await getAuthUser(request, env);
+        const idsParam = (url.searchParams.get('ids') || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter((s) => /^ORD-[A-Za-z0-9_-]+$/.test(s))
+          .slice(0, 15);
+
+        const emailParam = (authUser?.email || url.searchParams.get('email') || '').trim().toLowerCase();
+        const rawPhone = (authUser?.phone || url.searchParams.get('phone') || '').trim();
+        const cleanPhone = rawPhone.replace(/\D/g, '').slice(-10);
+        const userIdParam = (authUser?.id || '').trim();
+
+        if (!env.DB) {
+          return jsonResponse({ success: true, etag: 'empty', orders: [] });
+        }
+
+        const clauses: string[] = [];
+        const params: any[] = [];
+
+        if (userIdParam) {
+          clauses.push('user_id = ?');
+          params.push(userIdParam);
+        }
+        if (emailParam) {
+          clauses.push('LOWER(customer_email) = ?');
+          params.push(emailParam);
+        }
+        if (cleanPhone.length >= 10) {
+          clauses.push('customer_phone = ? OR customer_phone = ?');
+          params.push(rawPhone, cleanPhone);
+        }
+        if (idsParam.length > 0) {
+          clauses.push(`id IN (${idsParam.map(() => '?').join(',')})`);
+          params.push(...idsParam);
+        }
+
+        if (clauses.length === 0) {
+          return jsonResponse({ success: true, etag: 'none', orders: [] });
+        }
+
+        const sql = `
+          SELECT id, order_status, approved_at, COALESCE(updated_at, approved_at, created_at) AS status_updated_at
+          FROM orders
+          WHERE ${clauses.join(' OR ')}
+          ORDER BY created_at DESC
+          LIMIT 15
+        `;
+
+        const { results } = await env.DB.prepare(sql).bind(...params).all();
+        const compactOrders = (results || []).map((r: any) => ({
+          id: r.id,
+          orderStatus: r.order_status,
+          approvedAt: r.approved_at || undefined,
+          updatedAt: r.status_updated_at || undefined,
+        }));
+
+        const fingerprint = compactOrders
+          .map((o: any) => `${o.id}:${o.orderStatus}:${o.updatedAt || ''}`)
+          .join('|');
+        const etag = `"s-${fnv1aHash(fingerprint)}"`;
+
+        const ifNoneMatch = (request.headers.get('If-None-Match') || '').trim();
+        const queryV = (url.searchParams.get('v') || '').trim();
+        if (ifNoneMatch === etag || (queryV && queryV === etag.replace(/"/g, ''))) {
+          return new Response(null, {
+            status: 304,
+            headers: {
+              ...CORS_HEADERS,
+              'ETag': etag,
+              'Cache-Control': 'no-store',
+            },
+          });
+        }
+
+        return new Response(
+          JSON.stringify({
+            success: true,
+            etag: etag.replace(/"/g, ''),
+            orders: compactOrders,
+          }),
+          {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/json',
+              ...CORS_HEADERS,
+              'ETag': etag,
+              'Cache-Control': 'no-store',
+            },
+          }
+        );
+      } catch (err: any) {
+        return jsonResponse({ success: false, error: err.message }, 500);
+      }
+    }
+
     // 5. ORDERS API: Full Customer & Owner Workflow with Approval in D1
     if (url.pathname === '/api/orders' || url.pathname.startsWith('/api/orders/')) {
       await ensureTables(env.DB);
@@ -2870,8 +3373,8 @@ export default {
                 id, user_id, customer_name, customer_email, customer_phone,
                 delivery_type, delivery_address, items_json, subtotal, discount,
                 tax, delivery_fee, total_amount, payment_method, payment_status,
-                order_status, order_notes, fssai_license, admin_notification_json, created_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                order_status, order_notes, fssai_license, admin_notification_json, updated_at, created_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             `).bind(
               orderId,
               body.userId || null,
@@ -2892,6 +3395,7 @@ export default {
               body.orderNotes || '',
               '22926112000173',
               JSON.stringify(adminNotification),
+              now,
               now
             ).run();
             ctx?.waitUntil?.(sendMsg91OrderSms(env, '9476088111', orderId, body.totalAmount || 0, 'New Order'));
@@ -2908,7 +3412,7 @@ export default {
         }
       }
 
-      // POST Approve Order: moves from pending -> confirmed, dispatches customer SMS/Email
+      // POST Approve Order: moves from pending -> confirmed, dispatches real Email + SMS
       if (url.pathname.endsWith('/approve') && request.method === 'POST') {
         const auth = await requireAuth(request, env, ['admin', 'manager', 'waiter', 'delivery_partner']);
         if (auth.response) return auth.response;
@@ -2924,11 +3428,43 @@ export default {
               return jsonResponse({ success: false, message: 'Order not found' }, 404);
             }
 
+            let itemsSummary = 'Chef-crafted Mr Bun & Brew order';
+            try {
+              const parsedItems = JSON.parse(order.items_json || '[]');
+              if (Array.isArray(parsedItems) && parsedItems.length > 0) {
+                itemsSummary = parsedItems
+                  .map((it: any) => `${it.quantity || 1}x ${it.product?.name || it.name || 'Item'}`)
+                  .join(', ');
+              }
+            } catch {}
+
+            const emailPayload = buildOrderDecisionEmail({
+              decision: 'accepted',
+              kind: 'food_order',
+              id: order.id,
+              customerName: order.customer_name || 'Customer',
+              amount: Number(order.total_amount || 0),
+              summaryLine: itemsSummary,
+              addressLine: order.delivery_address || 'Store Pickup',
+              paymentNote: `${String(order.payment_method || 'UPI').toUpperCase()} • ${String(order.payment_status || 'pending').toUpperCase()}`,
+              brandName: env.COMPANY_NAME,
+              helpline: env.CONTACT_PHONE,
+            });
+
+            const emailResult = await sendTransactionalEmail(env, {
+              to: order.customer_email,
+              ...emailPayload,
+            });
+
             const customerConfirmation = {
               sentToPhone: order.customer_phone,
               sentToEmail: order.customer_email,
               dispatchedAt: now,
               type: 'owner_approved_to_customer',
+              emailSent: emailResult.sent,
+              emailProvider: emailResult.provider,
+              emailMessageId: emailResult.messageId,
+              emailError: emailResult.error,
               message: `[MR BUN CONFIRMED] Dear ${order.customer_name}, your order #${order.id} (₹${order.total_amount}) is APPROVED by Owner! Kitchen started food preparation. Helpline: 9476088111.`
             };
 
@@ -2937,12 +3473,14 @@ export default {
                 order_status = 'confirmed',
                 customer_confirmation_json = ?,
                 approved_at = ?,
-                approved_by = ?
+                approved_by = ?,
+                updated_at = ?
               WHERE id = ?
             `).bind(
               JSON.stringify(customerConfirmation),
               now,
               'Mr Bun Kitchen Owner (9476088111)',
+              now,
               orderId
             ).run();
 
@@ -2950,8 +3488,11 @@ export default {
 
             return jsonResponse({
               success: true,
-              message: `Order #${orderId} approved in D1. Confirmation dispatched.`,
-              customerConfirmation
+              message: emailResult.sent
+                ? `Order #${orderId} approved. Confirmation email sent to ${order.customer_email}.`
+                : `Order #${orderId} approved. Email skipped: ${emailResult.error}`,
+              customerConfirmation,
+              emailDelivery: emailResult,
             });
           }
           return jsonResponse({ success: false, message: 'No D1 connection' }, 500);
@@ -2960,7 +3501,7 @@ export default {
         }
       }
 
-      // PATCH Order Status: update kitchen stage (preparing, out_for_delivery, delivered)
+      // PATCH Order Status: update kitchen stage (or send rejection email when cancelled/rejected)
       if (url.pathname.endsWith('/status') && (request.method === 'PATCH' || request.method === 'POST')) {
         const auth = await requireAuth(request, env, ['admin', 'manager', 'waiter', 'delivery_partner']);
         if (auth.response) return auth.response;
@@ -2971,10 +3512,94 @@ export default {
           const body: any = await request.json();
 
           if (env.DB && body.status) {
-            await env.DB.prepare('UPDATE orders SET order_status = ? WHERE id = ?').bind(body.status, orderId).run();
+            const now = new Date().toISOString();
+            const isRejectedOrCancelled = body.status === 'cancelled' || body.status === 'rejected';
+
+            if (isRejectedOrCancelled) {
+              const order: any = await env.DB.prepare('SELECT * FROM orders WHERE id = ?').bind(orderId).first();
+              let customerConfirmation: any = undefined;
+              let emailResult: EmailSendResult = { sent: false, error: 'Order not found' };
+
+              if (order) {
+                const isPaid = order.payment_status === 'paid';
+                const nextPaymentStatus = isPaid ? 'refund_pending' : (order.payment_status || 'pending');
+
+                let itemsSummary = 'Mr Bun & Brew order';
+                try {
+                  const parsedItems = JSON.parse(order.items_json || '[]');
+                  if (Array.isArray(parsedItems) && parsedItems.length > 0) {
+                    itemsSummary = parsedItems
+                      .map((it: any) => `${it.quantity || 1}x ${it.product?.name || it.name || 'Item'}`)
+                      .join(', ');
+                  }
+                } catch {}
+
+                const emailPayload = buildOrderDecisionEmail({
+                  decision: 'rejected',
+                  kind: 'food_order',
+                  id: order.id,
+                  customerName: order.customer_name || 'Customer',
+                  amount: Number(order.total_amount || 0),
+                  summaryLine: itemsSummary,
+                  addressLine: order.delivery_address || 'Store Pickup',
+                  paymentNote: `${String(order.payment_method || 'UPI').toUpperCase()} • ${String(nextPaymentStatus).toUpperCase()}`,
+                  isPaidRefund: isPaid,
+                  brandName: env.COMPANY_NAME,
+                  helpline: env.CONTACT_PHONE,
+                });
+
+                emailResult = await sendTransactionalEmail(env, {
+                  to: order.customer_email,
+                  ...emailPayload,
+                });
+
+                customerConfirmation = {
+                  sentToPhone: order.customer_phone,
+                  sentToEmail: order.customer_email,
+                  dispatchedAt: now,
+                  type: 'owner_rejected_to_customer',
+                  emailSent: emailResult.sent,
+                  emailProvider: emailResult.provider,
+                  emailMessageId: emailResult.messageId,
+                  emailError: emailResult.error,
+                  message: `[MR BUN DECLINED] Dear ${order.customer_name}, your order #${order.id} could not be accepted.${isPaid ? ' Refund initiated within 6 working days.' : ''} Helpline: 9476088111.`,
+                };
+
+                await env.DB.prepare(
+                  'UPDATE orders SET order_status = ?, payment_status = ?, customer_confirmation_json = ?, updated_at = ? WHERE id = ?'
+                )
+                  .bind(body.status, nextPaymentStatus, JSON.stringify(customerConfirmation), now, orderId)
+                  .run();
+
+                ctx?.waitUntil?.(sendMsg91OrderSms(env, order.customer_phone, orderId, order.total_amount || 0, 'Declined'));
+              }
+
+              return jsonResponse({
+                success: true,
+                message: emailResult.sent
+                  ? `Order #${orderId} declined. Rejection email sent to ${order?.customer_email}.`
+                  : `Order #${orderId} updated to ${body.status}.`,
+                customerConfirmation,
+                emailDelivery: emailResult,
+              });
+            }
+
+            await env.DB.prepare(
+              'UPDATE orders SET order_status = COALESCE(?, order_status), payment_status = COALESCE(?, payment_status), updated_at = ? WHERE id = ?'
+            )
+              .bind(body.status || null, body.paymentStatus || null, now, orderId)
+              .run();
+          } else if (env.DB && body.paymentStatus) {
+            const now = new Date().toISOString();
+            await env.DB.prepare('UPDATE orders SET payment_status = ?, updated_at = ? WHERE id = ?')
+              .bind(body.paymentStatus, now, orderId)
+              .run();
           }
 
-          return jsonResponse({ success: true, message: `Order #${orderId} status updated to ${body.status}` });
+          return jsonResponse({
+            success: true,
+            message: `Order #${orderId} updated${body.status ? ` to ${body.status}` : ''}${body.paymentStatus ? ` (Payment: ${body.paymentStatus})` : ''}`
+          });
         } catch (err: any) {
           return jsonResponse({ success: false, error: err.message }, 500);
         }
@@ -3114,7 +3739,7 @@ export default {
         }
       }
 
-      // Approve Party Booking
+      // Approve Party Booking (dispatches real Confirmation Email to user)
       if (url.pathname.endsWith('/approve') && request.method === 'POST') {
         const auth = await requireAuth(request, env, ['admin', 'manager']);
         if (auth.response) return auth.response;
@@ -3130,11 +3755,33 @@ export default {
               return jsonResponse({ success: false, message: 'Party booking not found' }, 404);
             }
 
+            const emailPayload = buildOrderDecisionEmail({
+              decision: 'accepted',
+              kind: 'party_booking',
+              id: booking.id,
+              customerName: booking.full_name || 'Guest',
+              amount: Number(booking.budget_estimate || 0),
+              summaryLine: `${booking.event_type} for ${booking.guest_count} guests (${booking.package_selected || 'Custom Feast'}) on ${booking.event_date} @ ${booking.event_time}`,
+              addressLine: booking.venue_address || 'Port Blair',
+              paymentNote: `${String(booking.payment_method || 'ONLINE').toUpperCase()} • ${String(booking.payment_status || 'pending').toUpperCase()}`,
+              brandName: env.COMPANY_NAME,
+              helpline: env.CONTACT_PHONE,
+            });
+
+            const emailResult = await sendTransactionalEmail(env, {
+              to: booking.email,
+              ...emailPayload,
+            });
+
             const customerConfirmation = {
               sentToPhone: booking.phone,
               sentToEmail: booking.email,
               dispatchedAt: now,
               type: 'owner_approved_to_customer',
+              emailSent: emailResult.sent,
+              emailProvider: emailResult.provider,
+              emailMessageId: emailResult.messageId,
+              emailError: emailResult.error,
               message: `[MR BUN PARTY CONFIRMED] Dear ${booking.full_name}, your party booking #${booking.id} (${booking.event_type} for ${booking.guest_count} guests) is APPROVED! Helpline: 9476088111.`
             };
 
@@ -3154,8 +3801,11 @@ export default {
 
             return jsonResponse({
               success: true,
-              message: `Party #${partyId} approved in D1. Confirmation dispatched.`,
-              customerConfirmation
+              message: emailResult.sent
+                ? `Party #${partyId} approved. Confirmation email sent to ${booking.email}.`
+                : `Party #${partyId} approved. Email skipped: ${emailResult.error}`,
+              customerConfirmation,
+              emailDelivery: emailResult,
             });
           }
           return jsonResponse({ success: false, message: 'No D1 connection' }, 500);
@@ -3164,7 +3814,7 @@ export default {
         }
       }
 
-      // Reject Party Booking: sets status = 'rejected' and marks paid bookings for 6-working-day refund
+      // Reject Party Booking: sets status = 'rejected', marks paid bookings for 6-working-day refund, & emails customer
       if (url.pathname.endsWith('/reject') && request.method === 'POST') {
         const auth = await requireAuth(request, env, ['admin', 'manager']);
         if (auth.response) return auth.response;
@@ -3172,16 +3822,58 @@ export default {
         try {
           const parts = url.pathname.split('/');
           const partyId = parts[parts.length - 2];
+          const now = new Date().toISOString();
           if (env.DB) {
-            const existing: any = await env.DB.prepare('SELECT payment_status FROM party_orders WHERE id = ?').bind(partyId).first();
-            const nextPaymentStatus = existing?.payment_status === 'paid' ? 'refund_pending' : (existing?.payment_status || 'pending');
-            await env.DB.prepare('UPDATE party_orders SET status = ?, payment_status = ? WHERE id = ?')
-              .bind('rejected', nextPaymentStatus, partyId)
+            const existing: any = await env.DB.prepare('SELECT * FROM party_orders WHERE id = ?').bind(partyId).first();
+            if (!existing) {
+              return jsonResponse({ success: false, error: 'Party booking not found' }, 404);
+            }
+            const isPaid = existing.payment_status === 'paid';
+            const nextPaymentStatus = isPaid ? 'refund_pending' : (existing.payment_status || 'pending');
+
+            const emailPayload = buildOrderDecisionEmail({
+              decision: 'rejected',
+              kind: 'party_booking',
+              id: existing.id,
+              customerName: existing.full_name || 'Guest',
+              amount: Number(existing.budget_estimate || 0),
+              summaryLine: `${existing.event_type} for ${existing.guest_count} guests (${existing.package_selected || 'Custom Feast'}) on ${existing.event_date} @ ${existing.event_time}`,
+              addressLine: existing.venue_address || 'Port Blair',
+              paymentNote: `${String(existing.payment_method || 'ONLINE').toUpperCase()} • ${String(nextPaymentStatus).toUpperCase()}`,
+              isPaidRefund: isPaid,
+              brandName: env.COMPANY_NAME,
+              helpline: env.CONTACT_PHONE,
+            });
+
+            const emailResult = await sendTransactionalEmail(env, {
+              to: existing.email,
+              ...emailPayload,
+            });
+
+            const customerConfirmation = {
+              sentToPhone: existing.phone,
+              sentToEmail: existing.email,
+              dispatchedAt: now,
+              type: 'owner_rejected_to_customer',
+              emailSent: emailResult.sent,
+              emailProvider: emailResult.provider,
+              emailMessageId: emailResult.messageId,
+              emailError: emailResult.error,
+              message: `[MR BUN PARTY REJECTED] Dear ${existing.full_name}, your party booking #${existing.id} was declined.${isPaid ? ' Refund initiated within 6 working days.' : ''} Helpline: 9476088111.`,
+            };
+
+            await env.DB.prepare(
+              'UPDATE party_orders SET status = ?, payment_status = ?, customer_confirmation_json = ? WHERE id = ?'
+            )
+              .bind('rejected', nextPaymentStatus, JSON.stringify(customerConfirmation), partyId)
               .run();
+
             return jsonResponse({
               success: true,
               status: 'rejected',
               paymentStatus: nextPaymentStatus,
+              customerConfirmation,
+              emailDelivery: emailResult,
               message: nextPaymentStatus === 'refund_pending'
                 ? `Party #${partyId} rejected. Refund will be processed within 6 working days.`
                 : `Party #${partyId} rejected.`
@@ -3203,11 +3895,18 @@ export default {
           const partyId = parts[parts.length - 2];
           const body: any = await request.json();
 
-          if (env.DB && body.status) {
-            await env.DB.prepare('UPDATE party_orders SET status = ? WHERE id = ?').bind(body.status, partyId).run();
+          if (env.DB && (body.status || body.paymentStatus)) {
+            await env.DB.prepare(
+              'UPDATE party_orders SET status = COALESCE(?, status), payment_status = COALESCE(?, payment_status) WHERE id = ?'
+            )
+              .bind(body.status || null, body.paymentStatus || null, partyId)
+              .run();
           }
 
-          return jsonResponse({ success: true, message: `Party #${partyId} status updated to ${body.status}` });
+          return jsonResponse({
+            success: true,
+            message: `Party #${partyId} updated${body.status ? ` to ${body.status}` : ''}${body.paymentStatus ? ` (Payment: ${body.paymentStatus})` : ''}`
+          });
         } catch (err: any) {
           return jsonResponse({ success: false, error: err.message }, 500);
         }
