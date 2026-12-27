@@ -17,53 +17,10 @@ import {
   UtensilsCrossed
 } from 'lucide-react';
 
-const FALLBACK_OUTLETS: Outlet[] = [
-  {
-    id: 'outlet-1',
-    name: 'Mr Bun Flagship Diner & Central Kitchen',
-    type: 'Dine-In • Takeaway • Live Counter • Party Hall',
-    address: 'Plot 42, Food Court Boulevard, Central Plaza, Main Avenue',
-    landmark: 'Opposite City Center Mall, Near Apollo Fountain',
-    phone: '9476088111',
-    timings: '11:00 AM – 01:00 AM (All Days)',
-    status: 'Open Now',
-    image: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=800&q=80',
-    features: ['65+ Seating Dine-in', 'Private Party Hall', 'Live Burger Grill', 'Free Wi-Fi', 'Valet Parking', 'Kids Play Zone'],
-    seatingCapacity: '65 Guests',
-    isFlagship: true
-  },
-  {
-    id: 'outlet-2',
-    name: 'Mr Bun Express - Cyber Tech Hub',
-    type: 'Express Lunch Boxes • Office Catering • Takeaway',
-    address: 'Tower B, Ground Floor, Global Cyber Tech Park, Sector 4',
-    landmark: 'Adjacent to Metro Gate 3',
-    phone: '9476088111',
-    timings: '10:30 AM – 11:30 PM (Mon – Sat)',
-    status: 'Open Now',
-    image: 'https://images.unsplash.com/photo-1552566626-52f8b828add9?auto=format&fit=crop&w=800&q=80',
-    features: ['Quick 5-min Pickup Counter', 'Corporate Bento Boxes', 'Drive-Thru Lane', 'Air Conditioned', 'Contactless UPI'],
-    seatingCapacity: '25 Quick Seats'
-  },
-  {
-    id: 'outlet-3',
-    name: 'Mr Bun Late Night Delivery Kitchen',
-    type: 'High-Speed Express Delivery • Midnight Cravings',
-    address: 'Shop 12, Metro Interchange Arcade, Railway Station Road',
-    landmark: 'Behind Central Post Office',
-    phone: '9476088111',
-    timings: '11:00 AM – 02:00 AM (Midnight Special)',
-    status: 'Late Night Available',
-    image: 'https://images.unsplash.com/photo-1559925393-8be0ec4767c8?auto=format&fit=crop&w=800&q=80',
-    features: ['Insulated Hot Warmer Depot', 'Superfast 25-min Radius', 'Late Night Burgers & Pizzas', 'Strict FSSAI Sanitization'],
-    seatingCapacity: 'Takeaway & Delivery Only'
-  }
-];
-
 export const OutletsPage: React.FC = () => {
   const navigate = useNavigate();
-  const { outlets: contextOutlets, settings } = useSettings();
-  const displayOutlets = contextOutlets && contextOutlets.length > 0 ? contextOutlets : FALLBACK_OUTLETS;
+  const { outlets: contextOutlets, settings, isLoadingData } = useSettings();
+  const displayOutlets = contextOutlets || [];
 
   return (
     <div className="py-12 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
@@ -83,7 +40,13 @@ export const OutletsPage: React.FC = () => {
 
       {/* Outlets List Cards */}
       <div className="space-y-8">
-        {displayOutlets.map((outlet) => (
+        {!isLoadingData && displayOutlets.length === 0 ? (
+          <div className="bg-white rounded-3xl p-10 text-center border border-amber-200 shadow-sm">
+            <Store className="w-10 h-10 text-amber-500 mx-auto mb-2" />
+            <h3 className="text-lg font-bold text-slate-900">No outlets configured yet</h3>
+            <p className="text-xs text-slate-500 mt-1">Outlets added in the Admin Desk will appear here.</p>
+          </div>
+        ) : displayOutlets.map((outlet) => (
           <div
             key={outlet.id}
             className={`bg-white rounded-3xl overflow-hidden border transition-all duration-300 shadow-md hover:shadow-xl grid grid-cols-1 lg:grid-cols-12 ${

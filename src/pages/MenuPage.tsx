@@ -19,8 +19,8 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { CategoryType, Order, Product } from '../types';
-import { MENU_PRODUCTS, INITIAL_CATEGORIES } from '../data/menuData';
 import { FoodCard } from '../components/FoodCard';
+import { PageLoader } from '../components/PageLoader';
 import { useSettings } from '../context/SettingsContext';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
@@ -37,7 +37,7 @@ export const MenuPage: React.FC<MenuPageProps> = ({
   showPartyTeaser = false,
 }) => {
   const navigate = useNavigate();
-  const { products: contextProducts, categories: contextCategories, offers, settings } = useSettings();
+  const { products: contextProducts, categories: contextCategories, offers, settings, isLoadingData } = useSettings();
   const {
     items,
     addToCart,
@@ -50,8 +50,8 @@ export const MenuPage: React.FC<MenuPageProps> = ({
     setIsCartOpen,
   } = useCart();
   const { user, isAuthenticated } = useAuth();
-  const rawProducts = contextProducts && contextProducts.length > 0 ? contextProducts : MENU_PRODUCTS;
-  const rawCategories = contextCategories && contextCategories.length > 0 ? contextCategories : INITIAL_CATEGORIES;
+  const rawProducts = contextProducts || [];
+  const rawCategories = contextCategories || [];
 
   const sortedCategories = useMemo(
     () => [...rawCategories].sort((a, b) => (a.orderIndex ?? 999) - (b.orderIndex ?? 999)),
@@ -668,7 +668,9 @@ export const MenuPage: React.FC<MenuPageProps> = ({
       )}
 
       {/* Food Cards: Horizontal Scrollers / Compact Rows on Mobile, Grid on Desktop */}
-      {filteredProducts.length > 0 ? (
+      {isLoadingData && rawProducts.length === 0 ? (
+        <PageLoader message="Loading fresh menu from database..." />
+      ) : filteredProducts.length > 0 ? (
         <>
           {/* Mobile View (< sm) */}
           <div className="sm:hidden mt-3 space-y-4">

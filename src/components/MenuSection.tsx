@@ -1,7 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Search, Flame, Sparkles, Filter, MoreVertical, Check } from 'lucide-react';
 import { CategoryType, Product } from '../types';
-import { MENU_PRODUCTS, INITIAL_CATEGORIES } from '../data/menuData';
 import { FoodCard } from './FoodCard';
 import { useSettings } from '../context/SettingsContext';
 
@@ -17,10 +16,10 @@ export const MenuSection: React.FC<MenuSectionProps> = ({
   onCustomizeProduct
 }) => {
   const { products: contextProducts, categories: contextCategories } = useSettings();
-  const availableProducts = contextProducts && contextProducts.length > 0 ? contextProducts : MENU_PRODUCTS;
+  const availableProducts = contextProducts || [];
 
   const displayCategories = useMemo(() => {
-    const baseCats = contextCategories && contextCategories.length > 0 ? contextCategories : INITIAL_CATEGORIES;
+    const baseCats = contextCategories || [];
     return [
       { id: 'all', name: 'All Cravings', icon: '✨' },
       ...baseCats.filter(c => c.isActive !== false).map(c => ({ id: c.id, name: c.name, icon: c.icon || '🍽️' }))

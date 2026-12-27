@@ -13,7 +13,6 @@ import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { useDialog } from '../context/DialogContext';
 import { dbService } from '../services/db';
-import { INITIAL_FRANCHISE_MODELS } from '../data/franchiseModels';
 
 interface FranchiseModalProps {
   isOpen: boolean;
@@ -30,7 +29,7 @@ export const FranchiseModal: React.FC<FranchiseModalProps> = ({
   const { settings, franchiseModels } = useSettings();
   const { showConfirm, showAlert } = useDialog();
 
-  const activeModels = (franchiseModels && franchiseModels.length > 0 ? franchiseModels : INITIAL_FRANCHISE_MODELS)
+  const activeModels = (franchiseModels || [])
     .filter(m => m.isActive !== false)
     .sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0));
 

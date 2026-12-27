@@ -19,7 +19,6 @@ import {
   Mail
 } from 'lucide-react';
 import { PartyPackage } from '../types';
-import { PARTY_PACKAGES } from '../data/partyPackages';
 import { dbService } from '../services/db';
 import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
@@ -41,11 +40,11 @@ export const PartyOrderModal: React.FC<PartyOrderModalProps> = ({
   const { user, isAuthenticated, openAuthModal } = useAuth();
   const { packages: dynamicPackages, settings } = useSettings();
   const { showConfirm, showAlert } = useDialog();
-  const availablePackages = dynamicPackages && dynamicPackages.length > 0 ? dynamicPackages : PARTY_PACKAGES;
+  const availablePackages = dynamicPackages || [];
 
   const [eventType, setEventType] = useState('Birthday Party');
   const [guestCount, setGuestCount] = useState(initialGuests);
-  const [selectedPackageId, setSelectedPackageId] = useState(preSelectedPackage?.id || availablePackages[0].id);
+  const [selectedPackageId, setSelectedPackageId] = useState(preSelectedPackage?.id || availablePackages[0]?.id || '');
   const [eventDate, setEventDate] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + 2);
@@ -66,8 +65,10 @@ export const PartyOrderModal: React.FC<PartyOrderModalProps> = ({
   useEffect(() => {
     if (preSelectedPackage) {
       setSelectedPackageId(preSelectedPackage.id);
+    } else if (!selectedPackageId && availablePackages.length > 0) {
+      setSelectedPackageId(availablePackages[0].id);
     }
-  }, [preSelectedPackage]);
+  }, [preSelectedPackage, availablePackages, selectedPackageId]);
 
   useEffect(() => {
     if (initialGuests) {
@@ -147,8 +148,8 @@ export const PartyOrderModal: React.FC<PartyOrderModalProps> = ({
   }
 
   const currentPkg = availablePackages.find((p) => p.id === selectedPackageId) || availablePackages[0];
-  const isFixedPrice = currentPkg.priceType === 'fixed';
-  const unitPrice = currentPkg.price ?? currentPkg.pricePerGuest ?? 299;
+  const isFixedPrice = currentPkg?.priceType === 'fixed';
+  const unitPrice = currentPkg?.price ?? currentPkg?.pricePerGuest ?? 299;
   const rawTotal = isFixedPrice ? unitPrice : guestCount * unitPrice;
   const discountRate = isFixedPrice ? 0 : (guestCount >= 30 ? 0.2 : guestCount >= 20 ? 0.15 : 0.1);
   const discountAmount = Math.round(rawTotal * discountRate);

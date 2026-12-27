@@ -13,10 +13,9 @@ interface SettingsContextType {
   saveProduct: (product: Product) => Promise<Product>;
   deleteProduct: (id: string) => Promise<boolean>;
   reorderProducts: (orderedProducts: Product[]) => Promise<Product[]>;
-  syncDefaultMenu: () => Promise<Product[]>;
   offers: StoreOffer[];
-  saveOffer: (offer: StoreOffer) => StoreOffer;
-  deleteOffer: (id: string) => boolean;
+  saveOffer: (offer: StoreOffer) => Promise<StoreOffer>;
+  deleteOffer: (id: string) => Promise<boolean>;
   outlets: Outlet[];
   saveOutlet: (outlet: Outlet) => Promise<Outlet>;
   deleteOutlet: (id: string) => Promise<boolean>;
@@ -26,6 +25,7 @@ interface SettingsContextType {
   franchiseModels: FranchiseModel[];
   saveFranchiseModel: (model: FranchiseModel) => Promise<FranchiseModel>;
   deleteFranchiseModel: (id: string) => Promise<boolean>;
+  isLoadingData: boolean;
   refreshAll: () => Promise<void>;
 }
 
@@ -58,43 +58,41 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [packages, setPackages] = useState<PartyPackage[]>([]);
   const [franchiseModels, setFranchiseModels] = useState<FranchiseModel[]>([]);
+  const [isLoadingData, setIsLoadingData] = useState<boolean>(true);
 
   const loadData = useCallback(async () => {
+    setIsLoadingData(true);
     try {
-      // 1. Instant load from local cache
-      const s = dbService.getSettings();
-      setSettings(s);
-      const offs = dbService.getOffers();
-      setOffers(offs);
-      const cachedProds = dbService.getCachedProducts();
-      if (cachedProds && cachedProds.length > 0) {
-        setProducts(cachedProds);
-      }
+      // Load everything directly from Cloudflare D1 in parallel (no localStorage or mock fallback)
+      const [
+        cats,
+        prods,
+        outs,
+        pkgs,
+        fModels,
+        liveSettings,
+        liveOffers
+      ] = await Promise.all([
+        dbService.getCategories(),
+        dbService.getProducts(),
+        dbService.getOutlets(),
+        dbService.getPartyPackages(),
+        dbService.getFranchiseModels(),
+        dbService.fetchSettingsFromD1(),
+        dbService.fetchOffersFromD1()
+      ]);
 
-      // 2. Load from Cloudflare D1
-      const cats = await dbService.getCategories();
       setCategories(cats);
-
-      const prods = await dbService.getProducts();
       setProducts(prods);
-
-      const outs = await dbService.getOutlets();
       setOutlets(outs);
-
-      const pkgs = await dbService.getPartyPackages();
       setPackages(pkgs);
-
-      const fModels = await dbService.getFranchiseModels();
       setFranchiseModels(fModels);
-
-      // 3. Sync latest settings and offers from Cloudflare D1
-      const liveSettings = await dbService.fetchSettingsFromD1();
       setSettings(liveSettings);
-
-      const liveOffers = await dbService.fetchOffersFromD1();
       setOffers(liveOffers);
     } catch (err) {
-      console.error('Error loading store settings and data:', err);
+      console.error('Error loading store settings and data from Cloudflare D1:', err);
+    } finally {
+      setIsLoadingData(false);
     }
   }, []);
 
@@ -216,21 +214,17 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return reordered;
   };
 
-  const syncDefaultMenu = async (): Promise<Product[]> => {
-    const synced = await dbService.syncDefaultMenuToD1();
-    setProducts(synced);
-    return synced;
-  };
-
-  const saveOffer = (offer: StoreOffer): StoreOffer => {
-    const saved = dbService.saveOffer(offer);
-    setOffers(dbService.getOffers());
+  const saveOffer = async (offer: StoreOffer): Promise<StoreOffer> => {
+    const saved = await dbService.saveOffer(offer);
+    const updatedOffers = await dbService.fetchOffersFromD1();
+    setOffers(updatedOffers);
     return saved;
   };
 
-  const deleteOffer = (id: string): boolean => {
-    const res = dbService.deleteOffer(id);
-    setOffers(dbService.getOffers());
+  const deleteOffer = async (id: string): Promise<boolean> => {
+    const res = await dbService.deleteOffer(id);
+    const updatedOffers = await dbService.fetchOffersFromD1();
+    setOffers(updatedOffers);
     return res;
   };
 
@@ -289,7 +283,6 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         saveProduct,
         deleteProduct,
         reorderProducts,
-        syncDefaultMenu,
         offers,
         saveOffer,
         deleteOffer,
@@ -302,6 +295,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         franchiseModels,
         saveFranchiseModel,
         deleteFranchiseModel,
+        isLoadingData,
         refreshAll: loadData
       }}
     >

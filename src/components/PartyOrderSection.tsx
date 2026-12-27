@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { PartyPopper, Users, Sparkles, Check, ArrowRight, ShieldCheck, PhoneCall, Gift, Calculator } from 'lucide-react';
-import { PARTY_PACKAGES } from '../data/partyPackages';
 import { PartyPackage } from '../types';
 import { useSettings } from '../context/SettingsContext';
 
@@ -14,7 +13,7 @@ export const PartyOrderSection: React.FC<PartyOrderSectionProps> = ({
   onOpenCustomBooking
 }) => {
   const { packages } = useSettings();
-  const displayPackages = packages && packages.length > 0 ? packages : PARTY_PACKAGES;
+  const displayPackages = packages || [];
   const [calculatorGuests, setCalculatorGuests] = useState(25);
 
   const perPlateRates = displayPackages

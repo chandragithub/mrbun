@@ -17,14 +17,13 @@ import {
 } from 'lucide-react';
 import { FranchiseModal } from '../components/FranchiseModal';
 import { useSettings } from '../context/SettingsContext';
-import { INITIAL_FRANCHISE_MODELS } from '../data/franchiseModels';
 
 export const FranchisePage: React.FC = () => {
   const { settings, franchiseModels } = useSettings();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedModel, setSelectedModel] = useState('Express Delivery & Takeaway Hub');
 
-  const availableModels = (franchiseModels && franchiseModels.length > 0) ? franchiseModels : INITIAL_FRANCHISE_MODELS;
+  const availableModels = franchiseModels || [];
   const activeModels = availableModels
     .filter(m => m.isActive !== false)
     .sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0));

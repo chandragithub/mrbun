@@ -4,40 +4,11 @@ import { GroceryCategory, GroceryProduct } from '../pages/GroceryPage';
 import { ConfirmModal } from './ConfirmModal';
 import { RightSideDrawer } from './RightSideDrawer';
 import { ViewToggle } from './ViewToggle';
+import { compressImageFile } from '../utils/imageCompression';
+import { resolveMediaUrl } from '../services/db';
+import { resolveApiUrl } from '../utils/gpsLocation';
 
 const UNIT_OPTIONS = ['kg', 'g', 'pc', 'pack', 'ltr', 'ml', 'dozen', 'box'];
-
-async function compressImageFile(file: File, maxDim = 800, quality = 0.72): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Failed to read image'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('Invalid image file'));
-      img.onload = () => {
-        let { width, height } = img;
-        if (width > maxDim || height > maxDim) {
-          if (width >= height) {
-            height = Math.round((height * maxDim) / width);
-            width = maxDim;
-          } else {
-            width = Math.round((width * maxDim) / height);
-            height = maxDim;
-          }
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return reject(new Error('Canvas not supported'));
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', quality));
-      };
-      img.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
-  });
-}
 
 export const AdminGroceryTab: React.FC = () => {
   const [categories, setCategories] = useState<GroceryCategory[]>([]);
@@ -70,7 +41,11 @@ export const AdminGroceryTab: React.FC = () => {
   }>({ isOpen: false, message: '', onConfirm: () => {} });
 
   const getAuthHeaders = (): HeadersInit => {
-    const token = localStorage.getItem('mrbun_token') || '';
+    const token =
+      localStorage.getItem('mrbun_auth_token_v1') ||
+      localStorage.getItem('mrbun_token') ||
+      localStorage.getItem('mrbun_auth_token') ||
+      '';
     return {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -81,8 +56,8 @@ export const AdminGroceryTab: React.FC = () => {
     setLoading(true);
     try {
       const [catRes, prodRes] = await Promise.all([
-        fetch('/api/grocery-categories'),
-        fetch('/api/grocery-products'),
+        fetch(resolveApiUrl('/api/grocery-categories')),
+        fetch(resolveApiUrl('/api/grocery-products')),
       ]);
       const catData = await catRes.json();
       const prodData = await prodRes.json();
@@ -93,7 +68,12 @@ export const AdminGroceryTab: React.FC = () => {
         }
       }
       if (prodData.success && Array.isArray(prodData.products)) {
-        setProducts(prodData.products);
+        setProducts(
+          prodData.products.map((p: GroceryProduct) => ({
+            ...p,
+            image: resolveMediaUrl(p.image),
+          }))
+        );
       }
     } catch (err) {
       console.error('Failed to load grocery admin data:', err);
@@ -174,7 +154,7 @@ export const AdminGroceryTab: React.FC = () => {
     if (!file) return;
     setCompressingImg(true);
     try {
-      const compressed = await compressImageFile(file, 800, 0.72);
+      const compressed = await compressImageFile(file, { maxDim: 800, quality: 0.72 });
       setProdImage(compressed);
       flash('Photo compressed & ready!');
     } catch {
@@ -481,7 +461,7 @@ export const AdminGroceryTab: React.FC = () => {
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">Or Image URL (optional)</label>
             <input
-              type="url"
+              type="text"
               value={prodImage.startsWith("data:") ? "" : prodImage}
               onChange={(e) => setProdImage(e.target.value)}
               placeholder="https://..."

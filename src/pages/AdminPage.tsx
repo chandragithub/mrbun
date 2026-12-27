@@ -76,6 +76,7 @@ import { dbService, DEFAULT_STORE_SETTINGS } from '../services/db';
 import { sortMenuProducts } from '../utils/menuSort';
 import { ORDER_ALERT_SOUNDS, playOrderAlertSound, unlockOrderAlertAudio } from '../utils/orderAlertAudio';
 import { resolveApiUrl } from '../utils/gpsLocation';
+import { compressImageFile } from '../utils/imageCompression';
 import { 
   Order, 
   PartyOrderBooking, 
@@ -111,7 +112,7 @@ export const AdminPage: React.FC = () => {
     saveProduct, 
     deleteProduct, 
     reorderProducts,
-    syncDefaultMenu,
+    refreshAll,
     offers, 
     saveOffer, 
     deleteOffer, 
@@ -559,18 +560,18 @@ export const AdminPage: React.FC = () => {
   // --- BRAND & LOGO HANDLERS ---
   const handleLogoFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 2 * 1024 * 1024) {
-        await showAlert('Image file is larger than 2MB. Please choose an image under 2MB.');
-        return;
-      }
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        if (typeof reader.result === 'string') {
-          setBrandForm(prev => ({ ...prev, logoUrl: reader.result as string }));
-        }
-      };
-      reader.readAsDataURL(file);
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const compressed = await compressImageFile(file, {
+        maxDim: 512,
+        quality: 0.85,
+        preserveTransparency: true
+      });
+      setBrandForm(prev => ({ ...prev, logoUrl: compressed }));
+      showNotification('Logo compressed & ready. Click Save to apply.');
+    } catch (err: any) {
+      await showAlert(err?.message || 'Could not process logo image. Please try another file.');
     }
   };
 
@@ -582,7 +583,7 @@ export const AdminPage: React.FC = () => {
       showNotification('✨ Store settings (Phone, Email, Address, About Us & FSSAI) updated successfully! Changes are live and saved to the database.');
     } catch (err: any) {
       console.error('Error saving store settings:', err);
-      showNotification(`⚠️ Settings saved locally, but database sync error: ${err.message || 'Network error'}`);
+      await showAlert(`Database sync error: ${err.message || 'Network error'}`);
     } finally {
       setIsSavingBrand(false);
     }
@@ -774,14 +775,14 @@ export const AdminPage: React.FC = () => {
 
   const handleProductImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        if (typeof reader.result === 'string') {
-          setProductForm(prev => ({ ...prev, image: reader.result as string }));
-        }
-      };
-      reader.readAsDataURL(file);
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const compressed = await compressImageFile(file, { maxDim: 800, quality: 0.72 });
+      setProductForm(prev => ({ ...prev, image: compressed }));
+      showNotification('📸 Photo compressed & ready! Click Save Food Item.');
+    } catch (err: any) {
+      await showAlert(err?.message || 'Could not process selected photo. Please try a JPG or PNG image.');
     }
   };
 
@@ -839,11 +840,12 @@ export const AdminPage: React.FC = () => {
   const handleSyncDefaultMenu = async () => {
     setIsSyncingMenu(true);
     try {
-      const synced = await syncDefaultMenu();
-      showNotification(`🔄 Synced ${synced.length} menu items with Cloudflare D1!`);
+      await refreshAll();
+      await loadData();
+      showNotification('🔄 Refreshed live menu & store data from Cloudflare D1!');
     } catch (err: any) {
-      console.error('Failed to sync menu:', err);
-      await showAlert(err?.message || 'Failed to sync menu items to database.');
+      console.error('Failed to refresh menu from D1:', err);
+      await showAlert(err?.message || 'Failed to refresh menu items from database.');
     } finally {
       setIsSyncingMenu(false);
     }
@@ -985,21 +987,33 @@ export const AdminPage: React.FC = () => {
       isActive: offerForm.isActive ?? true
     };
 
-    saveOffer(offerToSave);
-    setIsOfferModalOpen(false);
-    showNotification(`🏷️ Coupon code "${offerToSave.code}" ${editingOffer ? 'updated' : 'created'}!`);
+    try {
+      await saveOffer(offerToSave);
+      setIsOfferModalOpen(false);
+      showNotification(`🏷️ Coupon code "${offerToSave.code}" ${editingOffer ? 'updated' : 'created'}!`);
+    } catch (err: any) {
+      await showAlert(err?.message || 'Failed to save coupon to database.');
+    }
   };
 
-  const handleToggleOfferActive = (offer: StoreOffer) => {
+  const handleToggleOfferActive = async (offer: StoreOffer) => {
     const updated = { ...offer, isActive: !offer.isActive };
-    saveOffer(updated);
-    showNotification(`Coupon "${offer.code}" is now ${updated.isActive ? 'Active' : 'Disabled'}.`);
+    try {
+      await saveOffer(updated);
+      showNotification(`Coupon "${offer.code}" is now ${updated.isActive ? 'Active' : 'Disabled'}.`);
+    } catch (err: any) {
+      await showAlert(err?.message || 'Failed to update coupon status.');
+    }
   };
 
   const handleDeleteOfferItem = async (offer: StoreOffer) => {
     if (await showConfirm(`Delete offer "${offer.code}"?`)) {
-      deleteOffer(offer.id);
-      showNotification(`Offer "${offer.code}" deleted.`);
+      try {
+        await deleteOffer(offer.id);
+        showNotification(`Offer "${offer.code}" deleted.`);
+      } catch (err: any) {
+        await showAlert(err?.message || 'Failed to delete coupon.');
+      }
     }
   };
 
@@ -1034,18 +1048,14 @@ export const AdminPage: React.FC = () => {
 
   const handleOutletImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 2 * 1024 * 1024) {
-        await showAlert('Image file is larger than 2MB. Please choose an image under 2MB.');
-        return;
-      }
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        if (typeof reader.result === 'string') {
-          setOutletForm(prev => ({ ...prev, image: reader.result as string }));
-        }
-      };
-      reader.readAsDataURL(file);
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const compressed = await compressImageFile(file, { maxDim: 800, quality: 0.72 });
+      setOutletForm(prev => ({ ...prev, image: compressed }));
+      showNotification('📸 Outlet photo compressed & ready.');
+    } catch (err: any) {
+      await showAlert(err?.message || 'Could not process outlet photo.');
     }
   };
 
@@ -1143,18 +1153,14 @@ export const AdminPage: React.FC = () => {
 
   const handlePackageImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 2 * 1024 * 1024) {
-        await showAlert('Image file is larger than 2MB. Please choose an image under 2MB.');
-        return;
-      }
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        if (typeof reader.result === 'string') {
-          setPackageForm(prev => ({ ...prev, image: reader.result as string }));
-        }
-      };
-      reader.readAsDataURL(file);
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const compressed = await compressImageFile(file, { maxDim: 800, quality: 0.72 });
+      setPackageForm(prev => ({ ...prev, image: compressed }));
+      showNotification('📸 Package photo compressed & ready.');
+    } catch (err: any) {
+      await showAlert(err?.message || 'Could not process package photo.');
     }
   };
 
@@ -1371,7 +1377,7 @@ export const AdminPage: React.FC = () => {
       showNotification('💳 Payment gateway settings & cash policies saved to database and active!');
     } catch (err: any) {
       console.error('Error saving payment settings:', err);
-      showNotification(`⚠️ Settings saved locally, but database sync error: ${err.message || 'Network error'}`);
+      await showAlert(`Database sync error: ${err.message || 'Network error'}`);
     } finally {
       setIsSavingPayment(false);
     }
@@ -1719,7 +1725,7 @@ export const AdminPage: React.FC = () => {
                 className="w-7 h-7 sm:w-10 sm:h-10 object-contain rounded-lg sm:rounded-xl bg-white p-0.5 sm:p-1 shrink-0"
                 onError={(e) => { (e.target as HTMLImageElement).src = '/logo.png'; }}
               />
-              <span className="truncate">{settings.brandName} <span className="hidden sm:inline">Owner &amp; Kitchen</span> Control Desk</span>
+              <span className="truncate">{settings.brandName}</span>
             </span>
           </h1>
           <p className="hidden md:block text-xs sm:text-sm text-slate-400">
@@ -2896,7 +2902,7 @@ export const AdminPage: React.FC = () => {
                         Or Enter Image URL
                       </label>
                       <input 
-                        type="url"
+                        type="text"
                         value={brandForm.logoUrl}
                         onChange={(e) => setBrandForm(prev => ({ ...prev, logoUrl: e.target.value }))}
                         placeholder="https://example.com/logo.png"
@@ -3511,10 +3517,10 @@ export const AdminPage: React.FC = () => {
                   onClick={handleSyncDefaultMenu}
                   disabled={isSyncingMenu}
                   className="bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-amber-300 font-extrabold px-4 py-2.5 rounded-xl text-xs transition shadow flex items-center gap-1.5"
-                  title="Sync all 20 storefront menu items into Cloudflare D1"
+                  title="Reload latest menu items and categories from Cloudflare D1"
                 >
                   <RefreshCw className={`w-4 h-4 ${isSyncingMenu ? 'animate-spin' : ''}`} />
-                  <span>{isSyncingMenu ? 'Syncing Menu...' : 'Sync Menu Data'}</span>
+                  <span>{isSyncingMenu ? 'Refreshing...' : 'Refresh from DB'}</span>
                 </button>
                 {false && (
                 <>
@@ -5025,12 +5031,19 @@ export const AdminPage: React.FC = () => {
 
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-bold text-slate-700 mb-1">Image URL or File</label>
-                  <div className="flex gap-2">
+                  <div className="flex items-center gap-2">
+                    {productForm.image && (
+                      <img
+                        src={productForm.image}
+                        alt="Preview"
+                        className="w-10 h-10 rounded-xl object-cover border border-amber-200 shrink-0 bg-amber-50"
+                      />
+                    )}
                     <input 
-                      type="url"
+                      type="text"
                       value={productForm.image || ''}
                       onChange={(e) => setProductForm(prev => ({ ...prev, image: e.target.value }))}
-                      placeholder="https://images.unsplash.com/..."
+                      placeholder="https://... or upload photo"
                       className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-slate-200"
                     />
                     <label className="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-2.5 rounded-xl cursor-pointer shrink-0 flex items-center gap-1">
@@ -6055,7 +6068,7 @@ export const AdminPage: React.FC = () => {
 
                   <div className="flex-1 w-full space-y-2">
                     <input
-                      type="url"
+                      type="text"
                       value={packageForm.image || ''}
                       onChange={(e) => setPackageForm(prev => ({ ...prev, image: e.target.value }))}
                       placeholder="https://images.unsplash.com/..."

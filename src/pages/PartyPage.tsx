@@ -14,14 +14,13 @@ import {
   MapPin,
   CheckCircle2
 } from 'lucide-react';
-import { PARTY_PACKAGES } from '../data/partyPackages';
 import { PartyPackage } from '../types';
 import { PartyOrderModal } from '../components/PartyOrderModal';
 import { useSettings } from '../context/SettingsContext';
 
 export const PartyPage: React.FC = () => {
   const { packages: dynamicPackages } = useSettings();
-  const displayPackages = dynamicPackages && dynamicPackages.length > 0 ? dynamicPackages : PARTY_PACKAGES;
+  const displayPackages = dynamicPackages || [];
 
   const perPlateRates = displayPackages
     .filter(p => p.priceType !== 'fixed')
@@ -31,18 +30,19 @@ export const PartyPage: React.FC = () => {
   const maxRate = perPlateRates.length > 0 ? Math.max(...perPlateRates) : 299;
 
   const [calculatorGuests, setCalculatorGuests] = useState(25);
-  const [modalPackage, setModalPackage] = useState<PartyPackage>(displayPackages[0]);
+  const [modalPackage, setModalPackage] = useState<PartyPackage | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalGuests, setModalGuests] = useState(25);
 
-  const handleOpenPackageDialog = (pkg: PartyPackage) => {
-    setModalPackage(pkg);
-    setModalGuests(Math.max(pkg.minGuests, calculatorGuests));
+  const handleOpenPackageDialog = (pkg: PartyPackage | null) => {
+    const chosen = pkg || displayPackages[0] || null;
+    setModalPackage(chosen);
+    setModalGuests(chosen ? Math.max(chosen.minGuests, calculatorGuests) : calculatorGuests);
     setIsModalOpen(true);
   };
 
   const handleOpenCalculatorDialog = () => {
-    setModalPackage(displayPackages[0]);
+    setModalPackage(displayPackages[0] || null);
     setModalGuests(calculatorGuests);
     setIsModalOpen(true);
   };

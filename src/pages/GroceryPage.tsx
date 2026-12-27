@@ -3,6 +3,8 @@ import { Search, Plus, Check, Package, ShoppingBag } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { Product } from '../types';
 import { PageLoader } from '../components/PageLoader';
+import { resolveMediaUrl } from '../services/db';
+import { resolveApiUrl } from '../utils/gpsLocation';
 
 export interface GroceryCategory {
   id: string;
@@ -41,8 +43,8 @@ export const GroceryPage: React.FC = () => {
       setLoading(true);
       try {
         const [catRes, prodRes] = await Promise.all([
-          fetch('/api/grocery-categories'),
-          fetch('/api/grocery-products'),
+          fetch(resolveApiUrl('/api/grocery-categories')),
+          fetch(resolveApiUrl('/api/grocery-products')),
         ]);
         const catData = await catRes.json();
         const prodData = await prodRes.json();
@@ -51,7 +53,12 @@ export const GroceryPage: React.FC = () => {
             setCategories(catData.categories.filter((c: GroceryCategory) => c.is_active !== 0));
           }
           if (prodData.success && Array.isArray(prodData.products)) {
-            setProducts(prodData.products);
+            setProducts(
+              prodData.products.map((p: GroceryProduct) => ({
+                ...p,
+                image: resolveMediaUrl(p.image),
+              }))
+            );
           }
         }
       } catch (err) {

@@ -1,12 +1,12 @@
-import { 
-  Order, 
-  PartyOrderBooking, 
-  Product, 
+import {
+  Order,
+  PartyOrderBooking,
+  Product,
   CategoryItem,
   CustomizationPreset,
   ExpenseItem,
   PendingApproval,
-  User, 
+  User,
   NotificationDispatch,
   StoreSettings,
   StoreOffer,
@@ -15,46 +15,35 @@ import {
   FranchiseModel,
   ContactMessage
 } from '../types';
-import { MENU_PRODUCTS, INITIAL_CATEGORIES } from '../data/menuData';
-import { PARTY_PACKAGES } from '../data/partyPackages';
-import { INITIAL_FRANCHISE_MODELS } from '../data/franchiseModels';
 import { emitOrderStatusDeltas, notifyNewOrderPlaced } from './orderLiveSync';
 
-// Local Cache Keys for Instant UI rendering & Offline Resilience
-const SETTINGS_STORAGE_KEY = 'mrbun_settings_v4';
-const CATEGORIES_STORAGE_KEY = 'mrbun_categories_v1';
-const PRODUCTS_STORAGE_KEY = 'mrbun_products_v3';
-const OFFERS_STORAGE_KEY = 'mrbun_offers_v3';
-const OUTLETS_STORAGE_KEY = 'mrbun_outlets_v3';
-const PACKAGES_STORAGE_KEY = 'mrbun_packages_v3';
-const FRANCHISE_MODELS_STORAGE_KEY = 'mrbun_franchise_models_v1';
-const USERS_STORAGE_KEY = 'mrbun_users_db_v2';
-const ORDERS_STORAGE_KEY = 'mrbun_orders_db_v2';
-const PARTY_ORDERS_STORAGE_KEY = 'mrbun_party_orders_db_v2';
-const CONTACT_MESSAGES_STORAGE_KEY = 'mrbun_contact_messages_v1';
+// Only authentication credentials remain in browser storage so login sessions persist across refreshes.
+// All storefront, menu, offers, outlets, packages, orders, and user lists load live from Cloudflare D1.
 const CURRENT_USER_KEY = 'mrbun_active_session_v2';
 const AUTH_TOKEN_KEY = 'mrbun_auth_token_v1';
 
-export const INITIAL_CONTACT_MESSAGES: ContactMessage[] = [
-  {
-    id: 'MSG-88412',
-    name: 'Rahul Sharma',
-    phone: '9476088111',
-    email: 'rahul.sharma@example.com',
-    subject: 'Party & Catering Inquiry',
-    message: 'We are planning a birthday party for 40 guests this weekend. Would love to know customized combo options and setup availability.',
-    sentToEmail: 'contact@mrbun.in',
-    status: 'new',
-    createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString()
-  }
+// Purge legacy localStorage entity caches on startup so stale/mock data can never be populated.
+const LEGACY_DATA_CACHE_KEYS = [
+  'mrbun_settings_v4',
+  'mrbun_categories_v1',
+  'mrbun_products_v3',
+  'mrbun_offers_v3',
+  'mrbun_outlets_v3',
+  'mrbun_packages_v3',
+  'mrbun_franchise_models_v1',
+  'mrbun_users_db_v2',
+  'mrbun_orders_db_v2',
+  'mrbun_party_orders_db_v2',
+  'mrbun_contact_messages_v1'
 ];
 
-const isLocalEnvironment = 
-  (typeof window !== 'undefined' && 
-    (window.location.hostname === 'localhost' || 
-     window.location.hostname === '127.0.0.1' || 
-     window.location.hostname.endsWith('.local'))) || 
-  Boolean((import.meta as any).env?.DEV);
+if (typeof window !== 'undefined') {
+  try {
+    for (const key of LEGACY_DATA_CACHE_KEYS) {
+      localStorage.removeItem(key);
+    }
+  } catch {}
+}
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   brandName: 'Mr Bun & Brew',
@@ -95,228 +84,78 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   }
 };
 
-export const INITIAL_OFFERS: StoreOffer[] = [
-  {
-    id: 'off-1',
-    code: 'MRBUN50',
-    title: 'Flat ₹50 Instant Cash Benefit',
-    description: 'Save ₹50 direct cash on orders above ₹299',
-    discountType: 'flat',
-    discountValue: 50,
-    minOrderAmount: 299,
-    isActive: true
-  },
-  {
-    id: 'off-2',
-    code: 'PARTY20',
-    title: '20% Mega Celebration Off',
-    description: 'Get 20% discount on party feasting orders above ₹800',
-    discountType: 'percentage',
-    discountValue: 20,
-    minOrderAmount: 800,
-    maxDiscount: 300,
-    isActive: true
-  },
-  {
-    id: 'off-3',
-    code: 'FIRSTBITE',
-    title: 'Flat ₹75 Welcome Bonus',
-    description: 'Direct cash discount on your first crave box above ₹350',
-    discountType: 'flat',
-    discountValue: 75,
-    minOrderAmount: 350,
-    isActive: true
-  }
-];
-
-export const INITIAL_OUTLETS: Outlet[] = [
-  {
-    id: 'outlet-1',
-    name: 'Mr Bun Flagship Diner & Central Kitchen',
-    type: 'Dine-In • Takeaway • Live Counter • Party Hall',
-    address: 'Plot 42, Food Court Boulevard, Central Plaza, Main Avenue',
-    landmark: 'Opposite City Center Mall, Near Apollo Fountain',
-    phone: '9476088111',
-    timings: '11:00 AM – 01:00 AM (All Days)',
-    status: 'Open Now',
-    image: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=800&q=80',
-    features: ['65+ Seating Dine-in', 'Private Party Hall', 'Live Burger Grill', 'Free Wi-Fi', 'Valet Parking', 'Kids Play Zone'],
-    seatingCapacity: '65 Guests',
-    isFlagship: true
-  },
-  {
-    id: 'outlet-2',
-    name: 'Mr Bun Express - Cyber Tech Hub',
-    type: 'Express Lunch Boxes • Office Catering • Takeaway',
-    address: 'Tower B, Ground Floor, Global Cyber Tech Park, Sector 4',
-    landmark: 'Adjacent to Metro Gate 3',
-    phone: '9476088111',
-    timings: '10:30 AM – 11:30 PM (Mon – Sat)',
-    status: 'Open Now',
-    image: 'https://images.unsplash.com/photo-1552566626-52f8b828add9?auto=format&fit=crop&w=800&q=80',
-    features: ['Quick 5-min Pickup Counter', 'Corporate Bento Boxes', 'Drive-Thru Lane', 'Air Conditioned', 'Contactless UPI'],
-    seatingCapacity: '25 Quick Seats',
-    isFlagship: false
-  },
-  {
-    id: 'outlet-3',
-    name: 'Mr Bun Late Night Delivery Kitchen',
-    type: 'High-Speed Express Delivery • Midnight Cravings',
-    address: 'Shop 12, Metro Interchange Arcade, Railway Station Road',
-    landmark: 'Behind Central Post Office',
-    phone: '9476088111',
-    timings: '11:00 AM – 02:00 AM (Midnight Special)',
-    status: 'Late Night Available',
-    image: 'https://images.unsplash.com/photo-1559925393-8be0ec4767c8?auto=format&fit=crop&w=800&q=80',
-    features: ['Insulated Hot Warmer Depot', 'Superfast 25-min Radius', 'Late Night Burgers & Pizzas', 'Strict FSSAI Sanitization'],
-    seatingCapacity: 'Takeaway & Delivery Only',
-    isFlagship: false
-  }
-];
-
-export const INITIAL_USERS: User[] = [
-  {
-    id: 'usr-admin',
-    name: 'Mr Bun & Brew Master Admin',
-    email: 'admin@mrbun.in',
-    phone: '9476088111',
-    role: 'admin',
-    assignedOutlet: 'All Outlets',
-    status: 'active',
-    address: 'Mr Bun & Brew Flagship Kitchen, Central Plaza'
-  }
-];
-
-export const INITIAL_ORDERS: Order[] = [
-  {
-    id: 'ORD-89421',
-    userId: 'usr-demo-1',
-    customerName: 'Rahul Sharma',
-    customerEmail: 'rahul.sharma@example.com',
-    customerPhone: '9876543210',
-    deliveryType: 'delivery',
-    deliveryAddress: 'Flat 402, Green Glen Heights, Park Street',
-    items: [
-      {
-        cartItemId: 'item-1',
-        product: MENU_PRODUCTS[0],
-        quantity: 2,
-        cheeseBurst: true,
-        unitPrice: 228,
-        totalPrice: 456
-      },
-      {
-        cartItemId: 'item-2',
-        product: MENU_PRODUCTS[3],
-        quantity: 1,
-        unitPrice: 129,
-        totalPrice: 129
-      }
-    ],
-    subtotal: 585,
-    discount: 50,
-    tax: 27,
-    deliveryFee: 0,
-    totalAmount: 562,
-    paymentMethod: 'upi',
-    paymentStatus: 'paid',
-    orderStatus: 'confirmed',
-    orderNotes: 'Please ring bell once and leave with security if unavailable.',
-    fssaiLicense: '22926112000173',
-    createdAt: new Date(Date.now() - 15 * 60 * 1000).toISOString(),
-    approvedAt: new Date(Date.now() - 12 * 60 * 1000).toISOString(),
-    approvedBy: 'Mr Bun Owner (9476088111)',
-    adminNotification: {
-      sentToPhone: '9476088111',
-      sentToEmail: 'contact@mrbun.in',
-      dispatchedAt: new Date(Date.now() - 15 * 60 * 1000).toISOString(),
-      type: 'order_placed_to_owner',
-      message: '[NEW MR BUN ORDER #ORD-89421] Rahul Sharma placed an order for ₹562 via UPI. Status: CONFIRMED.'
-    },
-    customerConfirmation: {
-      sentToPhone: '9876543210',
-      sentToEmail: 'rahul.sharma@example.com',
-      dispatchedAt: new Date(Date.now() - 12 * 60 * 1000).toISOString(),
-      type: 'owner_approved_to_customer',
-      message: '[MR BUN CONFIRMED] Dear Rahul Sharma, your order #ORD-89421 is APPROVED! Food preparation started.'
-    }
-  }
-];
-
-export const INITIAL_PARTY_ORDERS: PartyOrderBooking[] = [
-  {
-    id: 'PARTY-402',
-    userId: 'usr-demo-1',
-    fullName: 'Rahul Sharma',
-    phone: '9876543210',
-    email: 'rahul.sharma@example.com',
-    eventType: 'Birthday Party',
-    guestCount: 50,
-    eventDate: '2026-11-28',
-    eventTime: '07:30 PM',
-    venueAddress: 'Clubhouse Banquet, Green Glen Heights, Park Street',
-    packageId: 'pkg-birthday',
-    packageName: 'Birthday Bash Mega Feast (@ ₹299/person)',
-    budgetEstimate: 14950,
-    paymentMethod: 'online',
-    paymentStatus: 'paid',
-    status: 'pending',
-    createdAt: new Date(Date.now() - 45 * 60 * 1000).toISOString(),
-    customNotes: 'Require custom birthday mascot banner and extra spicy dips.',
-    adminNotification: {
-      sentToPhone: '9476088111',
-      sentToEmail: 'contact@mrbun.in',
-      dispatchedAt: new Date(Date.now() - 45 * 60 * 1000).toISOString(),
-      type: 'order_placed_to_owner',
-      message: '[NEW MR BUN PARTY BOOKING #PARTY-402] Rahul Sharma (9876543210) booked Birthday Party for 50 guests. Est: ₹14950. STATUS: PENDING OWNER APPROVAL.'
-    }
-  }
-];
-
-// Helper to safely get from localStorage
-function getStoredData<T>(key: string, fallback: T): T {
-  try {
-    const item = localStorage.getItem(key);
-    return item ? JSON.parse(item) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-// Helper to safely save to localStorage
-function setStoredData<T>(key: string, data: T): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(data));
-  } catch (e) {
-    console.error(`Failed to store data for key "${key}":`, e);
-  }
-}
+// In-memory state populated exclusively from Cloudflare D1 responses during the active session
+let inMemorySettings: StoreSettings = DEFAULT_STORE_SETTINGS;
+let inMemoryCategories: CategoryItem[] = [];
+let inMemoryProducts: Product[] = [];
+let inMemoryOffers: StoreOffer[] = [];
+let inMemoryOutlets: Outlet[] = [];
+let inMemoryPackages: PartyPackage[] = [];
+let inMemoryFranchiseModels: FranchiseModel[] = [];
+let inMemoryOrders: Order[] = [];
+let inMemoryPartyOrders: PartyOrderBooking[] = [];
 
 // Detect environment: In Capacitor Android WebView, prefix relative paths with live backend
 const getApiEndpoint = (path: string): string => {
-  if (path.startsWith('http://') || path.startsWith('https://')) {
+  if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('data:')) {
     return path;
   }
-  const isCapacitorOrNative = 
-    typeof window !== 'undefined' && 
-    (window.location.protocol === 'capacitor:' || 
-     (window.location.hostname === 'localhost' && window.location.port !== '5173'));
-  
-  const base = (import.meta.env.VITE_API_URL as string) || 
+  const isCapacitorOrNative =
+    typeof window !== 'undefined' &&
+    (window.location.protocol === 'capacitor:' ||
+      (window.location.hostname === 'localhost' && window.location.port !== '5173'));
+
+  const base =
+    (import.meta.env.VITE_API_URL as string) ||
     (isCapacitorOrNative ? 'https://mrbun.ceansystech.workers.dev' : '');
-  
+
   return `${base}${path}`;
 };
+
+export const resolveMediaUrl = (url?: string | null): string => {
+  const val = String(url || '').trim();
+  if (!val) return '/logo.png';
+  if (val.startsWith('/api/')) {
+    return getApiEndpoint(val);
+  }
+  return val;
+};
+
+function getStoredSessionUser(): User | null {
+  try {
+    const item = localStorage.getItem(CURRENT_USER_KEY) || localStorage.getItem('mrbun_user');
+    return item ? JSON.parse(item) : null;
+  } catch {
+    return null;
+  }
+}
+
+function setStoredSessionUser(user: User | null): void {
+  try {
+    if (user) {
+      localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(user));
+      localStorage.setItem('mrbun_user', JSON.stringify(user));
+    } else {
+      localStorage.removeItem(CURRENT_USER_KEY);
+      localStorage.removeItem('mrbun_user');
+    }
+  } catch {}
+}
 
 // Resilient API Fetch Helper with timeout and auth header
 async function apiCall<T>(path: string, options?: RequestInit): Promise<{ success: boolean; data?: T; error?: string }> {
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 15000);
+    const timeoutId = setTimeout(() => controller.abort(), 20000);
 
     const fullUrl = getApiEndpoint(path);
-    const token = typeof window !== 'undefined' ? localStorage.getItem(AUTH_TOKEN_KEY) : null;
-    const authHeaders: Record<string, string> = token ? { 'Authorization': `Bearer ${token}` } : {};
+    const token =
+      typeof window !== 'undefined'
+        ? localStorage.getItem(AUTH_TOKEN_KEY) ||
+          localStorage.getItem('mrbun_token') ||
+          localStorage.getItem('mrbun_auth_token')
+        : null;
+    const authHeaders: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
 
     const res = await fetch(fullUrl, {
       ...options,
@@ -348,153 +187,105 @@ async function apiCall<T>(path: string, options?: RequestInit): Promise<{ succes
     const json = text ? JSON.parse(text) : {};
     return { success: true, data: json };
   } catch (err: any) {
-    // Network / timeout / offline
-    return { success: false, error: err.message || 'Network error' };
+    return { success: false, error: err?.message || 'Network error' };
   }
 }
 
-// Unified Cloudflare D1 Integrated Database Service
+function formatD1Error(errMsg: string, fallback: string): Error {
+  if (/401|Unauthorized/i.test(errMsg)) {
+    return new Error('Admin session expired or missing token. Please Sign Out and Sign In again as Admin.');
+  }
+  return new Error(errMsg || fallback);
+}
+
+// Unified Cloudflare D1 Integrated Database Service (No localStorage caches or local mock data)
 export const dbService = {
-  
   // 1. Store Settings (Logo, Brand Name, Contact, Legal & Payment Options)
   getSettings: (): StoreSettings => {
-    return getStoredData<StoreSettings>(SETTINGS_STORAGE_KEY, DEFAULT_STORE_SETTINGS);
+    return inMemorySettings;
   },
 
   fetchSettingsFromD1: async (): Promise<StoreSettings> => {
     const res = await apiCall<{ success: boolean; settings: StoreSettings }>('/api/settings');
     if (res.success && res.data?.settings) {
       const live = res.data.settings;
-      const current = dbService.getSettings();
       const settings: StoreSettings = {
         ...DEFAULT_STORE_SETTINGS,
-        ...current,
         ...live,
         paymentOptions: {
           ...DEFAULT_STORE_SETTINGS.paymentOptions,
-          ...current.paymentOptions,
           ...(live.paymentOptions || {})
         }
       };
-      setStoredData(SETTINGS_STORAGE_KEY, settings);
+      inMemorySettings = settings;
       window.dispatchEvent(new CustomEvent('mrbun-settings-changed', { detail: settings }));
       return settings;
     }
-    return dbService.getSettings();
+    return inMemorySettings;
   },
 
   updateSettings: async (partial: Partial<StoreSettings>): Promise<StoreSettings> => {
-    const current = dbService.getSettings();
     const merged: StoreSettings = {
-      ...current,
+      ...inMemorySettings,
       ...partial,
       paymentOptions: {
-        ...current.paymentOptions,
+        ...inMemorySettings.paymentOptions,
         ...(partial.paymentOptions || {})
       }
     };
-    
-    // Save to local cache & trigger immediate reactive render
-    setStoredData(SETTINGS_STORAGE_KEY, merged);
-    window.dispatchEvent(new CustomEvent('mrbun-settings-changed', { detail: merged }));
 
-    // Send update to Cloudflare D1 SQLite database and await response
-    try {
-      const res = await apiCall<{ success: boolean; settings?: StoreSettings; error?: string }>('/api/settings', {
-        method: 'POST',
-        body: JSON.stringify(merged)
-      });
+    const res = await apiCall<{ success: boolean; settings?: StoreSettings; error?: string }>('/api/settings', {
+      method: 'POST',
+      body: JSON.stringify(merged)
+    });
 
-      if (res.success && res.data?.settings) {
-        const confirmed: StoreSettings = {
+    if (!res.success || res.data?.success === false) {
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to save settings to database.');
+    }
+
+    const confirmed: StoreSettings = res.data?.settings
+      ? {
           ...merged,
           ...res.data.settings,
           paymentOptions: {
             ...merged.paymentOptions,
             ...(res.data.settings.paymentOptions || {})
           }
-        };
-        setStoredData(SETTINGS_STORAGE_KEY, confirmed);
-        window.dispatchEvent(new CustomEvent('mrbun-settings-changed', { detail: confirmed }));
-        return confirmed;
-      } else if (!res.success) {
-        console.warn('Cloudflare D1 settings sync failed:', res.error);
-        throw new Error(res.data?.error || res.error || 'Failed to save settings to database.');
-      }
-    } catch (e: any) {
-      console.warn('Network exception while syncing settings to D1:', e);
-      throw e;
-    }
+        }
+      : merged;
 
-    return merged;
+    inMemorySettings = confirmed;
+    window.dispatchEvent(new CustomEvent('mrbun-settings-changed', { detail: confirmed }));
+    return confirmed;
   },
 
   // 2. Dynamic Menu Management (Full CRUD in Cloudflare D1)
   getCachedProducts: (category?: string): Product[] => {
-    const stored = getStoredData<Product[]>(PRODUCTS_STORAGE_KEY, MENU_PRODUCTS);
-    const local = Array.isArray(stored) && stored.length > 0 ? stored : MENU_PRODUCTS;
     if (!category || category === 'all') {
-      return local;
+      return inMemoryProducts;
     }
-    return local.filter(p => p.category === category);
+    return inMemoryProducts.filter(p => p.category === category);
   },
 
   getProducts: async (category?: string): Promise<Product[]> => {
     const res = await apiCall<{ success: boolean; products: Product[] }>(
-      category && category !== 'all' ? `/api/products?category=${category}` : '/api/products'
+      category && category !== 'all' ? `/api/products?category=${encodeURIComponent(category)}` : '/api/products'
     );
 
-    if (res.success && res.data?.products && res.data.products.length > 0) {
-      const prods = res.data.products;
+    if (res.success && Array.isArray(res.data?.products)) {
+      const prods = res.data.products.map(p => ({
+        ...p,
+        image: resolveMediaUrl(p.image)
+      }));
       if (!category || category === 'all') {
-        setStoredData(PRODUCTS_STORAGE_KEY, prods);
+        inMemoryProducts = prods;
       }
       return prods;
     }
 
-    // Local fallback (guarantee default 20 storefront items if cache was empty)
-    const stored = getStoredData<Product[]>(PRODUCTS_STORAGE_KEY, MENU_PRODUCTS);
-    const local = Array.isArray(stored) && stored.length > 0 ? stored : MENU_PRODUCTS;
-    if (local === MENU_PRODUCTS) {
-      setStoredData(PRODUCTS_STORAGE_KEY, MENU_PRODUCTS);
-    }
-    if (!category || category === 'all') {
-      return local;
-    }
-    return local.filter(p => p.category === category);
-  },
-
-  syncDefaultMenuToD1: async (): Promise<Product[]> => {
-    const res = await apiCall<{ success: boolean; products?: Product[]; error?: string }>('/api/products/seed', {
-      method: 'POST'
-    });
-
-    if (!res.success || res.data?.success === false) {
-      const errMsg = res.data?.error || res.error || 'Failed to sync default menu items to D1.';
-      const isAuthOrServerReject = /401|403|400|500|Unauthorized|Forbidden/i.test(errMsg);
-      if (!isLocalEnvironment || isAuthOrServerReject) {
-        throw new Error(
-          /401|Unauthorized/i.test(errMsg)
-            ? 'Admin session expired or missing token. Please Sign Out and Sign In again as Admin.'
-            : errMsg
-        );
-      }
-    }
-
-    const existing = getStoredData<Product[]>(PRODUCTS_STORAGE_KEY, []);
-    const mergedLocal = [...existing];
-    for (const defItem of MENU_PRODUCTS) {
-      if (!mergedLocal.some(p => p.id === defItem.id)) {
-        mergedLocal.push(defItem);
-      }
-    }
-    const finalProducts = (res.success && res.data?.products && res.data.products.length > 0)
-      ? res.data.products
-      : mergedLocal;
-
-    setStoredData(PRODUCTS_STORAGE_KEY, finalProducts);
-    window.dispatchEvent(new CustomEvent('mrbun-products-changed', { detail: finalProducts }));
-    return finalProducts;
+    return category && category !== 'all'
+      ? inMemoryProducts.filter(p => p.category === category)
+      : inMemoryProducts;
   },
 
   getProductById: async (id: string): Promise<Product | undefined> => {
@@ -503,64 +294,47 @@ export const dbService = {
   },
 
   saveProduct: async (product: Product): Promise<Product> => {
-    // Persist to Cloudflare D1 first so local state never diverges silently
     const res = await apiCall<{ success: boolean; product?: Product; error?: string }>('/api/products', {
       method: 'POST',
       body: JSON.stringify(product)
     });
 
     if (!res.success || res.data?.success === false) {
-      const errMsg = res.data?.error || res.error || 'Failed to save menu item to Cloudflare D1.';
-      const isAuthOrServerReject = /401|403|400|500|Unauthorized|Forbidden/i.test(errMsg);
-      if (!isLocalEnvironment || isAuthOrServerReject) {
-        throw new Error(
-          /401|Unauthorized/i.test(errMsg)
-            ? 'Admin session expired or missing token. Please Sign Out and Sign In again as Admin.'
-            : errMsg
-        );
-      }
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to save menu item to Cloudflare D1.');
     }
 
-    const stored = getStoredData<Product[]>(PRODUCTS_STORAGE_KEY, MENU_PRODUCTS);
-    const products = Array.isArray(stored) && stored.length > 0 ? [...stored] : [...MENU_PRODUCTS];
-    const existingIndex = products.findIndex(p => p.id === product.id);
+    const savedProd: Product = {
+      ...(res.data?.product || product),
+      image: resolveMediaUrl((res.data?.product || product).image)
+    };
 
+    const existingIndex = inMemoryProducts.findIndex(p => p.id === savedProd.id);
     if (existingIndex >= 0) {
-      products[existingIndex] = product;
+      inMemoryProducts = inMemoryProducts.map(p => (p.id === savedProd.id ? savedProd : p));
     } else {
-      products.unshift(product);
+      inMemoryProducts = [savedProd, ...inMemoryProducts];
     }
 
-    setStoredData(PRODUCTS_STORAGE_KEY, products);
-    window.dispatchEvent(new CustomEvent('mrbun-products-changed', { detail: products }));
-
-    return res.data?.product || product;
+    window.dispatchEvent(new CustomEvent('mrbun-products-changed', { detail: inMemoryProducts }));
+    return savedProd;
   },
 
   reorderProducts: async (orderedProducts: Product[]): Promise<Product[]> => {
     const normalized = orderedProducts.map((p, idx) => ({ ...p, orderIndex: idx + 1 }));
-    setStoredData(PRODUCTS_STORAGE_KEY, normalized);
-    window.dispatchEvent(new CustomEvent('mrbun-products-changed', { detail: normalized }));
 
     const res = await apiCall<{ success: boolean; error?: string }>('/api/products/reorder', {
       method: 'POST',
       body: JSON.stringify({
-        items: normalized.map((p) => ({ id: p.id, orderIndex: p.orderIndex }))
+        items: normalized.map(p => ({ id: p.id, orderIndex: p.orderIndex }))
       })
     });
 
     if (!res.success || res.data?.success === false) {
-      const errMsg = res.data?.error || res.error || 'Failed to save menu order to Cloudflare D1.';
-      const isAuthOrServerReject = /401|403|400|500|Unauthorized|Forbidden/i.test(errMsg);
-      if (!isLocalEnvironment || isAuthOrServerReject) {
-        throw new Error(
-          /401|Unauthorized/i.test(errMsg)
-            ? 'Admin session expired or missing token. Please Sign Out and Sign In again as Admin.'
-            : errMsg
-        );
-      }
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to save menu order to Cloudflare D1.');
     }
 
+    inMemoryProducts = normalized;
+    window.dispatchEvent(new CustomEvent('mrbun-products-changed', { detail: normalized }));
     return normalized;
   },
 
@@ -570,39 +344,26 @@ export const dbService = {
     });
 
     if (!res.success || res.data?.success === false) {
-      const errMsg = res.data?.error || res.error || 'Failed to delete menu item from Cloudflare D1.';
-      const isAuthOrServerReject = /401|403|400|500|Unauthorized|Forbidden/i.test(errMsg);
-      if (!isLocalEnvironment || isAuthOrServerReject) {
-        throw new Error(
-          /401|Unauthorized/i.test(errMsg)
-            ? 'Admin session expired or missing token. Please Sign Out and Sign In again as Admin.'
-            : errMsg
-        );
-      }
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to delete menu item from Cloudflare D1.');
     }
 
-    const stored = getStoredData<Product[]>(PRODUCTS_STORAGE_KEY, MENU_PRODUCTS);
-    const products = Array.isArray(stored) && stored.length > 0 ? stored : MENU_PRODUCTS;
-    const filtered = products.filter(p => p.id !== id);
-    setStoredData(PRODUCTS_STORAGE_KEY, filtered);
-    window.dispatchEvent(new CustomEvent('mrbun-products-changed', { detail: filtered }));
-
+    inMemoryProducts = inMemoryProducts.filter(p => p.id !== id);
+    window.dispatchEvent(new CustomEvent('mrbun-products-changed', { detail: inMemoryProducts }));
     return true;
   },
 
   // 2b. Dynamic Menu Categories (Full CRUD in Cloudflare D1)
   getCachedCategories: (): CategoryItem[] => {
-    return getStoredData<CategoryItem[]>(CATEGORIES_STORAGE_KEY, INITIAL_CATEGORIES);
+    return inMemoryCategories;
   },
 
   getCategories: async (): Promise<CategoryItem[]> => {
     const res = await apiCall<{ success: boolean; categories: CategoryItem[] }>('/api/categories');
-    if (res.success && res.data?.categories && res.data.categories.length > 0) {
-      const cats = res.data.categories;
-      setStoredData(CATEGORIES_STORAGE_KEY, cats);
-      return cats;
+    if (res.success && Array.isArray(res.data?.categories)) {
+      inMemoryCategories = res.data.categories;
+      return inMemoryCategories;
     }
-    return getStoredData<CategoryItem[]>(CATEGORIES_STORAGE_KEY, INITIAL_CATEGORIES);
+    return inMemoryCategories;
   },
 
   saveCategory: async (cat: CategoryItem): Promise<CategoryItem> => {
@@ -612,55 +373,37 @@ export const dbService = {
     });
 
     if (!res.success || res.data?.success === false) {
-      const errMsg = res.data?.error || res.error || 'Failed to save category to Cloudflare D1.';
-      const isAuthOrServerReject = /401|403|400|500|Unauthorized|Forbidden/i.test(errMsg);
-      if (!isLocalEnvironment || isAuthOrServerReject) {
-        throw new Error(
-          /401|Unauthorized/i.test(errMsg)
-            ? 'Admin session expired or missing token. Please Sign Out and Sign In again as Admin.'
-            : errMsg
-        );
-      }
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to save category to Cloudflare D1.');
     }
 
     const confirmedCat = res.data?.category || cat;
-    const cats = getStoredData<CategoryItem[]>(CATEGORIES_STORAGE_KEY, INITIAL_CATEGORIES);
-    const idx = cats.findIndex(c => c.id === confirmedCat.id);
+    const idx = inMemoryCategories.findIndex(c => c.id === confirmedCat.id);
     if (idx >= 0) {
-      cats[idx] = confirmedCat;
+      inMemoryCategories = inMemoryCategories.map(c => (c.id === confirmedCat.id ? confirmedCat : c));
     } else {
-      cats.push(confirmedCat);
+      inMemoryCategories = [...inMemoryCategories, confirmedCat];
     }
 
-    setStoredData(CATEGORIES_STORAGE_KEY, cats);
-    window.dispatchEvent(new CustomEvent('mrbun-categories-changed', { detail: cats }));
+    window.dispatchEvent(new CustomEvent('mrbun-categories-changed', { detail: inMemoryCategories }));
     return confirmedCat;
   },
 
   reorderCategories: async (orderedCategories: CategoryItem[]): Promise<CategoryItem[]> => {
     const normalized = orderedCategories.map((c, idx) => ({ ...c, orderIndex: idx + 1 }));
-    setStoredData(CATEGORIES_STORAGE_KEY, normalized);
-    window.dispatchEvent(new CustomEvent('mrbun-categories-changed', { detail: normalized }));
 
     const res = await apiCall<{ success: boolean; error?: string }>('/api/categories/reorder', {
       method: 'POST',
       body: JSON.stringify({
-        categories: normalized.map((c) => ({ id: c.id, orderIndex: c.orderIndex }))
+        categories: normalized.map(c => ({ id: c.id, orderIndex: c.orderIndex }))
       })
     });
 
     if (!res.success || res.data?.success === false) {
-      const errMsg = res.data?.error || res.error || 'Failed to save category order to Cloudflare D1.';
-      const isAuthOrServerReject = /401|403|400|500|Unauthorized|Forbidden/i.test(errMsg);
-      if (!isLocalEnvironment || isAuthOrServerReject) {
-        throw new Error(
-          /401|Unauthorized/i.test(errMsg)
-            ? 'Admin session expired or missing token. Please Sign Out and Sign In again as Admin.'
-            : errMsg
-        );
-      }
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to save category order to Cloudflare D1.');
     }
 
+    inMemoryCategories = normalized;
+    window.dispatchEvent(new CustomEvent('mrbun-categories-changed', { detail: normalized }));
     return normalized;
   },
 
@@ -670,21 +413,11 @@ export const dbService = {
     });
 
     if (!res.success || res.data?.success === false) {
-      const errMsg = res.data?.error || res.error || 'Failed to delete category from Cloudflare D1.';
-      const isAuthOrServerReject = /401|403|400|500|Unauthorized|Forbidden/i.test(errMsg);
-      if (!isLocalEnvironment || isAuthOrServerReject) {
-        throw new Error(
-          /401|Unauthorized/i.test(errMsg)
-            ? 'Admin session expired or missing token. Please Sign Out and Sign In again as Admin.'
-            : errMsg
-        );
-      }
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to delete category from Cloudflare D1.');
     }
 
-    const cats = getStoredData<CategoryItem[]>(CATEGORIES_STORAGE_KEY, INITIAL_CATEGORIES);
-    const filtered = cats.filter(c => c.id !== id);
-    setStoredData(CATEGORIES_STORAGE_KEY, filtered);
-    window.dispatchEvent(new CustomEvent('mrbun-categories-changed', { detail: filtered }));
+    inMemoryCategories = inMemoryCategories.filter(c => c.id !== id);
+    window.dispatchEvent(new CustomEvent('mrbun-categories-changed', { detail: inMemoryCategories }));
     return true;
   },
 
@@ -779,73 +512,71 @@ export const dbService = {
 
   // 3. Dynamic Offers & Discounts (Percentage OFF & Flat Cash Benefit in D1)
   getOffers: (): StoreOffer[] => {
-    return getStoredData<StoreOffer[]>(OFFERS_STORAGE_KEY, INITIAL_OFFERS);
+    return inMemoryOffers;
   },
 
   fetchOffersFromD1: async (): Promise<StoreOffer[]> => {
     const res = await apiCall<{ success: boolean; offers: StoreOffer[] }>('/api/offers');
-    if (res.success && res.data?.offers && res.data.offers.length > 0) {
-      const offers = res.data.offers;
-      setStoredData(OFFERS_STORAGE_KEY, offers);
-      window.dispatchEvent(new CustomEvent('mrbun-offers-changed', { detail: offers }));
-      return offers;
+    if (res.success && Array.isArray(res.data?.offers)) {
+      inMemoryOffers = res.data.offers;
+      window.dispatchEvent(new CustomEvent('mrbun-offers-changed', { detail: inMemoryOffers }));
+      return inMemoryOffers;
     }
-    return dbService.getOffers();
+    return inMemoryOffers;
   },
 
-  saveOffer: (offer: StoreOffer): StoreOffer => {
-    const offers = dbService.getOffers();
-    const idx = offers.findIndex(o => o.id === offer.id || o.code.toUpperCase() === offer.code.toUpperCase());
-
-    if (idx >= 0) {
-      offers[idx] = offer;
-    } else {
-      offers.push(offer);
-    }
-
-    setStoredData(OFFERS_STORAGE_KEY, offers);
-    window.dispatchEvent(new CustomEvent('mrbun-offers-changed', { detail: offers }));
-
-    // Save to Cloudflare D1
-    apiCall('/api/offers', {
+  saveOffer: async (offer: StoreOffer): Promise<StoreOffer> => {
+    const res = await apiCall<{ success: boolean; offer?: StoreOffer; error?: string }>('/api/offers', {
       method: 'POST',
       body: JSON.stringify(offer)
-    }).catch(e => console.warn('D1 offer sync:', e));
+    });
 
-    return offer;
+    if (!res.success || res.data?.success === false) {
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to save offer to Cloudflare D1.');
+    }
+
+    const saved = res.data?.offer || offer;
+    const idx = inMemoryOffers.findIndex(o => o.id === saved.id || o.code.toUpperCase() === saved.code.toUpperCase());
+    if (idx >= 0) {
+      inMemoryOffers = inMemoryOffers.map((o, i) => (i === idx ? saved : o));
+    } else {
+      inMemoryOffers = [saved, ...inMemoryOffers];
+    }
+
+    window.dispatchEvent(new CustomEvent('mrbun-offers-changed', { detail: inMemoryOffers }));
+    return saved;
   },
 
-  deleteOffer: (id: string): boolean => {
-    const offers = dbService.getOffers();
-    const filtered = offers.filter(o => o.id !== id);
-    setStoredData(OFFERS_STORAGE_KEY, filtered);
-    window.dispatchEvent(new CustomEvent('mrbun-offers-changed', { detail: filtered }));
-
-    // Delete from Cloudflare D1
-    apiCall(`/api/offers/${id}`, {
+  deleteOffer: async (id: string): Promise<boolean> => {
+    const res = await apiCall<{ success: boolean; error?: string }>(`/api/offers/${encodeURIComponent(id)}`, {
       method: 'DELETE'
-    }).catch(e => console.warn('D1 offer delete:', e));
+    });
 
+    if (!res.success || res.data?.success === false) {
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to delete offer from Cloudflare D1.');
+    }
+
+    inMemoryOffers = inMemoryOffers.filter(o => o.id !== id);
+    window.dispatchEvent(new CustomEvent('mrbun-offers-changed', { detail: inMemoryOffers }));
     return true;
   },
 
-  validateOffer: (code: string, subtotal: number): { 
-    success: boolean; 
-    discountAmount: number; 
-    discountPercent: number; 
-    message: string; 
-    offer?: StoreOffer 
+  validateOffer: (code: string, subtotal: number): {
+    success: boolean;
+    discountAmount: number;
+    discountPercent: number;
+    message: string;
+    offer?: StoreOffer;
   } => {
-    const offers = dbService.getOffers();
     const normalized = code.trim().toUpperCase();
-    const found = offers.find(o => o.code.toUpperCase() === normalized && o.isActive);
+    const found = inMemoryOffers.find(o => o.code.toUpperCase() === normalized && o.isActive);
 
     if (!found) {
-      return { 
-        success: false, 
-        discountAmount: 0, 
-        discountPercent: 0, 
-        message: `Invalid or expired coupon code "${code}".` 
+      return {
+        success: false,
+        discountAmount: 0,
+        discountPercent: 0,
+        message: `Invalid or expired coupon code "${code}".`
       };
     }
 
@@ -858,12 +589,9 @@ export const dbService = {
       };
     }
 
-    let discountAmount = 0;
-    let discountPercent = 0;
-
     if (found.discountType === 'percentage') {
-      discountPercent = found.discountValue;
-      discountAmount = Math.round((subtotal * found.discountValue) / 100);
+      const discountPercent = found.discountValue;
+      let discountAmount = Math.round((subtotal * found.discountValue) / 100);
       if (found.maxDiscount && discountAmount > found.maxDiscount) {
         discountAmount = found.maxDiscount;
       }
@@ -875,7 +603,7 @@ export const dbService = {
         offer: found
       };
     } else {
-      discountAmount = Math.min(found.discountValue, subtotal);
+      const discountAmount = Math.min(found.discountValue, subtotal);
       return {
         success: true,
         discountAmount,
@@ -889,46 +617,39 @@ export const dbService = {
   // 4. Multiple Outlets Management in Cloudflare D1
   getOutlets: async (): Promise<Outlet[]> => {
     const res = await apiCall<{ success: boolean; outlets: Outlet[] }>('/api/outlets');
-    if (res.success && res.data?.outlets) {
-      const outs = res.data.outlets;
-      setStoredData(OUTLETS_STORAGE_KEY, outs);
-      return outs;
+    if (res.success && Array.isArray(res.data?.outlets)) {
+      inMemoryOutlets = res.data.outlets.map(o => ({
+        ...o,
+        image: resolveMediaUrl(o.image)
+      }));
+      return inMemoryOutlets;
     }
-    return getStoredData<Outlet[]>(OUTLETS_STORAGE_KEY, INITIAL_OUTLETS);
+    return inMemoryOutlets;
   },
 
   saveOutlet: async (outlet: Outlet): Promise<Outlet> => {
-    // Persist to Cloudflare D1 first so local cache never diverges silently
     const res = await apiCall<{ success: boolean; outlet?: Outlet; error?: string }>('/api/outlets', {
       method: 'POST',
       body: JSON.stringify(outlet)
     });
 
     if (!res.success || res.data?.success === false) {
-      const errMsg = res.data?.error || res.error || 'Failed to save outlet to Cloudflare D1.';
-      const isAuthOrServerReject = /401|403|400|500|Unauthorized|Forbidden/i.test(errMsg);
-      if (!isLocalEnvironment || isAuthOrServerReject) {
-        throw new Error(
-          /401|Unauthorized/i.test(errMsg)
-            ? 'Admin session expired or missing token. Please Sign Out and Sign In again as Admin.'
-            : errMsg
-        );
-      }
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to save outlet to Cloudflare D1.');
     }
 
-    const confirmedOutlet = res.data?.outlet || outlet;
-    const outlets = getStoredData<Outlet[]>(OUTLETS_STORAGE_KEY, INITIAL_OUTLETS);
-    const idx = outlets.findIndex(o => o.id === confirmedOutlet.id);
-
+    const rawConfirmed = res.data?.outlet || outlet;
+    const confirmedOutlet: Outlet = {
+      ...rawConfirmed,
+      image: resolveMediaUrl(rawConfirmed.image)
+    };
+    const idx = inMemoryOutlets.findIndex(o => o.id === confirmedOutlet.id);
     if (idx >= 0) {
-      outlets[idx] = confirmedOutlet;
+      inMemoryOutlets = inMemoryOutlets.map(o => (o.id === confirmedOutlet.id ? confirmedOutlet : o));
     } else {
-      outlets.push(confirmedOutlet);
+      inMemoryOutlets = [...inMemoryOutlets, confirmedOutlet];
     }
 
-    setStoredData(OUTLETS_STORAGE_KEY, outlets);
-    window.dispatchEvent(new CustomEvent('mrbun-outlets-changed', { detail: outlets }));
-
+    window.dispatchEvent(new CustomEvent('mrbun-outlets-changed', { detail: inMemoryOutlets }));
     return confirmedOutlet;
   },
 
@@ -938,22 +659,11 @@ export const dbService = {
     });
 
     if (!res.success || res.data?.success === false) {
-      const errMsg = res.data?.error || res.error || 'Failed to delete outlet from Cloudflare D1.';
-      const isAuthOrServerReject = /401|403|400|500|Unauthorized|Forbidden/i.test(errMsg);
-      if (!isLocalEnvironment || isAuthOrServerReject) {
-        throw new Error(
-          /401|Unauthorized/i.test(errMsg)
-            ? 'Admin session expired or missing token. Please Sign Out and Sign In again as Admin.'
-            : errMsg
-        );
-      }
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to delete outlet from Cloudflare D1.');
     }
 
-    const outlets = getStoredData<Outlet[]>(OUTLETS_STORAGE_KEY, INITIAL_OUTLETS);
-    const filtered = outlets.filter(o => o.id !== id);
-    setStoredData(OUTLETS_STORAGE_KEY, filtered);
-    window.dispatchEvent(new CustomEvent('mrbun-outlets-changed', { detail: filtered }));
-
+    inMemoryOutlets = inMemoryOutlets.filter(o => o.id !== id);
+    window.dispatchEvent(new CustomEvent('mrbun-outlets-changed', { detail: inMemoryOutlets }));
     return true;
   },
 
@@ -964,7 +674,7 @@ export const dbService = {
       body: JSON.stringify({ phone })
     });
     if (res.success && res.data) {
-      if (!res.data.success && !isLocalEnvironment) {
+      if (!res.data.success) {
         return {
           success: false,
           error: res.data.error || 'Failed to dispatch OTP SMS via MSG91.'
@@ -973,19 +683,9 @@ export const dbService = {
       return res.data;
     }
 
-    // In production, report actual API/network failure
-    if (!isLocalEnvironment) {
-      return {
-        success: false,
-        error: res.error || 'Failed to communicate with SMS service. Please verify your connection or try again.'
-      };
-    }
-
-    // Local Development Fallback: allow testing without SMS credits
     return {
-      success: true,
-      message: `[DEV] OTP sent to ${phone}`,
-      devOtp: '1234'
+      success: false,
+      error: res.error || 'Failed to communicate with SMS service. Please verify your connection or try again.'
     };
   },
 
@@ -997,16 +697,16 @@ export const dbService = {
     if (res.success && res.data?.success) {
       return res.data;
     }
-    // Only permit local bypass if running in local development environment
-    if (isLocalEnvironment && otp === '1234') {
-      return { success: true, message: 'Phone number verified successfully! (Dev Mode)' };
-    }
     return { success: false, error: res.data?.error || res.error || 'Invalid OTP code. Please enter the correct code.' };
   },
 
   getAuthToken: (): string | null => {
     try {
-      return localStorage.getItem(AUTH_TOKEN_KEY);
+      return (
+        localStorage.getItem(AUTH_TOKEN_KEY) ||
+        localStorage.getItem('mrbun_token') ||
+        localStorage.getItem('mrbun_auth_token')
+      );
     } catch {
       return null;
     }
@@ -1016,8 +716,11 @@ export const dbService = {
     try {
       if (token) {
         localStorage.setItem(AUTH_TOKEN_KEY, token);
+        localStorage.setItem('mrbun_token', token);
       } else {
         localStorage.removeItem(AUTH_TOKEN_KEY);
+        localStorage.removeItem('mrbun_token');
+        localStorage.removeItem('mrbun_auth_token');
       }
     } catch {}
   },
@@ -1026,7 +729,6 @@ export const dbService = {
     const raw = (identifier || '').trim();
     const cleanPhone = raw.replace(/\D/g, '').slice(-10);
 
-    // Call Cloudflare D1 auth endpoint
     const res = await apiCall<{ success: boolean; user?: User; token?: string; error?: string }>('/api/users/login', {
       method: 'POST',
       body: JSON.stringify({ identifier: raw, email: raw, phone: cleanPhone, password })
@@ -1036,24 +738,8 @@ export const dbService = {
       if (res.data.token) {
         dbService.setAuthToken(res.data.token);
       }
-      setStoredData(CURRENT_USER_KEY, res.data.user);
+      setStoredSessionUser(res.data.user);
       return { success: true, user: res.data.user };
-    }
-
-    // Fallback for Master Administrator (strictly requires password verification)
-    if ((raw.toLowerCase() === 'admin@mrbun.in' || cleanPhone === '9476088111') && password === 'admin123') {
-      const adminUser: User = {
-        id: 'usr-admin',
-        name: 'Mr Bun & Brew Master Admin',
-        email: 'admin@mrbun.in',
-        phone: '9476088111',
-        role: 'admin',
-        assignedOutlet: 'All Outlets',
-        status: 'active',
-        address: 'Mr Bun & Brew Central Kitchen'
-      };
-      setStoredData(CURRENT_USER_KEY, adminUser);
-      return { success: true, user: adminUser };
     }
 
     return { success: false, error: res.data?.error || res.error || 'Invalid credentials.' };
@@ -1062,61 +748,41 @@ export const dbService = {
   // 5b. Team & Staff Role Management in Cloudflare D1
   getAllUsers: async (): Promise<User[]> => {
     const res = await apiCall<{ success: boolean; users: User[] }>('/api/users');
-    if (res.success && res.data?.users && res.data.users.length > 0) {
-      setStoredData(USERS_STORAGE_KEY, res.data.users);
+    if (res.success && Array.isArray(res.data?.users)) {
       return res.data.users;
     }
-    return getStoredData<User[]>(USERS_STORAGE_KEY, INITIAL_USERS);
+    return [];
   },
 
   createStaffUser: async (userData: Partial<User> & { password?: string }): Promise<User> => {
-    const res = await apiCall<{ success: boolean; user: User; message?: string }>('/api/users', {
+    const res = await apiCall<{ success: boolean; user?: User; error?: string; message?: string }>('/api/users', {
       method: 'POST',
       body: JSON.stringify(userData)
     });
-    if (res.success && res.data?.user) {
-      const users = getStoredData<User[]>(USERS_STORAGE_KEY, INITIAL_USERS);
-      users.unshift(res.data.user);
-      setStoredData(USERS_STORAGE_KEY, users);
-      return res.data.user;
+    if (!res.success || !res.data?.user) {
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to create staff member in database.');
     }
-    // Local fallback
-    const newUser: User = {
-      id: 'usr-staff-' + Date.now(),
-      name: userData.name || 'Staff Member',
-      email: userData.email || '',
-      phone: userData.phone || '',
-      role: userData.role || 'manager',
-      assignedOutlet: userData.assignedOutlet || 'All Outlets',
-      status: userData.status || 'active',
-      address: userData.address || ''
-    };
-    const users = getStoredData<User[]>(USERS_STORAGE_KEY, INITIAL_USERS);
-    users.unshift(newUser);
-    setStoredData(USERS_STORAGE_KEY, users);
-    return newUser;
+    return res.data.user;
   },
 
   updateStaffUser: async (id: string, userData: Partial<User> & { password?: string }): Promise<User> => {
-    const res = await apiCall<{ success: boolean; user: User }>('/api/users/' + id, {
+    const res = await apiCall<{ success: boolean; user?: User; error?: string }>(`/api/users/${encodeURIComponent(id)}`, {
       method: 'PUT',
       body: JSON.stringify(userData)
     });
-    const users = getStoredData<User[]>(USERS_STORAGE_KEY, INITIAL_USERS);
-    const idx = users.findIndex(u => u.id === id);
-    const updatedUser = res.success && res.data?.user ? res.data.user : { ...(users[idx] || {}), ...userData } as User;
-    if (idx >= 0) {
-      users[idx] = updatedUser;
-      setStoredData(USERS_STORAGE_KEY, users);
+    if (!res.success || !res.data?.user) {
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to update staff member in database.');
     }
-    return updatedUser;
+    return res.data.user;
   },
 
   deleteStaffUser: async (id: string): Promise<boolean> => {
-    await apiCall('/api/users/' + id, { method: 'DELETE' });
-    const users = getStoredData<User[]>(USERS_STORAGE_KEY, INITIAL_USERS);
-    const filtered = users.filter(u => u.id !== id);
-    setStoredData(USERS_STORAGE_KEY, filtered);
+    const res = await apiCall<{ success: boolean; error?: string }>(`/api/users/${encodeURIComponent(id)}`, {
+      method: 'DELETE'
+    });
+    if (!res.success || res.data?.success === false) {
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to delete staff member.');
+    }
     return true;
   },
 
@@ -1131,7 +797,6 @@ export const dbService = {
     const cleanPhone = phone.replace(/\D/g, '').slice(-10);
     const normalizedEmail = (email || `${cleanPhone}@mrbun.in`).trim().toLowerCase();
 
-    // Call Cloudflare D1 register endpoint
     const res = await apiCall<{ success: boolean; user?: User; token?: string; error?: string }>('/api/users/register', {
       method: 'POST',
       body: JSON.stringify({ name, email: normalizedEmail, phone: cleanPhone, address, password, otp })
@@ -1141,40 +806,22 @@ export const dbService = {
       if (res.data.token) {
         dbService.setAuthToken(res.data.token);
       }
-      setStoredData(CURRENT_USER_KEY, res.data.user);
+      setStoredSessionUser(res.data.user);
       return { success: true, user: res.data.user };
     }
 
-    if (res.data?.error) {
-      return { success: false, error: res.data.error };
-    }
-
-    // Local fallback
-    const users = getStoredData<User[]>(USERS_STORAGE_KEY, INITIAL_USERS);
-    const newUser: User = {
-      id: 'usr_' + Math.random().toString(36).substring(2, 9),
-      name,
-      email: normalizedEmail,
-      phone: cleanPhone,
-      address,
-      role: 'customer'
-    };
-    users.push(newUser);
-    setStoredData(USERS_STORAGE_KEY, users);
-    setStoredData(CURRENT_USER_KEY, newUser);
-    return { success: true, user: newUser };
+    return { success: false, error: res.data?.error || res.error || 'Registration failed.' };
   },
 
   getCurrentUser: (): User | null => {
-    return getStoredData<User | null>(CURRENT_USER_KEY, null);
+    return getStoredSessionUser();
   },
 
   updateCurrentUser: (updated: Partial<User>): User | null => {
     const current = dbService.getCurrentUser();
     if (!current) return null;
     const merged = { ...current, ...updated };
-    setStoredData(CURRENT_USER_KEY, merged);
-    // Asynchronously sync with Cloudflare D1
+    setStoredSessionUser(merged);
     apiCall('/api/users/profile', {
       method: 'POST',
       body: JSON.stringify(merged)
@@ -1191,34 +838,22 @@ export const dbService = {
       ...updated
     };
 
-    // Call Cloudflare D1 profile update endpoint
     const res = await apiCall<{ success: boolean; user?: User; error?: string; message?: string }>('/api/users/profile', {
       method: 'POST',
       body: JSON.stringify(payload)
     });
 
     if (res.success && res.data?.user) {
-      setStoredData(CURRENT_USER_KEY, res.data.user);
+      setStoredSessionUser(res.data.user);
       return { success: true, user: res.data.user };
     }
 
-    if (res.data?.error) {
-      return { success: false, error: res.data.error };
-    }
-
-    // Local fallback update
-    if (current) {
-      const merged: User = { ...current, ...updated };
-      setStoredData(CURRENT_USER_KEY, merged);
-      return { success: true, user: merged };
-    }
-
-    return { success: false, error: 'User session not found.' };
+    return { success: false, error: res.data?.error || res.error || 'Failed to update profile.' };
   },
 
   logout: (): void => {
     dbService.setAuthToken(null);
-    localStorage.removeItem(CURRENT_USER_KEY);
+    setStoredSessionUser(null);
   },
 
   // 6. Food Orders & Owner Approvals Workflow in Cloudflare D1
@@ -1245,61 +880,51 @@ export const dbService = {
       adminNotification
     };
 
-    // 1. Save to local cache
-    const orders = getStoredData<Order[]>(ORDERS_STORAGE_KEY, INITIAL_ORDERS);
-    orders.unshift(newOrder);
-    setStoredData(ORDERS_STORAGE_KEY, orders);
-
-    // 2. Persist to Cloudflare D1 SQLite database
-    await apiCall('/api/orders', {
+    const res = await apiCall<{ success: boolean; order?: Order; error?: string }>('/api/orders', {
       method: 'POST',
       body: JSON.stringify(newOrder)
     });
 
+    if (!res.success || res.data?.success === false) {
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to create order in database.');
+    }
+
+    inMemoryOrders = [newOrder, ...inMemoryOrders];
+
     notifyNewOrderPlaced({
       id: newOrder.id,
       orderStatus: newOrder.orderStatus,
-      updatedAt: now,
+      updatedAt: now
     });
 
     return newOrder;
   },
 
   approveOrder: async (orderId: string): Promise<Order | null> => {
-    const orders = getStoredData<Order[]>(ORDERS_STORAGE_KEY, INITIAL_ORDERS);
-    const order = orders.find(o => o.id === orderId);
-    const settings = dbService.getSettings();
-    const now = new Date().toISOString();
-
-    const customerConfirmation: NotificationDispatch = {
-      sentToPhone: order ? order.customerPhone : settings.phone,
-      sentToEmail: order ? order.customerEmail : settings.email,
-      dispatchedAt: now,
-      type: 'owner_approved_to_customer',
-      message: `[${settings.brandName.toUpperCase()} CONFIRMED] Congratulations! Your order #${orderId} is APPROVED by Owner. Kitchen started fresh preparation. Helpline: ${settings.phone}.`
-    };
-
-    if (order) {
-      order.orderStatus = 'confirmed';
-      order.approvedAt = now;
-      order.approvedBy = `${settings.brandName} Owner (${settings.phone})`;
-      order.customerConfirmation = customerConfirmation;
-      setStoredData(ORDERS_STORAGE_KEY, orders);
-    }
-
-    // Persist Approval to Cloudflare D1 database
     const res = await apiCall<{
       success: boolean;
       customerConfirmation?: NotificationDispatch;
-    }>(`/api/orders/${orderId}/approve`, {
+      error?: string;
+    }>(`/api/orders/${encodeURIComponent(orderId)}/approve`, {
       method: 'POST'
     });
 
+    if (!res.success || res.data?.success === false) {
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to approve order in database.');
+    }
+
+    const settings = dbService.getSettings();
+    const now = new Date().toISOString();
+    let order = inMemoryOrders.find(o => o.id === orderId) || null;
     if (order) {
-      if (res.data?.customerConfirmation) {
-        order.customerConfirmation = res.data.customerConfirmation;
-      }
-      setStoredData(ORDERS_STORAGE_KEY, orders);
+      order = {
+        ...order,
+        orderStatus: 'confirmed',
+        approvedAt: now,
+        approvedBy: `${settings.brandName} Owner (${settings.phone})`,
+        customerConfirmation: res.data?.customerConfirmation || order.customerConfirmation
+      };
+      inMemoryOrders = inMemoryOrders.map(o => (o.id === orderId ? order! : o));
     }
 
     window.dispatchEvent(new CustomEvent('mrbun-admin-action-completed'));
@@ -1308,38 +933,36 @@ export const dbService = {
         id: orderId,
         orderStatus: 'confirmed',
         approvedAt: now,
-        updatedAt: now,
-      },
+        updatedAt: now
+      }
     ]);
 
-    return order || null;
+    return order;
   },
 
   updateOrderStatus: async (orderId: string, status: Order['orderStatus']): Promise<Order | null> => {
-    const orders = getStoredData<Order[]>(ORDERS_STORAGE_KEY, INITIAL_ORDERS);
-    const order = orders.find(o => o.id === orderId);
-    if (order) {
-      order.orderStatus = status;
-      setStoredData(ORDERS_STORAGE_KEY, orders);
-    }
-
-    // Update in Cloudflare D1
     const res = await apiCall<{
       success: boolean;
       customerConfirmation?: NotificationDispatch;
-    }>(`/api/orders/${orderId}/status`, {
+      error?: string;
+    }>(`/api/orders/${encodeURIComponent(orderId)}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status })
     });
 
+    if (!res.success || res.data?.success === false) {
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to update order status in database.');
+    }
+
+    let order = inMemoryOrders.find(o => o.id === orderId) || null;
     if (order) {
-      if (status === 'cancelled' && order.paymentStatus === 'paid') {
-        order.paymentStatus = 'refund_pending';
-      }
-      if (res.data?.customerConfirmation) {
-        order.customerConfirmation = res.data.customerConfirmation;
-      }
-      setStoredData(ORDERS_STORAGE_KEY, orders);
+      order = {
+        ...order,
+        orderStatus: status,
+        paymentStatus: status === 'cancelled' && order.paymentStatus === 'paid' ? 'refund_pending' : order.paymentStatus,
+        customerConfirmation: res.data?.customerConfirmation || order.customerConfirmation
+      };
+      inMemoryOrders = inMemoryOrders.map(o => (o.id === orderId ? order! : o));
     }
 
     window.dispatchEvent(new CustomEvent('mrbun-orders-updated'));
@@ -1348,31 +971,34 @@ export const dbService = {
       {
         id: orderId,
         orderStatus: status,
-        updatedAt: new Date().toISOString(),
-      },
+        updatedAt: new Date().toISOString()
+      }
     ]);
 
-    return order || null;
+    return order;
   },
 
   updateOrderPaymentStatus: async (
     orderId: string,
     paymentStatus: Order['paymentStatus']
   ): Promise<Order | null> => {
-    const orders = getStoredData<Order[]>(ORDERS_STORAGE_KEY, INITIAL_ORDERS);
-    const order = orders.find((o) => o.id === orderId);
-    if (order) {
-      order.paymentStatus = paymentStatus;
-      setStoredData(ORDERS_STORAGE_KEY, orders);
-    }
-
-    await apiCall(`/api/orders/${orderId}/status`, {
+    const res = await apiCall<{ success: boolean; error?: string }>(`/api/orders/${encodeURIComponent(orderId)}/status`, {
       method: 'PATCH',
-      body: JSON.stringify({ paymentStatus }),
+      body: JSON.stringify({ paymentStatus })
     });
 
+    if (!res.success || res.data?.success === false) {
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to update order payment status.');
+    }
+
+    let order = inMemoryOrders.find(o => o.id === orderId) || null;
+    if (order) {
+      order = { ...order, paymentStatus };
+      inMemoryOrders = inMemoryOrders.map(o => (o.id === orderId ? order! : o));
+    }
+
     window.dispatchEvent(new CustomEvent('mrbun-orders-updated'));
-    return order || null;
+    return order;
   },
 
   deleteOrder: async (orderId: string): Promise<boolean> => {
@@ -1381,20 +1007,10 @@ export const dbService = {
     });
 
     if (!res.success || res.data?.success === false) {
-      const errMsg = res.data?.error || res.error || 'Failed to delete order from Cloudflare D1.';
-      const isAuthOrServerReject = /401|403|400|500|Unauthorized|Forbidden/i.test(errMsg);
-      if (!isLocalEnvironment || isAuthOrServerReject) {
-        throw new Error(
-          /401|Unauthorized/i.test(errMsg)
-            ? 'Admin session expired or missing token. Please Sign Out and Sign In again as Admin.'
-            : errMsg
-        );
-      }
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to delete order from Cloudflare D1.');
     }
 
-    const orders = getStoredData<Order[]>(ORDERS_STORAGE_KEY, INITIAL_ORDERS);
-    const filtered = orders.filter(o => o.id !== orderId);
-    setStoredData(ORDERS_STORAGE_KEY, filtered);
+    inMemoryOrders = inMemoryOrders.filter(o => o.id !== orderId);
     window.dispatchEvent(new CustomEvent('mrbun-admin-action-completed'));
     return true;
   },
@@ -1402,24 +1018,19 @@ export const dbService = {
   getAllOrders: async (): Promise<Order[]> => {
     const res = await apiCall<{ success: boolean; orders: Order[] }>('/api/orders');
     if (res.success && Array.isArray(res.data?.orders)) {
-      const orders = res.data.orders;
-      setStoredData(ORDERS_STORAGE_KEY, orders);
-      return orders;
+      inMemoryOrders = res.data.orders;
+      return inMemoryOrders;
     }
-    return getStoredData<Order[]>(ORDERS_STORAGE_KEY, INITIAL_ORDERS);
+    return inMemoryOrders;
   },
 
   getUserOrders: async (emailOrUserId: string): Promise<Order[]> => {
     const search = emailOrUserId.toLowerCase();
     const res = await apiCall<{ success: boolean; orders: Order[] }>(`/api/orders?email=${encodeURIComponent(search)}`);
-    if (res.success && res.data?.orders) {
+    if (res.success && Array.isArray(res.data?.orders)) {
       return res.data.orders;
     }
-    const orders = getStoredData<Order[]>(ORDERS_STORAGE_KEY, INITIAL_ORDERS);
-    return orders.filter(o => 
-      (o.userId && o.userId.toLowerCase() === search) || 
-      (o.customerEmail && o.customerEmail.toLowerCase() === search)
-    );
+    return [];
   },
 
   // 7. Party Bookings & Approvals Workflow in Cloudflare D1
@@ -1444,60 +1055,51 @@ export const dbService = {
       adminNotification
     };
 
-    // Save to local cache
-    const bookings = getStoredData<PartyOrderBooking[]>(PARTY_ORDERS_STORAGE_KEY, INITIAL_PARTY_ORDERS);
-    bookings.unshift(newBooking);
-    setStoredData(PARTY_ORDERS_STORAGE_KEY, bookings);
-
-    // Persist to Cloudflare D1
-    await apiCall('/api/party', {
+    const res = await apiCall<{ success: boolean; error?: string }>('/api/party', {
       method: 'POST',
       body: JSON.stringify(newBooking)
     });
 
+    if (!res.success || res.data?.success === false) {
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to submit party booking.');
+    }
+
+    inMemoryPartyOrders = [newBooking, ...inMemoryPartyOrders];
     return newBooking;
   },
 
   approvePartyOrder: async (partyId: string): Promise<PartyOrderBooking | null> => {
-    const bookings = getStoredData<PartyOrderBooking[]>(PARTY_ORDERS_STORAGE_KEY, INITIAL_PARTY_ORDERS);
-    const booking = bookings.find(b => b.id === partyId);
-    const settings = dbService.getSettings();
-    const now = new Date().toISOString();
-
-    if (booking) {
-      booking.status = 'confirmed';
-      booking.approvedAt = now;
-      booking.approvedBy = `${settings.brandName} Catering Desk (${settings.phone})`;
-      booking.customerConfirmation = {
-        sentToPhone: booking.phone,
-        sentToEmail: booking.email,
-        dispatchedAt: now,
-        type: 'owner_approved_to_customer',
-        message: `[${settings.brandName.toUpperCase()} PARTY CONFIRMED] Dear ${booking.fullName}, your party booking #${booking.id} (${booking.eventType} for ${booking.guestCount} guests) is APPROVED! Helpline: ${settings.phone}.`
-      };
-      setStoredData(PARTY_ORDERS_STORAGE_KEY, bookings);
-    }
-
-    // Persist in Cloudflare D1
     const res = await apiCall<{
       success: boolean;
       customerConfirmation?: NotificationDispatch;
-    }>(`/api/party/${partyId}/approve`, {
+      error?: string;
+    }>(`/api/party/${encodeURIComponent(partyId)}/approve`, {
       method: 'POST'
     });
 
-    if (booking && res.data?.customerConfirmation) {
-      booking.customerConfirmation = res.data.customerConfirmation;
-      setStoredData(PARTY_ORDERS_STORAGE_KEY, bookings);
+    if (!res.success || res.data?.success === false) {
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to approve party booking.');
+    }
+
+    const settings = dbService.getSettings();
+    const now = new Date().toISOString();
+    let booking = inMemoryPartyOrders.find(b => b.id === partyId) || null;
+    if (booking) {
+      booking = {
+        ...booking,
+        status: 'confirmed',
+        approvedAt: now,
+        approvedBy: `${settings.brandName} Catering Desk (${settings.phone})`,
+        customerConfirmation: res.data?.customerConfirmation || booking.customerConfirmation
+      };
+      inMemoryPartyOrders = inMemoryPartyOrders.map(b => (b.id === partyId ? booking! : b));
     }
 
     window.dispatchEvent(new CustomEvent('mrbun-admin-action-completed'));
-    return booking || null;
+    return booking;
   },
 
   rejectPartyOrder: async (partyId: string): Promise<PartyOrderBooking | null> => {
-    const bookings = getStoredData<PartyOrderBooking[]>(PARTY_ORDERS_STORAGE_KEY, INITIAL_PARTY_ORDERS);
-    const booking = bookings.find(b => b.id === partyId);
     const res = await apiCall<{
       success: boolean;
       paymentStatus?: PartyOrderBooking['paymentStatus'];
@@ -1506,69 +1108,78 @@ export const dbService = {
     }>(`/api/party/${encodeURIComponent(partyId)}/reject`, {
       method: 'POST'
     });
+
     if (!res.success || res.data?.success === false) {
       throw new Error(res.data?.error || res.error || 'Failed to reject party booking.');
     }
+
+    let booking = inMemoryPartyOrders.find(b => b.id === partyId) || null;
     if (booking) {
-      booking.status = 'rejected';
-      booking.paymentStatus = res.data?.paymentStatus || (booking.paymentStatus === 'paid' ? 'refund_pending' : booking.paymentStatus);
-      if (res.data?.customerConfirmation) {
-        booking.customerConfirmation = res.data.customerConfirmation;
-      }
-      setStoredData(PARTY_ORDERS_STORAGE_KEY, bookings);
+      booking = {
+        ...booking,
+        status: 'rejected',
+        paymentStatus: res.data?.paymentStatus || (booking.paymentStatus === 'paid' ? 'refund_pending' : booking.paymentStatus),
+        customerConfirmation: res.data?.customerConfirmation || booking.customerConfirmation
+      };
+      inMemoryPartyOrders = inMemoryPartyOrders.map(b => (b.id === partyId ? booking! : b));
     }
+
     window.dispatchEvent(new CustomEvent('mrbun-admin-action-completed'));
-    return booking || null;
+    return booking;
   },
 
   getAllPartyOrders: async (): Promise<PartyOrderBooking[]> => {
     const res = await apiCall<{ success: boolean; partyBookings: PartyOrderBooking[] }>('/api/party');
     if (res.success && Array.isArray(res.data?.partyBookings)) {
-      const parties = res.data.partyBookings;
-      setStoredData(PARTY_ORDERS_STORAGE_KEY, parties);
-      return parties;
+      inMemoryPartyOrders = res.data.partyBookings;
+      return inMemoryPartyOrders;
     }
-    return getStoredData<PartyOrderBooking[]>(PARTY_ORDERS_STORAGE_KEY, INITIAL_PARTY_ORDERS);
+    return inMemoryPartyOrders;
   },
 
   updatePartyOrderStatus: async (id: string, status: PartyOrderBooking['status']): Promise<PartyOrderBooking | null> => {
-    const bookings = getStoredData<PartyOrderBooking[]>(PARTY_ORDERS_STORAGE_KEY, INITIAL_PARTY_ORDERS);
-    const booking = bookings.find(b => b.id === id);
-    if (booking) {
-      booking.status = status;
-      setStoredData(PARTY_ORDERS_STORAGE_KEY, bookings);
-    }
-
-    // Persist in Cloudflare D1
-    await apiCall(`/api/party/${id}/status`, {
+    const res = await apiCall<{ success: boolean; error?: string }>(`/api/party/${encodeURIComponent(id)}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status })
     });
 
+    if (!res.success || res.data?.success === false) {
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to update party booking status.');
+    }
+
+    let booking = inMemoryPartyOrders.find(b => b.id === id) || null;
+    if (booking) {
+      booking = { ...booking, status };
+      inMemoryPartyOrders = inMemoryPartyOrders.map(b => (b.id === id ? booking! : b));
+    }
+
     window.dispatchEvent(new CustomEvent('mrbun-orders-updated'));
     window.dispatchEvent(new CustomEvent('mrbun-admin-action-completed'));
-    return booking || null;
+    return booking;
   },
 
   updatePartyPaymentStatus: async (
     id: string,
     paymentStatus: PartyOrderBooking['paymentStatus']
   ): Promise<PartyOrderBooking | null> => {
-    const bookings = getStoredData<PartyOrderBooking[]>(PARTY_ORDERS_STORAGE_KEY, INITIAL_PARTY_ORDERS);
-    const booking = bookings.find((b) => b.id === id);
-    if (booking) {
-      booking.paymentStatus = paymentStatus;
-      setStoredData(PARTY_ORDERS_STORAGE_KEY, bookings);
+    const res = await apiCall<{ success: boolean; error?: string }>(`/api/party/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ paymentStatus })
+    });
+
+    if (!res.success || res.data?.success === false) {
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to update party payment status.');
     }
 
-    await apiCall(`/api/party/${id}/status`, {
-      method: 'PATCH',
-      body: JSON.stringify({ paymentStatus }),
-    });
+    let booking = inMemoryPartyOrders.find(b => b.id === id) || null;
+    if (booking) {
+      booking = { ...booking, paymentStatus };
+      inMemoryPartyOrders = inMemoryPartyOrders.map(b => (b.id === id ? booking! : b));
+    }
 
     window.dispatchEvent(new CustomEvent('mrbun-orders-updated'));
     window.dispatchEvent(new CustomEvent('mrbun-admin-action-completed'));
-    return booking || null;
+    return booking;
   },
 
   deletePartyOrder: async (id: string): Promise<boolean> => {
@@ -1578,8 +1189,7 @@ export const dbService = {
     if (!res.success || res.data?.success === false) {
       throw new Error(res.data?.error || res.error || 'Failed to delete party booking.');
     }
-    const bookings = getStoredData<PartyOrderBooking[]>(PARTY_ORDERS_STORAGE_KEY, INITIAL_PARTY_ORDERS);
-    setStoredData(PARTY_ORDERS_STORAGE_KEY, bookings.filter(b => b.id !== id));
+    inMemoryPartyOrders = inMemoryPartyOrders.filter(b => b.id !== id);
     window.dispatchEvent(new CustomEvent('mrbun-admin-action-completed'));
     return true;
   },
@@ -1587,8 +1197,8 @@ export const dbService = {
   // 7b. Curated Celebration Packages (Dynamic Admin Package Customization in Cloudflare D1)
   getPartyPackages: async (): Promise<PartyPackage[]> => {
     const res = await apiCall<{ success: boolean; packages: PartyPackage[] }>('/api/packages');
-    if (res.success && res.data?.packages && res.data.packages.length > 0) {
-      const pkgs = res.data.packages.map((p) => {
+    if (res.success && Array.isArray(res.data?.packages)) {
+      inMemoryPackages = res.data.packages.map(p => {
         const numericPrice = Number(p.price ?? p.pricePerGuest) || 299;
         return {
           ...p,
@@ -1596,13 +1206,13 @@ export const dbService = {
           pricePerGuest: numericPrice,
           minGuests: Number(p.minGuests) || 10,
           priceType: (p.priceType || 'per_plate') as 'per_plate' | 'fixed',
+          image: resolveMediaUrl(p.image),
           includes: Array.isArray(p.includes) ? p.includes : []
         };
       });
-      setStoredData(PACKAGES_STORAGE_KEY, pkgs);
-      return pkgs;
+      return inMemoryPackages;
     }
-    return getStoredData<PartyPackage[]>(PACKAGES_STORAGE_KEY, PARTY_PACKAGES);
+    return inMemoryPackages;
   },
 
   fetchPartyPackagesFromD1: async (): Promise<PartyPackage[]> => {
@@ -1618,87 +1228,61 @@ export const dbService = {
       minGuests: Math.max(1, Number(pkg.minGuests) || 10),
       priceType: (pkg.priceType || 'per_plate') as 'per_plate' | 'fixed',
       includes: Array.isArray(pkg.includes)
-        ? pkg.includes.map((s) => String(s).trim()).filter(Boolean)
+        ? pkg.includes.map(s => String(s).trim()).filter(Boolean)
         : []
     };
 
-    // Persist to Cloudflare D1 first so local state never diverges silently
     const res = await apiCall<{ success: boolean; package?: PartyPackage; error?: string }>('/api/packages', {
       method: 'POST',
       body: JSON.stringify(normalizedPkg)
     });
 
     if (!res.success || res.data?.success === false) {
-      const errMsg = res.data?.error || res.error || 'Failed to save package to Cloudflare D1.';
-      // Allow offline local Vite dev preview without backend unless it's an explicit auth/validation error
-      const isAuthOrServerReject = /401|403|400|500|Unauthorized|Forbidden/i.test(errMsg);
-      if (!isLocalEnvironment || isAuthOrServerReject) {
-        throw new Error(
-          /401|Unauthorized/i.test(errMsg)
-            ? 'Admin session expired or missing token. Please Sign Out and Sign In again as Admin to save changes.'
-            : errMsg
-        );
-      }
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to save package to Cloudflare D1.');
     }
 
-    const confirmedPkg: PartyPackage = res.data?.package
-      ? {
-          ...normalizedPkg,
-          ...res.data.package,
-          price: Number(res.data.package.price ?? numericPrice) || numericPrice,
-          pricePerGuest: Number(res.data.package.price ?? numericPrice) || numericPrice
-        }
-      : normalizedPkg;
+    const rawConfirmed = res.data?.package || normalizedPkg;
+    const confirmedPkg: PartyPackage = {
+      ...normalizedPkg,
+      ...rawConfirmed,
+      price: Number(rawConfirmed.price ?? numericPrice) || numericPrice,
+      pricePerGuest: Number(rawConfirmed.price ?? numericPrice) || numericPrice,
+      image: resolveMediaUrl(rawConfirmed.image)
+    };
 
-    const pkgs = getStoredData<PartyPackage[]>(PACKAGES_STORAGE_KEY, PARTY_PACKAGES);
-    const idx = pkgs.findIndex(p => p.id === confirmedPkg.id);
-
+    const idx = inMemoryPackages.findIndex(p => p.id === confirmedPkg.id);
     if (idx >= 0) {
-      pkgs[idx] = confirmedPkg;
+      inMemoryPackages = inMemoryPackages.map(p => (p.id === confirmedPkg.id ? confirmedPkg : p));
     } else {
-      pkgs.push(confirmedPkg);
+      inMemoryPackages = [...inMemoryPackages, confirmedPkg];
     }
 
-    setStoredData(PACKAGES_STORAGE_KEY, pkgs);
-    window.dispatchEvent(new CustomEvent('mrbun-packages-changed', { detail: pkgs }));
-
+    window.dispatchEvent(new CustomEvent('mrbun-packages-changed', { detail: inMemoryPackages }));
     return confirmedPkg;
   },
 
   deletePartyPackage: async (id: string): Promise<boolean> => {
-    const res = await apiCall<{ success: boolean; error?: string }>(`/api/packages/${id}`, {
+    const res = await apiCall<{ success: boolean; error?: string }>(`/api/packages/${encodeURIComponent(id)}`, {
       method: 'DELETE'
     });
 
     if (!res.success || res.data?.success === false) {
-      const errMsg = res.data?.error || res.error || 'Failed to delete package from Cloudflare D1.';
-      const isAuthOrServerReject = /401|403|400|500|Unauthorized|Forbidden/i.test(errMsg);
-      if (!isLocalEnvironment || isAuthOrServerReject) {
-        throw new Error(
-          /401|Unauthorized/i.test(errMsg)
-            ? 'Admin session expired or missing token. Please Sign Out and Sign In again as Admin.'
-            : errMsg
-        );
-      }
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to delete package from Cloudflare D1.');
     }
 
-    const pkgs = getStoredData<PartyPackage[]>(PACKAGES_STORAGE_KEY, PARTY_PACKAGES);
-    const filtered = pkgs.filter(p => p.id !== id);
-    setStoredData(PACKAGES_STORAGE_KEY, filtered);
-    window.dispatchEvent(new CustomEvent('mrbun-packages-changed', { detail: filtered }));
-
+    inMemoryPackages = inMemoryPackages.filter(p => p.id !== id);
+    window.dispatchEvent(new CustomEvent('mrbun-packages-changed', { detail: inMemoryPackages }));
     return true;
   },
 
-  // 7b. Franchise Models / Formats (CRUD in Cloudflare D1 & Local Cache)
+  // 7c. Franchise Models / Formats (CRUD in Cloudflare D1)
   getFranchiseModels: async (): Promise<FranchiseModel[]> => {
     const res = await apiCall<{ success: boolean; models: FranchiseModel[] }>('/api/franchise-models');
-    if (res.success && res.data?.models && res.data.models.length > 0) {
-      const models = res.data.models;
-      setStoredData(FRANCHISE_MODELS_STORAGE_KEY, models);
-      return models;
+    if (res.success && Array.isArray(res.data?.models)) {
+      inMemoryFranchiseModels = res.data.models;
+      return inMemoryFranchiseModels;
     }
-    return getStoredData<FranchiseModel[]>(FRANCHISE_MODELS_STORAGE_KEY, INITIAL_FRANCHISE_MODELS);
+    return inMemoryFranchiseModels;
   },
 
   fetchFranchiseModelsFromD1: async (): Promise<FranchiseModel[]> => {
@@ -1706,52 +1290,44 @@ export const dbService = {
   },
 
   saveFranchiseModel: async (model: FranchiseModel): Promise<FranchiseModel> => {
-    const models = getStoredData<FranchiseModel[]>(FRANCHISE_MODELS_STORAGE_KEY, INITIAL_FRANCHISE_MODELS);
-    const idx = models.findIndex(m => m.id === model.id);
+    const res = await apiCall<{ success: boolean; model?: FranchiseModel; error?: string }>('/api/franchise-models', {
+      method: 'POST',
+      body: JSON.stringify(model)
+    });
 
+    if (!res.success || res.data?.success === false) {
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to save franchise format to Cloudflare D1.');
+    }
+
+    const savedModel = res.data?.model || model;
+    const idx = inMemoryFranchiseModels.findIndex(m => m.id === savedModel.id);
     if (idx >= 0) {
-      models[idx] = model;
+      inMemoryFranchiseModels = inMemoryFranchiseModels.map(m => (m.id === savedModel.id ? savedModel : m));
     } else {
-      models.push(model);
+      inMemoryFranchiseModels = [...inMemoryFranchiseModels, savedModel];
     }
 
-    setStoredData(FRANCHISE_MODELS_STORAGE_KEY, models);
-    window.dispatchEvent(new CustomEvent('mrbun-franchise-models-changed', { detail: models }));
-
-    // Persist to Cloudflare D1
-    try {
-      await apiCall('/api/franchise-models', {
-        method: 'POST',
-        body: JSON.stringify(model)
-      });
-    } catch (e) {
-      console.warn('Syncing franchise model to D1 error:', e);
-    }
-
-    return model;
+    window.dispatchEvent(new CustomEvent('mrbun-franchise-models-changed', { detail: inMemoryFranchiseModels }));
+    return savedModel;
   },
 
   deleteFranchiseModel: async (id: string): Promise<boolean> => {
-    const models = getStoredData<FranchiseModel[]>(FRANCHISE_MODELS_STORAGE_KEY, INITIAL_FRANCHISE_MODELS);
-    const filtered = models.filter(m => m.id !== id);
-    setStoredData(FRANCHISE_MODELS_STORAGE_KEY, filtered);
-    window.dispatchEvent(new CustomEvent('mrbun-franchise-models-changed', { detail: filtered }));
+    const res = await apiCall<{ success: boolean; error?: string }>(`/api/franchise-models?id=${encodeURIComponent(id)}`, {
+      method: 'DELETE'
+    });
 
-    // Delete from Cloudflare D1
-    try {
-      await apiCall(`/api/franchise-models?id=${id}`, {
-        method: 'DELETE'
-      });
-    } catch (e) {
-      console.warn('Deleting franchise model from D1 error:', e);
+    if (!res.success || res.data?.success === false) {
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to delete franchise format from Cloudflare D1.');
     }
 
+    inMemoryFranchiseModels = inMemoryFranchiseModels.filter(m => m.id !== id);
+    window.dispatchEvent(new CustomEvent('mrbun-franchise-models-changed', { detail: inMemoryFranchiseModels }));
     return true;
   },
 
   // 8. Franchise Expression of Interest in Cloudflare D1
   submitFranchise: async (formData: any): Promise<{ success: boolean; referenceId?: string; message?: string }> => {
-    const res = await apiCall<{ success: boolean; referenceId?: string; message?: string }>('/api/franchise', {
+    const res = await apiCall<{ success: boolean; referenceId?: string; message?: string; error?: string }>('/api/franchise', {
       method: 'POST',
       body: JSON.stringify(formData)
     });
@@ -1760,11 +1336,7 @@ export const dbService = {
       return res.data;
     }
 
-    return {
-      success: true,
-      referenceId: 'FRAN-' + Math.floor(1000 + Math.random() * 9000),
-      message: 'Franchise inquiry registered with Mr Bun & Brew Desk.'
-    };
+    throw new Error(res.data?.error || res.error || 'Failed to submit franchise application.');
   },
 
   // 9. Cashfree Payment Gateway Integration
@@ -1867,15 +1439,6 @@ export const dbService = {
       createdAt: now
     };
 
-    // 1. Cache locally for instant UI update
-    const messages = getStoredData<ContactMessage[]>(CONTACT_MESSAGES_STORAGE_KEY, INITIAL_CONTACT_MESSAGES);
-    messages.unshift(newContactMessage);
-    setStoredData(CONTACT_MESSAGES_STORAGE_KEY, messages);
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('mrbun-contact-messages-changed', { detail: messages }));
-    }
-
-    // 2. Direct Email Delivery via FormSubmit AJAX service straight into contact@mrbun.in
     let emailDelivered = false;
     try {
       const emailPayload = {
@@ -1893,7 +1456,7 @@ export const dbService = {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Accept': 'application/json'
+          Accept: 'application/json'
         },
         body: JSON.stringify(emailPayload)
       });
@@ -1905,14 +1468,13 @@ export const dbService = {
       console.warn('Direct FormSubmit email forwarding notice:', err);
     }
 
-    // 3. Persist to Cloudflare D1 Backend SQLite
-    try {
-      await apiCall('/api/contact', {
-        method: 'POST',
-        body: JSON.stringify(newContactMessage)
-      });
-    } catch (err) {
-      console.warn('Cloudflare D1 contact sync notice:', err);
+    const res = await apiCall<{ success: boolean; error?: string }>('/api/contact', {
+      method: 'POST',
+      body: JSON.stringify(newContactMessage)
+    });
+
+    if (!res.success || res.data?.success === false) {
+      throw new Error(res.data?.error || res.error || 'Failed to save inquiry to database.');
     }
 
     return {
@@ -1925,32 +1487,21 @@ export const dbService = {
   },
 
   getAllContactMessages: async (): Promise<ContactMessage[]> => {
-    try {
-      const res = await apiCall<{ success: boolean; messages: ContactMessage[] }>('/api/contact');
-      if (res.success && res.data?.messages && Array.isArray(res.data.messages)) {
-        setStoredData(CONTACT_MESSAGES_STORAGE_KEY, res.data.messages);
-        return res.data.messages;
-      }
-    } catch {}
-    return getStoredData<ContactMessage[]>(CONTACT_MESSAGES_STORAGE_KEY, INITIAL_CONTACT_MESSAGES);
+    const res = await apiCall<{ success: boolean; messages: ContactMessage[] }>('/api/contact');
+    if (res.success && Array.isArray(res.data?.messages)) {
+      return res.data.messages;
+    }
+    return [];
   },
 
   updateContactMessageStatus: async (id: string, status: ContactMessage['status']): Promise<boolean> => {
-    const messages = getStoredData<ContactMessage[]>(CONTACT_MESSAGES_STORAGE_KEY, INITIAL_CONTACT_MESSAGES);
-    const item = messages.find(m => m.id === id);
-    if (item) {
-      item.status = status;
-      setStoredData(CONTACT_MESSAGES_STORAGE_KEY, messages);
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('mrbun-contact-messages-changed', { detail: messages }));
-      }
+    const res = await apiCall<{ success: boolean; error?: string }>(`/api/contact/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ status })
+    });
+    if (!res.success || res.data?.success === false) {
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to update contact message status.');
     }
-    try {
-      await apiCall(`/api/contact/${id}`, {
-        method: 'PUT',
-        body: JSON.stringify({ status })
-      });
-    } catch {}
     return true;
   }
 };
