@@ -3032,7 +3032,7 @@ export default {
         }
 
         const sql = `
-          SELECT id, order_status, approved_at, COALESCE(updated_at, approved_at, created_at) AS status_updated_at
+          SELECT id, order_status, approved_at, assigned_partner_id, assigned_partner_name, assigned_partner_phone, COALESCE(updated_at, approved_at, created_at) AS status_updated_at
           FROM orders
           WHERE ${clauses.join(' OR ')}
           ORDER BY created_at DESC
@@ -3044,11 +3044,14 @@ export default {
           id: r.id,
           orderStatus: r.order_status,
           approvedAt: r.approved_at || undefined,
+          assignedPartnerId: r.assigned_partner_id || undefined,
+          assignedPartnerName: r.assigned_partner_name || undefined,
+          assignedPartnerPhone: r.assigned_partner_phone || undefined,
           updatedAt: r.status_updated_at || undefined,
         }));
 
         const fingerprint = compactOrders
-          .map((o: any) => `${o.id}:${o.orderStatus}:${o.updatedAt || ''}`)
+          .map((o: any) => `${o.id}:${o.orderStatus}:${o.assignedPartnerId || ''}:${o.assignedPartnerName || ''}:${o.assignedPartnerPhone || ''}:${o.updatedAt || ''}`)
           .join('|');
         const etag = `"s-${fnv1aHash(fingerprint)}"`;
 

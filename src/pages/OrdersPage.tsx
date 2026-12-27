@@ -13,11 +13,13 @@ import {
   CheckCircle2, 
   Mail, 
   AlertTriangle,
-  UserCog
+  UserCog,
+  Printer
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { dbService } from '../services/db';
 import { subscribeOrderStatusDeltas } from '../services/orderLiveSync';
+import { printOrderPosReceipt, printPartyOrderPosReceipt } from '../utils/printPosReceipt';
 import { Order, PartyOrderBooking } from '../types';
 
 interface OrdersPageProps {
@@ -54,6 +56,9 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onTrackOrder }) => {
             ...ord,
             orderStatus: delta.orderStatus,
             approvedAt: delta.approvedAt ?? ord.approvedAt,
+            assignedPartnerId: delta.assignedPartnerId ?? ord.assignedPartnerId,
+            assignedPartnerName: delta.assignedPartnerName ?? ord.assignedPartnerName,
+            assignedPartnerPhone: delta.assignedPartnerPhone ?? ord.assignedPartnerPhone,
           };
         });
         return hasMatch ? next : prev;
@@ -242,19 +247,30 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onTrackOrder }) => {
                     </p>
                   </div>
 
-                  <div className="text-right">
-                    <span className={`inline-block px-3 py-1 rounded-full text-xs font-black uppercase shadow-xs ${
-                      ord.orderStatus === 'pending'
-                        ? 'bg-amber-500 text-white animate-pulse'
-                        : ord.orderStatus === 'confirmed'
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-slate-800 text-white'
-                    }`}>
-                      {ord.orderStatus === 'pending' ? '⏳ Pending Owner Approval' : ord.orderStatus === 'confirmed' ? '✅ Confirmed by Owner' : ord.orderStatus.replace(/_/g, ' ')}
-                    </span>
-                    <p className="text-lg font-black text-amber-950 mt-1 font-display">
-                      ₹{ord.totalAmount}
-                    </p>
+                  <div className="flex items-start gap-2.5 ml-auto">
+                    <div className="text-right">
+                      <span className={`inline-block px-3 py-1 rounded-full text-xs font-black uppercase shadow-xs ${
+                        ord.orderStatus === 'pending'
+                          ? 'bg-amber-500 text-white animate-pulse'
+                          : ord.orderStatus === 'confirmed'
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-slate-800 text-white'
+                      }`}>
+                        {ord.orderStatus === 'pending' ? '⏳ Pending Owner Approval' : ord.orderStatus === 'confirmed' ? '✅ Confirmed by Owner' : ord.orderStatus.replace(/_/g, ' ')}
+                      </span>
+                      <p className="text-lg font-black text-amber-950 mt-1 font-display">
+                        ₹{ord.totalAmount}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => printOrderPosReceipt(ord)}
+                      className="p-2 rounded-xl bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 transition shrink-0"
+                      title="Print 58mm POS Receipt"
+                      aria-label={`Print POS receipt for ${ord.id}`}
+                    >
+                      <Printer className="w-4 h-4" />
+                    </button>
                   </div>
                 </div>
 
@@ -347,19 +363,30 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ onTrackOrder }) => {
                     </h3>
                   </div>
 
-                  <div className="text-right">
-                    <span className={`inline-block px-3 py-1 rounded-full text-xs font-black uppercase shadow-xs ${
-                      pt.status === 'pending'
-                        ? 'bg-amber-500 text-white animate-pulse'
-                        : pt.status === 'rejected'
-                          ? 'bg-red-100 text-red-800'
-                          : 'bg-emerald-100 text-emerald-800'
-                    }`}>
-                      {pt.status === 'pending' ? '⏳ Pending Owner Approval' : pt.status === 'rejected' ? '✕ Rejected' : pt.status.replace(/_/g, ' ')}
-                    </span>
-                    <p className="text-lg font-black text-red-700 mt-1 font-display">
-                      ₹{pt.budgetEstimate.toLocaleString()}
-                    </p>
+                  <div className="flex items-start gap-2.5 ml-auto">
+                    <div className="text-right">
+                      <span className={`inline-block px-3 py-1 rounded-full text-xs font-black uppercase shadow-xs ${
+                        pt.status === 'pending'
+                          ? 'bg-amber-500 text-white animate-pulse'
+                          : pt.status === 'rejected'
+                            ? 'bg-red-100 text-red-800'
+                            : 'bg-emerald-100 text-emerald-800'
+                      }`}>
+                        {pt.status === 'pending' ? '⏳ Pending Owner Approval' : pt.status === 'rejected' ? '✕ Rejected' : pt.status.replace(/_/g, ' ')}
+                      </span>
+                      <p className="text-lg font-black text-red-700 mt-1 font-display">
+                        ₹{pt.budgetEstimate.toLocaleString()}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => printPartyOrderPosReceipt(pt)}
+                      className="p-2 rounded-xl bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 transition shrink-0"
+                      title="Print 58mm POS Receipt"
+                      aria-label={`Print POS receipt for ${pt.id}`}
+                    >
+                      <Printer className="w-4 h-4" />
+                    </button>
                   </div>
                 </div>
 

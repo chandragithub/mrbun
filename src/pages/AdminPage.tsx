@@ -7,7 +7,7 @@ const AdminVendorsTab = lazy(() => import('../components/AdminVendorsTab').then(
 const AdminAnalyticsTab = lazy(() => import('../components/AdminAnalyticsTab').then((m) => ({ default: m.AdminAnalyticsTab })));
 const AdminBalanceSheetTab = lazy(() => import('../components/AdminBalanceSheetTab').then((m) => ({ default: m.AdminBalanceSheetTab })));
 const AdminDeliveryPartnersTab = lazy(() => import('../components/AdminDeliveryPartnersTab').then((m) => ({ default: m.AdminDeliveryPartnersTab })));
-import { printPosReceipt } from '../utils/printPosReceipt';
+import { printOrderPosReceipt, printPartyOrderPosReceipt } from '../utils/printPosReceipt';
 import { 
   Database, 
   Printer, 
@@ -72,6 +72,7 @@ import {
   Share2
 } from 'lucide-react';
 import { ViewToggle } from '../components/ViewToggle';
+import { RightSideDrawer } from '../components/RightSideDrawer';
 import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { useDialog } from '../context/DialogContext';
@@ -2219,7 +2220,16 @@ export const AdminPage: React.FC = () => {
                           </p>
                         </td>
                         <td className="py-3 px-4 align-top text-right whitespace-nowrap">
-                          <div className="inline-flex items-center justify-end gap-1.5 flex-wrap max-w-[230px]">
+                          <div className="inline-flex items-center justify-end gap-1.5 flex-wrap max-w-[260px]">
+                            <button
+                              type="button"
+                              onClick={() => printOrderPosReceipt(ord)}
+                              className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 transition"
+                              title="Print 58mm POS Receipt"
+                              aria-label={`Print 58mm POS receipt for ${ord.id}`}
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                            </button>
                             {ord.orderStatus === 'pending' ? (
                               <>
                                 <button
@@ -2302,54 +2312,66 @@ export const AdminPage: React.FC = () => {
                     }`}
                   >
                     {/* Accordion Header Line */}
-                    <button
-                      type="button"
-                      onClick={toggleAccordion}
-                      aria-expanded={isExpanded}
-                      className="w-full text-left p-4 sm:p-5 flex flex-wrap items-center justify-between gap-2 hover:bg-black/[0.02] transition"
-                    >
-                      <div className="flex items-center gap-2.5 flex-wrap min-w-0">
-                        <span className="font-mono font-bold text-xs bg-slate-900 text-white px-2.5 py-1 rounded-xl shrink-0">
-                          {ord.id}
-                        </span>
-                        <h3 className="text-sm sm:text-base font-bold text-slate-900">{ord.customerName}</h3>
-                        <span className="text-xs text-amber-700 font-bold flex items-center gap-1">
-                          <Phone className="w-3.5 h-3.5" />
-                          <span>{ord.customerPhone}</span>
-                        </span>
-                        <span className="hidden sm:inline text-xs text-slate-400">({ord.customerEmail})</span>
-                        {!isExpanded && (
-                          <span className="text-[11px] text-slate-500 truncate max-w-xs">
-                            • {ord.items.length} item(s)
+                    <div className="w-full p-4 sm:p-5 flex flex-wrap items-center justify-between gap-2 hover:bg-black/[0.02] transition">
+                      <button
+                        type="button"
+                        onClick={toggleAccordion}
+                        aria-expanded={isExpanded}
+                        className="flex-1 text-left flex flex-wrap items-center justify-between gap-2 min-w-0"
+                      >
+                        <div className="flex items-center gap-2.5 flex-wrap min-w-0">
+                          <span className="font-mono font-bold text-xs bg-slate-900 text-white px-2.5 py-1 rounded-xl shrink-0">
+                            {ord.id}
                           </span>
-                        )}
-                      </div>
+                          <h3 className="text-sm sm:text-base font-bold text-slate-900">{ord.customerName}</h3>
+                          <span className="text-xs text-amber-700 font-bold flex items-center gap-1">
+                            <Phone className="w-3.5 h-3.5" />
+                            <span>{ord.customerPhone}</span>
+                          </span>
+                          <span className="hidden sm:inline text-xs text-slate-400">({ord.customerEmail})</span>
+                          {!isExpanded && (
+                            <span className="text-[11px] text-slate-500 truncate max-w-xs">
+                              • {ord.items.length} item(s)
+                            </span>
+                          )}
+                        </div>
 
-                      <div className="flex items-center gap-2 shrink-0 ml-auto">
-                        <span className="text-base font-black text-amber-950 font-display">
-                          ₹{ord.totalAmount}
-                        </span>
-                        <span className={`text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full ${
-                          ord.paymentStatus === 'paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
-                        }`}>
-                          {ord.paymentMethod.toUpperCase()} • {ord.paymentStatus}
-                        </span>
-                        <span className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full ${
-                          ord.orderStatus === 'pending' 
-                            ? 'bg-amber-500 text-white animate-pulse'
-                            : ord.orderStatus === 'confirmed'
-                            ? 'bg-emerald-600 text-white'
-                            : ord.orderStatus === 'cancelled'
-                            ? 'bg-red-600 text-white'
-                            : 'bg-slate-800 text-white'
-                        }`}>
-                          {ord.orderStatus.replace(/_/g, ' ')}
-                        </span>
-                        <span className="w-7 h-7 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center">
-                          {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                        </span>
-                      </div>
-                    </button>
+                        <div className="flex items-center gap-2 shrink-0 ml-auto">
+                          <span className="text-base font-black text-amber-950 font-display">
+                            ₹{ord.totalAmount}
+                          </span>
+                          <span className={`text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full ${
+                            ord.paymentStatus === 'paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
+                          }`}>
+                            {ord.paymentMethod.toUpperCase()} • {ord.paymentStatus}
+                          </span>
+                          <span className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full ${
+                            ord.orderStatus === 'pending' 
+                              ? 'bg-amber-500 text-white animate-pulse'
+                              : ord.orderStatus === 'confirmed'
+                              ? 'bg-emerald-600 text-white'
+                              : ord.orderStatus === 'cancelled'
+                              ? 'bg-red-600 text-white'
+                              : 'bg-slate-800 text-white'
+                          }`}>
+                            {ord.orderStatus.replace(/_/g, ' ')}
+                          </span>
+                          <span className="w-7 h-7 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center">
+                            {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                          </span>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => printOrderPosReceipt(ord)}
+                        className="p-2 rounded-xl bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 transition shrink-0"
+                        title="Print 58mm POS Receipt"
+                        aria-label={`Print 58mm POS receipt for ${ord.id}`}
+                      >
+                        <Printer className="w-4 h-4" />
+                      </button>
+                    </div>
 
                     {/* Accordion Body */}
                     {isExpanded && (
@@ -2606,7 +2628,7 @@ export const AdminPage: React.FC = () => {
                       <span className="text-xs text-slate-500">({pt.email})</span>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 ml-auto">
                       <span className="text-base font-black text-red-700 font-display">
                         ₹{pt.budgetEstimate.toLocaleString()}
                       </span>
@@ -2615,6 +2637,15 @@ export const AdminPage: React.FC = () => {
                       }`}>
                         {pt.status.replace(/_/g, ' ')}
                       </span>
+                      <button
+                        type="button"
+                        onClick={() => printPartyOrderPosReceipt(pt)}
+                        className="p-2 rounded-xl bg-slate-100 hover:bg-slate-900 text-slate-700 hover:text-white border border-slate-200 transition shrink-0"
+                        title="Print 58mm POS Receipt"
+                        aria-label={`Print 58mm POS receipt for ${pt.id}`}
+                      >
+                        <Printer className="w-4 h-4" />
+                      </button>
                     </div>
                   </div>
 
@@ -5058,20 +5089,13 @@ export const AdminPage: React.FC = () => {
       </div>
 
       {/* --- ADD / EDIT PRODUCT MODAL --- */}
-      {isProductModalOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 animate-in fade-in">
-          <div className="bg-white max-w-xl w-full rounded-3xl p-6 shadow-2xl border border-amber-200 space-y-4 my-auto">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-lg font-black text-slate-900 font-display">
-                {editingProduct ? 'Edit Food Item' : 'Add New Food Item to Menu'}
-              </h3>
-              <button 
-                onClick={() => setIsProductModalOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-100"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      <RightSideDrawer
+        isOpen={isProductModalOpen}
+        onClose={() => setIsProductModalOpen(false)}
+        title={editingProduct ? 'Edit Food Item' : 'Add New Food Item to Menu'}
+        maxWidthClass="max-w-xl"
+      >
+        <div className="space-y-4">
 
             <form onSubmit={handleSaveProductForm} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -5284,13 +5308,12 @@ export const AdminPage: React.FC = () => {
                 </button>
               </div>
             </form>
-          </div>
         </div>
-      )}
+      </RightSideDrawer>
 
       {/* --- CUSTOMIZATION PRESETS (SUB-CATEGORY OPTIONS) MODAL --- */}
       {isPresetModalOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 animate-in fade-in">
+        <div className="fixed inset-0 z-[70] overflow-y-auto bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 animate-in fade-in">
           <div className="relative bg-white max-w-2xl w-full rounded-3xl p-6 shadow-2xl border border-indigo-200 space-y-5 my-auto max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
@@ -5504,7 +5527,7 @@ export const AdminPage: React.FC = () => {
 
       {/* --- ADD / EDIT CATEGORY MODAL --- */}
       {isCategoryModalOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 animate-in fade-in">
+        <div className="fixed inset-0 z-[70] overflow-y-auto bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 animate-in fade-in">
           <div className="bg-white max-w-md w-full rounded-3xl p-6 shadow-2xl border border-amber-200 space-y-4 my-auto">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="text-lg font-black text-slate-900 font-display flex items-center gap-2">
@@ -5632,20 +5655,13 @@ export const AdminPage: React.FC = () => {
       )}
 
       {/* --- ADD / EDIT OFFER MODAL --- */}
-      {isOfferModalOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 animate-in fade-in">
-          <div className="bg-white max-w-lg w-full rounded-3xl p-6 shadow-2xl border border-amber-200 space-y-4 my-auto">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-lg font-black text-slate-900 font-display">
-                {editingOffer ? 'Edit Offer Coupon' : 'Create New Offer Coupon'}
-              </h3>
-              <button 
-                onClick={() => setIsOfferModalOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-100"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      <RightSideDrawer
+        isOpen={isOfferModalOpen}
+        onClose={() => setIsOfferModalOpen(false)}
+        title={editingOffer ? 'Edit Offer Coupon' : 'Create New Offer Coupon'}
+        maxWidthClass="max-w-lg"
+      >
+        <div className="space-y-4">
 
             <form onSubmit={handleSaveOfferForm} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -5799,25 +5815,17 @@ export const AdminPage: React.FC = () => {
                 </button>
               </div>
             </form>
-          </div>
         </div>
-      )}
+      </RightSideDrawer>
 
-      {/* --- ADD / EDIT OUTLET MODAL --- */}
-      {isOutletModalOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 animate-in fade-in">
-          <div className="bg-white max-w-xl w-full rounded-3xl p-6 shadow-2xl border border-amber-200 space-y-4 my-auto">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-lg font-black text-slate-900 font-display">
-                {editingOutlet ? 'Edit Outlet' : 'Add New Outlet Location'}
-              </h3>
-              <button 
-                onClick={() => setIsOutletModalOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-100"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      {/* --- ADD / EDIT OUTLET DRAWER --- */}
+      <RightSideDrawer
+        isOpen={isOutletModalOpen}
+        onClose={() => setIsOutletModalOpen(false)}
+        title={editingOutlet ? 'Edit Outlet' : 'Add New Outlet Location'}
+        maxWidthClass="max-w-xl"
+      >
+        <div className="space-y-4">
 
             <form onSubmit={handleSaveOutletForm} className="space-y-4">
               {outletError && (
@@ -5992,41 +6000,24 @@ export const AdminPage: React.FC = () => {
                 </button>
               </div>
             </form>
-          </div>
         </div>
-      )}
+      </RightSideDrawer>
 
-      {/* --- ADD / EDIT CELEBRATION PACKAGE MODAL --- */}
-      {isPackageModalOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 animate-in fade-in">
-          <div className="relative bg-white w-full max-w-2xl max-h-[92vh] flex flex-col rounded-3xl shadow-2xl overflow-hidden border border-amber-200 my-auto">
-            
-            {/* Modal Header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-amber-50/60">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center">
-                  <Sparkles className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-black text-slate-900 font-display">
-                    {editingPackage ? 'Edit Celebration Package' : 'Create New Celebration Package'}
-                  </h3>
-                  <p className="text-[11px] text-slate-500">
-                    Set package title, image, price, pricing mode, and dynamic description list.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsPackageModalOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-full hover:bg-white transition"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <form onSubmit={handleSavePackageForm} className="p-6 overflow-y-auto flex-1 space-y-5">
+      {/* --- ADD / EDIT CELEBRATION PACKAGE DRAWER --- */}
+      <RightSideDrawer
+        isOpen={isPackageModalOpen}
+        onClose={() => setIsPackageModalOpen(false)}
+        title={editingPackage ? 'Edit Celebration Package' : 'Create New Celebration Package'}
+        subtitle="Set package title, image, price, pricing mode, and dynamic description list."
+        icon={
+          <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+            <Sparkles className="w-5 h-5" />
+          </div>
+        }
+        maxWidthClass="max-w-2xl"
+      >
+        {/* Drawer Body */}
+        <form onSubmit={handleSavePackageForm} className="space-y-5">
 
               {packageError && (
                 <div className="bg-red-50 border border-red-300 text-red-800 rounded-xl px-4 py-3 text-xs font-bold flex items-center justify-between gap-2">
@@ -6358,34 +6349,23 @@ export const AdminPage: React.FC = () => {
                 </button>
               </div>
 
-            </form>
-          </div>
-        </div>
-      )}
+        </form>
+      </RightSideDrawer>
 
-      {/* --- ADD / EDIT STAFF & ROLE ASSIGNMENT MODAL --- */}
-      {isStaffModalOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/65 backdrop-blur-xs flex items-center justify-center p-3 animate-in fade-in">
-          <div className="bg-white max-w-lg w-full rounded-3xl p-6 shadow-2xl border border-amber-200 space-y-4 my-auto">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-amber-500 text-white flex items-center justify-center">
-                  <UserPlus className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-base sm:text-lg font-black text-slate-900 font-display">
-                    {editingStaff ? 'Edit Staff Member & Role' : 'Create Staff Member & Assign Role'}
-                  </h3>
-                  <p className="text-[10px] text-slate-400">Owner, Manager, Waiter, Delivery Partner, Cleaner, Admin</p>
-                </div>
-              </div>
-              <button 
-                onClick={() => setIsStaffModalOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-100"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      {/* --- ADD / EDIT STAFF & ROLE ASSIGNMENT DRAWER --- */}
+      <RightSideDrawer
+        isOpen={isStaffModalOpen}
+        onClose={() => setIsStaffModalOpen(false)}
+        title={editingStaff ? 'Edit Staff Member & Role' : 'Create Staff Member & Assign Role'}
+        subtitle="Owner, Manager, Waiter, Delivery Partner, Cleaner, Admin"
+        icon={
+          <div className="w-9 h-9 rounded-2xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+            <UserPlus className="w-4 h-4" />
+          </div>
+        }
+        maxWidthClass="max-w-lg"
+      >
+        <div className="space-y-4">
 
             <form onSubmit={handleSaveStaffForm} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -6529,37 +6509,23 @@ export const AdminPage: React.FC = () => {
                 </button>
               </div>
             </form>
-          </div>
         </div>
-      )}
+      </RightSideDrawer>
 
-      {/* 8. Franchise Format Modal (Add/Edit) */}
-      {isFranchiseModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl space-y-5 my-8 border border-amber-200 animate-in fade-in zoom-in-95">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center font-bold">
-                  <Store className="w-5 h-5 text-amber-600" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-black text-slate-900 font-display">
-                    {editingFranchiseModel ? 'Edit Franchise Format' : 'Add New Franchise Format'}
-                  </h3>
-                  <p className="text-xs text-slate-400">
-                    All fields persist directly to Cloudflare D1 SQLite database.
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setIsFranchiseModalOpen(false)}
-                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      {/* 8. Franchise Format Drawer (Add/Edit) */}
+      <RightSideDrawer
+        isOpen={isFranchiseModalOpen}
+        onClose={() => setIsFranchiseModalOpen(false)}
+        title={editingFranchiseModel ? 'Edit Franchise Format' : 'Add New Franchise Format'}
+        subtitle="All fields persist directly to Cloudflare D1 SQLite database."
+        icon={
+          <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center font-bold shrink-0">
+            <Store className="w-5 h-5 text-amber-600" />
+          </div>
+        }
+        maxWidthClass="max-w-2xl"
+      >
+        <div className="space-y-5">
 
             <form onSubmit={handleSaveFranchiseModelForm} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -6752,9 +6718,8 @@ export const AdminPage: React.FC = () => {
                 </button>
               </div>
             </form>
-          </div>
         </div>
-      )}
+      </RightSideDrawer>
 
     </div>
   );

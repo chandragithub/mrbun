@@ -4,6 +4,9 @@ export interface OrderStatusDelta {
   id: string;
   orderStatus: OrderStatus;
   approvedAt?: string;
+  assignedPartnerId?: string;
+  assignedPartnerName?: string;
+  assignedPartnerPhone?: string;
   updatedAt?: string;
 }
 

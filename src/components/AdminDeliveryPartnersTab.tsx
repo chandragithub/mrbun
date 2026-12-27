@@ -28,6 +28,7 @@ import {
   buildGoogleMapsNavigationUrl,
   buildOrderDispatchShareText,
 } from '../utils/gpsLocation';
+import { RightSideDrawer } from './RightSideDrawer';
 import {
   openWhatsAppOrderDispatch,
   rankVerifiedPartners,
@@ -703,22 +704,20 @@ export const AdminDeliveryPartnersTab: React.FC<AdminDeliveryPartnersTabProps> =
         </div>
       )}
 
-      {/* Add Delivery Partner Modal */}
-      {isAddOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-sm flex items-center justify-center p-3">
-          <div className="bg-white max-w-lg w-full rounded-3xl p-6 shadow-2xl border border-amber-200 space-y-4 my-auto">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-lg font-black text-slate-900">Add Delivery Partner</h3>
-              <button
-                type="button"
-                onClick={() => setIsAddOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-100"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSavePartner} className="space-y-3">
+      {/* Add Delivery Partner Drawer */}
+      <RightSideDrawer
+        isOpen={isAddOpen}
+        onClose={() => setIsAddOpen(false)}
+        title="Add Delivery Partner"
+        subtitle="Onboard a rider with KYC verification and portal credentials."
+        icon={
+          <div className="w-9 h-9 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+            <Bike className="w-4 h-4" />
+          </div>
+        }
+        maxWidthClass="max-w-xl"
+      >
+        <form onSubmit={handleSavePartner} className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">Full Name *</label>
@@ -815,10 +814,8 @@ export const AdminDeliveryPartnersTab: React.FC<AdminDeliveryPartnersTabProps> =
                   {isSaving ? 'Saving...' : 'Save Delivery Partner'}
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+        </form>
+      </RightSideDrawer>
 
       {/* KYC Document Image Preview Modal */}
       {docPreview && (

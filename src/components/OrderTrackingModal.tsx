@@ -20,11 +20,13 @@ import {
 import { Order, OrderStatus } from '../types';
 import { dbService } from '../services/db';
 import { useAuth } from '../context/AuthContext';
+import { useSettings } from '../context/SettingsContext';
 import {
   fetchOrderLiveStatuses,
   isTerminalOrderStatus,
   subscribeOrderStatusDeltas,
 } from '../services/orderLiveSync';
+import { printOrderPosReceipt } from '../utils/printPosReceipt';
 
 interface OrderTrackingModalProps {
   order: Order | null;
@@ -54,7 +56,7 @@ const STEPS: { status: OrderStatus; label: string; icon: React.ReactNode; desc: 
     status: 'out_for_delivery', 
     label: 'Out For Delivery', 
     icon: <Bike className="w-5 h-5 text-blue-500" />,
-    desc: 'Delivery hero Vikram S. is speeding hot food to your doorstep'
+    desc: 'Dispatched from kitchen and heading to your doorstep'
   },
   { 
     status: 'delivered', 
@@ -66,6 +68,7 @@ const STEPS: { status: OrderStatus; label: string; icon: React.ReactNode; desc: 
 
 export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({ order, onClose }) => {
   const { isAuthenticated } = useAuth();
+  const { settings } = useSettings();
   const [currentOrder, setCurrentOrder] = useState<Order | null>(order);
   const [currentStatus, setCurrentStatus] = useState<OrderStatus>(order?.orderStatus || 'pending');
   const [showInvoice, setShowInvoice] = useState(false);
@@ -93,6 +96,9 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({ order, o
                 ...prev,
                 orderStatus: match.orderStatus,
                 approvedAt: match.approvedAt ?? prev.approvedAt,
+                assignedPartnerId: match.assignedPartnerId ?? prev.assignedPartnerId,
+                assignedPartnerName: match.assignedPartnerName ?? prev.assignedPartnerName,
+                assignedPartnerPhone: match.assignedPartnerPhone ?? prev.assignedPartnerPhone,
               }
             : prev
         );
@@ -114,7 +120,12 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({ order, o
       if (cancelled) return;
       if (res.etag) etag = res.etag;
       const match = res.orders?.find((o) => o.id === order.id);
-      if (match && match.orderStatus !== currentStatus) {
+      if (
+        match &&
+        (match.orderStatus !== currentStatus ||
+          match.assignedPartnerName !== currentOrder?.assignedPartnerName ||
+          match.assignedPartnerPhone !== currentOrder?.assignedPartnerPhone)
+      ) {
         setCurrentStatus(match.orderStatus);
         setCurrentOrder((prev) =>
           prev
@@ -122,6 +133,9 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({ order, o
                 ...prev,
                 orderStatus: match.orderStatus,
                 approvedAt: match.approvedAt ?? prev.approvedAt,
+                assignedPartnerId: match.assignedPartnerId ?? prev.assignedPartnerId,
+                assignedPartnerName: match.assignedPartnerName ?? prev.assignedPartnerName,
+                assignedPartnerPhone: match.assignedPartnerPhone ?? prev.assignedPartnerPhone,
               }
             : prev
         );
@@ -155,6 +169,9 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({ order, o
               ...prev,
               orderStatus: found.orderStatus,
               approvedAt: found.approvedAt ?? prev.approvedAt,
+              assignedPartnerId: found.assignedPartnerId ?? prev.assignedPartnerId,
+              assignedPartnerName: found.assignedPartnerName ?? prev.assignedPartnerName,
+              assignedPartnerPhone: found.assignedPartnerPhone ?? prev.assignedPartnerPhone,
             }
           : prev
       );
@@ -178,7 +195,7 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({ order, o
   const currentIndex = getStepIndex(currentStatus);
 
   const handlePrint = () => {
-    window.print();
+    printOrderPosReceipt(currentOrder);
   };
 
   // Quick Demo Simulator for user to test approving the order right from tracker if they want
@@ -219,6 +236,15 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({ order, o
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handlePrint}
+              className="p-1.5 bg-white/20 hover:bg-white/30 text-white rounded-xl transition"
+              title="Print 58mm POS Receipt"
+              aria-label="Print 58mm POS Receipt"
+            >
+              <Printer className="w-4 h-4" />
+            </button>
             <button
               onClick={refreshLiveOrder}
               className="p-1.5 bg-white/20 hover:bg-white/30 text-white rounded-xl transition"
@@ -410,28 +436,53 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({ order, o
             </div>
           )}
 
-          {/* Delivery Rider Details if Out for Delivery */}
-          {currentIndex >= 3 && (
-            <div className="bg-blue-50/70 rounded-2xl p-4 border border-blue-200 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-blue-500 text-white flex items-center justify-center font-bold text-sm">
-                  VS
-                </div>
-                <div>
-                  <p className="text-xs text-blue-900 font-bold">Delivery Hero: Vikram Sharma</p>
-                  <p className="text-[11px] text-slate-500">Fast Food Courier • Verified Hot Warmer Pack</p>
-                </div>
-              </div>
+          {/* Delivery Partner Details (Real Assigned Rider or Owner Fallback) */}
+          {(currentIndex >= 3 || currentOrder.assignedPartnerName || currentOrder.assignedPartnerPhone) && (() => {
+            const partnerName = currentOrder.assignedPartnerName?.trim();
+            const partnerPhone = currentOrder.assignedPartnerPhone?.trim();
+            const ownerName = settings.brandName || 'Mr Bun & Brew';
+            const ownerPhone = settings.phone || '9476088111';
+            const ownerEmail = settings.email || 'contact@mrbun.in';
+            const hasPartner = Boolean(partnerName || partnerPhone);
+            const displayName = hasPartner ? (partnerName || 'Delivery Partner') : ownerName;
+            const callPhone = (hasPartner && partnerPhone) ? partnerPhone : ownerPhone;
+            const initials = displayName
+              .split(/\s+/)
+              .filter(Boolean)
+              .slice(0, 2)
+              .map((part) => part[0]?.toUpperCase() || '')
+              .join('') || 'MB';
 
-              <a
-                href="tel:9476088111"
-                className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 shadow-xs"
-              >
-                <Phone className="w-3.5 h-3.5" />
-                <span>Call (9476088111)</span>
-              </a>
-            </div>
-          )}
+            return (
+              <div className="bg-blue-50/70 rounded-2xl p-4 border border-blue-200 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-sm shrink-0">
+                    {initials}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs text-blue-900 font-bold truncate">
+                      {hasPartner
+                        ? `Delivery Partner: ${displayName}`
+                        : `Owner Desk: ${ownerName}`}
+                    </p>
+                    <p className="text-[11px] text-slate-600 truncate">
+                      {hasPartner
+                        ? `Verified Courier${partnerPhone ? ` • ${partnerPhone}` : ''} • ${ownerName}`
+                        : `No rider assigned yet • Owner Ph: ${ownerPhone} • ${ownerEmail}`}
+                    </p>
+                  </div>
+                </div>
+
+                <a
+                  href={`tel:${callPhone}`}
+                  className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 shadow-xs shrink-0"
+                >
+                  <Phone className="w-3.5 h-3.5" />
+                  <span>{hasPartner ? `Call Rider (${callPhone})` : `Call Owner (${callPhone})`}</span>
+                </a>
+              </div>
+            );
+          })()}
 
           {/* Delivery Address & Contact */}
           <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 text-xs space-y-1.5">
@@ -454,9 +505,20 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({ order, o
                   <p className="text-[10px] text-slate-500">Tax Invoice • FSSAI Lic: 22926112000173</p>
                   <p className="text-[10px] text-slate-500">Helpline: 9476088111 • contact@mrbun.in</p>
                 </div>
-                <div className="text-right">
-                  <span className="font-mono text-xs font-bold">{currentOrder.id}</span>
-                  <p className="text-[10px] text-slate-400">{new Date(currentOrder.createdAt).toLocaleDateString()}</p>
+                <div className="text-right flex items-start gap-2.5">
+                  <div>
+                    <span className="font-mono text-xs font-bold">{currentOrder.id}</span>
+                    <p className="text-[10px] text-slate-400">{new Date(currentOrder.createdAt).toLocaleDateString()}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handlePrint}
+                    className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+                    title="Print 58mm POS Receipt"
+                    aria-label="Print 58mm POS Receipt"
+                  >
+                    <Printer className="w-4 h-4" />
+                  </button>
                 </div>
               </div>
 
