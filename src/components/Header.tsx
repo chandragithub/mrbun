@@ -164,6 +164,18 @@ export const Header: React.FC = () => {
                   Mart
                 </NavLink>
               )}
+              <NavLink
+                to="/parties"
+                className={({ isActive }) =>
+                  `${navLinkClass({ isActive })} inline-flex items-center gap-1.5`
+                }
+              >
+                <PartyPopper className="w-3.5 h-3.5 text-red-500 shrink-0" />
+                <span>Bulk &amp; Parties</span>
+                <span className="text-[10px] font-extrabold bg-red-600 text-white px-1.5 py-0.5 rounded-full leading-none">
+                  20% OFF
+                </span>
+              </NavLink>
               {/* <NavLink to="/outlets" className={navLinkClass}>
                 Outlets
               </NavLink> */}
