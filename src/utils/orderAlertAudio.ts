@@ -56,7 +56,6 @@ function buildRingingBellSteps(): ToneStep[] {
       steps.push({ freq: 2093, delay: t, duration: 0.075, type: 'triangle', peakGain: 0.85 });
       steps.push({ freq: 3136, delay: t, duration: 0.065, type: 'sine', peakGain: 0.45 });
     }
-    // Tail resonance after burst stops
     steps.push({ freq: 2093, delay: burstOffset + 0.39, duration: 0.22, type: 'sine', peakGain: 0.4 });
   });
   return steps;
@@ -98,6 +97,9 @@ const SOUND_PATTERNS: Record<Exclude<OrderAlertSoundType, 'custom'>, ToneStep[]>
 
 let sharedAudioCtx: AudioContext | null = null;
 let activeCustomAudio: HTMLAudioElement | null = null;
+let activeOscillators: OscillatorNode[] = [];
+let continuousAlarmTimer: number | null = null;
+let activeAlarmSignature: string | null = null;
 
 function getOrCreateAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -109,6 +111,32 @@ function getOrCreateAudioContext(): AudioContext | null {
     sharedAudioCtx = new AudioCtx();
   }
   return sharedAudioCtx;
+}
+
+/** Immediately stops all active synthesized or custom order alarm audio and continuous loops. */
+export function stopOrderAlertSound(): void {
+  if (continuousAlarmTimer !== null && typeof window !== 'undefined') {
+    window.clearInterval(continuousAlarmTimer);
+    continuousAlarmTimer = null;
+  }
+  activeAlarmSignature = null;
+
+  if (activeCustomAudio) {
+    try {
+      activeCustomAudio.loop = false;
+      activeCustomAudio.pause();
+      activeCustomAudio.currentTime = 0;
+    } catch {}
+    activeCustomAudio = null;
+  }
+
+  activeOscillators.forEach((osc) => {
+    try {
+      osc.stop();
+      osc.disconnect();
+    } catch {}
+  });
+  activeOscillators = [];
 }
 
 /** Unlocks the browser AudioContext during a user gesture. */
@@ -125,39 +153,40 @@ export async function unlockOrderAlertAudio(): Promise<boolean> {
   }
 }
 
-/** Plays the configured built-in or uploaded custom order alert sound at volumePercent (0-100). */
+/** Plays a single shot (or looping custom audio when loopCustom=true) at volumePercent (0-100). */
 export async function playOrderAlertSound(
   soundType: OrderAlertSoundType = 'classic_chime',
   volumePercent = 85,
-  customSoundUrl?: string
-): Promise<{ played: boolean; blockedByBrowser: boolean }> {
+  customSoundUrl?: string,
+  loopCustom = false
+): Promise<{ played: boolean; blockedByBrowser: boolean; usingCustomAudio?: boolean }> {
   const clampedVol = Math.max(0, Math.min(100, Number(volumePercent) || 0));
   if (clampedVol === 0) {
     return { played: true, blockedByBrowser: false };
   }
 
-  // Stop any previously playing custom audio preview cleanly
   if (activeCustomAudio) {
     try {
+      activeCustomAudio.loop = false;
       activeCustomAudio.pause();
       activeCustomAudio.currentTime = 0;
     } catch {}
     activeCustomAudio = null;
   }
 
-  // Custom uploaded ringtone / audio theme playback
   if (soundType === 'custom' && customSoundUrl && customSoundUrl.trim()) {
     try {
       const audio = new Audio(customSoundUrl.trim());
       audio.volume = clampedVol / 100;
+      audio.loop = loopCustom;
       activeCustomAudio = audio;
       await audio.play();
-      return { played: true, blockedByBrowser: false };
+      return { played: true, blockedByBrowser: false, usingCustomAudio: true };
     } catch (err: any) {
       if (err?.name === 'NotAllowedError') {
         return { played: false, blockedByBrowser: true };
       }
-      // Fall back to loud ringing bell if custom audio URL/format failed
+      // Fall back to loud ringing bell if custom audio URL/format fails
     }
   }
 
@@ -199,9 +228,52 @@ export async function playOrderAlertSound(
 
     osc.connect(gain);
     gain.connect(ctx.destination);
+    activeOscillators.push(osc);
+    osc.onended = () => {
+      activeOscillators = activeOscillators.filter((n) => n !== osc);
+    };
     osc.start(startAt);
     osc.stop(startAt + step.duration + 0.02);
   });
 
-  return { played: true, blockedByBrowser: false };
+  return { played: true, blockedByBrowser: false, usingCustomAudio: false };
+}
+
+/**
+ * Starts a continuous ringing alarm loop that does NOT stop until `stopOrderAlertSound()` is called.
+ */
+export async function startContinuousOrderAlarm(
+  soundType: OrderAlertSoundType = 'classic_chime',
+  volumePercent = 85,
+  customSoundUrl?: string,
+  onBlockedChange?: (blocked: boolean) => void
+): Promise<void> {
+  const sig = `${soundType}|${volumePercent}|${customSoundUrl || ''}`;
+  if (activeAlarmSignature === sig && (continuousAlarmTimer !== null || activeCustomAudio)) {
+    return;
+  }
+
+  stopOrderAlertSound();
+  activeAlarmSignature = sig;
+
+  const firstRes = await playOrderAlertSound(soundType, volumePercent, customSoundUrl, true);
+  onBlockedChange?.(firstRes.blockedByBrowser);
+
+  // If custom <audio> started looping natively, keep it looping until stopOrderAlertSound()
+  if (firstRes.usingCustomAudio && !firstRes.blockedByBrowser) {
+    return;
+  }
+
+  // For synthesized sounds (or while waiting for unlock), keep ringing continuously every 1.8s
+  if (typeof window !== 'undefined') {
+    continuousAlarmTimer = window.setInterval(async () => {
+      if (activeAlarmSignature !== sig) return;
+      const res = await playOrderAlertSound(soundType, volumePercent, customSoundUrl, true);
+      onBlockedChange?.(res.blockedByBrowser);
+      if (res.usingCustomAudio && !res.blockedByBrowser && continuousAlarmTimer !== null) {
+        window.clearInterval(continuousAlarmTimer);
+        continuousAlarmTimer = null;
+      }
+    }, 1800);
+  }
 }

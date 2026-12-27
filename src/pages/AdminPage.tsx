@@ -64,8 +64,11 @@ import {
   ArrowLeftRight,
   ListOrdered,
   Volume2,
-  Play
+  Play,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
+import { ViewToggle } from '../components/ViewToggle';
 import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { useDialog } from '../context/DialogContext';
@@ -132,6 +135,8 @@ export const AdminPage: React.FC = () => {
   const [autoRefreshKitchen, setAutoRefreshKitchen] = useState(true);
   const [searchFilter, setSearchFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [ordersViewMode, setOrdersViewMode] = useState<'list' | 'table'>('list');
+  const [expandedOrderIds, setExpandedOrderIds] = useState<Record<string, boolean>>({});
   const [successToast, setSuccessToast] = useState<string | null>(null);
 
   // Staff & Team Management State
@@ -1991,52 +1996,260 @@ export const AdminPage: React.FC = () => {
                 />
               </div>
 
-              <div className="flex items-center gap-2 w-full sm:w-auto">
-                <span className="text-xs text-slate-500 font-semibold shrink-0">Filter Status:</span>
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  className="text-xs px-3 py-1.5 rounded-xl border border-slate-200 bg-white font-bold"
-                >
-                  <option value="all">All Statuses ({orders.length})</option>
-                  <option value="pending">⏳ Pending Owner Approval ({pendingOrders.length})</option>
-                  <option value="confirmed">✅ Confirmed</option>
-                  <option value="preparing">🔥 Preparing</option>
-                  <option value="out_for_delivery">🛵 Out For Delivery</option>
-                  <option value="delivered">🎉 Delivered</option>
-                </select>
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-slate-500 font-semibold shrink-0">Filter Status:</span>
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    className="text-xs px-3 py-1.5 rounded-xl border border-slate-200 bg-white font-bold"
+                  >
+                    <option value="all">All Statuses ({orders.length})</option>
+                    <option value="pending">⏳ Pending Owner Approval ({pendingOrders.length})</option>
+                    <option value="confirmed">✅ Confirmed</option>
+                    <option value="preparing">🔥 Preparing</option>
+                    <option value="out_for_delivery">🛵 Out For Delivery</option>
+                    <option value="delivered">🎉 Delivered</option>
+                    <option value="cancelled">❌ Declined / Cancelled</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {ordersViewMode === 'list' && filteredOrders.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const allOpen = filteredOrders.every(
+                          (o) => expandedOrderIds[o.id] ?? (o.orderStatus === 'pending')
+                        );
+                        const next: Record<string, boolean> = {};
+                        filteredOrders.forEach((o) => {
+                          next[o.id] = !allOpen;
+                        });
+                        setExpandedOrderIds(next);
+                      }}
+                      className="text-[11px] font-bold px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-amber-50 text-slate-700 transition"
+                    >
+                      {filteredOrders.every(
+                        (o) => expandedOrderIds[o.id] ?? (o.orderStatus === 'pending')
+                      )
+                        ? 'Collapse All'
+                        : 'Expand All'}
+                    </button>
+                  )}
+                  <ViewToggle viewMode={ordersViewMode} onChange={setOrdersViewMode} />
+                </div>
               </div>
             </div>
 
-            {/* Orders list */}
+            {/* Orders list (Accordion) OR Table View */}
             {filteredOrders.length === 0 ? (
               <p className="text-center text-slate-500 py-12 text-sm">No orders matching your criteria.</p>
+            ) : ordersViewMode === 'table' ? (
+              <div className="bg-white rounded-3xl border border-slate-200 overflow-x-auto shadow-xs">
+                <table className="w-full text-left text-xs min-w-[820px]">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] tracking-wider">
+                    <tr>
+                      <th className="py-3 px-4">Order ID</th>
+                      <th className="py-3 px-4">Customer</th>
+                      <th className="py-3 px-4">Items &amp; Address</th>
+                      <th className="py-3 px-4">Amount &amp; Payment</th>
+                      <th className="py-3 px-4">Status &amp; Notification</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredOrders.map((ord) => (
+                      <tr
+                        key={ord.id}
+                        className={ord.orderStatus === 'pending' ? 'bg-amber-50/50' : 'hover:bg-slate-50/70'}
+                      >
+                        <td className="py-3 px-4 align-top whitespace-nowrap">
+                          <span className="font-mono font-bold text-[11px] bg-slate-900 text-white px-2 py-0.5 rounded-lg">
+                            {ord.id}
+                          </span>
+                          <p className="text-[10px] text-slate-400 mt-1">
+                            {String(ord.createdAt || '').slice(0, 10)}
+                          </p>
+                        </td>
+                        <td className="py-3 px-4 align-top">
+                          <p className="font-bold text-slate-900">{ord.customerName}</p>
+                          <a href={`tel:${ord.customerPhone}`} className="text-[11px] text-amber-700 font-semibold hover:underline block">
+                            {ord.customerPhone}
+                          </a>
+                          <p className="text-[10px] text-slate-400 truncate max-w-[160px]">{ord.customerEmail}</p>
+                        </td>
+                        <td className="py-3 px-4 align-top max-w-[260px]">
+                          <p className="font-semibold text-slate-800 line-clamp-2">
+                            {ord.items.map((i) => `${i.quantity}x ${i.product.name}${i.cheeseBurst ? ' (+Cheese)' : ''}`).join(', ')}
+                          </p>
+                          <p className="text-[11px] text-slate-500 truncate mt-0.5" title={ord.deliveryAddress}>
+                            📍 {ord.deliveryAddress}
+                          </p>
+                          {ord.orderNotes && (
+                            <p className="text-[10px] text-amber-800 italic mt-0.5 truncate">Note: {ord.orderNotes}</p>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 align-top whitespace-nowrap">
+                          <p className="text-sm font-black text-amber-950">₹{ord.totalAmount}</p>
+                          <span className={`inline-block mt-1 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${
+                            ord.paymentStatus === 'paid'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : ord.paymentStatus === 'refunded'
+                              ? 'bg-slate-200 text-slate-700'
+                              : 'bg-red-100 text-red-800'
+                          }`}>
+                            {ord.paymentMethod.toUpperCase()} • {ord.paymentStatus}
+                          </span>
+                          <div className="mt-1.5 flex items-center gap-1">
+                            {ord.orderStatus !== 'cancelled' && ord.paymentStatus === 'pending' && (
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateOrderPayment(ord.id, 'paid')}
+                                className="text-[10px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-lg"
+                              >
+                                Mark Paid
+                              </button>
+                            )}
+                            {ord.paymentStatus === 'refund_pending' && (
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateOrderPayment(ord.id, 'refunded')}
+                                className="text-[10px] font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-lg"
+                              >
+                                Mark Refunded
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 align-top whitespace-nowrap">
+                          <span className={`inline-block text-[10px] font-black uppercase px-2.5 py-1 rounded-full ${
+                            ord.orderStatus === 'pending'
+                              ? 'bg-amber-500 text-white animate-pulse'
+                              : ord.orderStatus === 'confirmed'
+                              ? 'bg-emerald-600 text-white'
+                              : ord.orderStatus === 'cancelled'
+                              ? 'bg-red-600 text-white'
+                              : 'bg-slate-800 text-white'
+                          }`}>
+                            {ord.orderStatus.replace(/_/g, ' ')}
+                          </span>
+                          <p className="text-[10px] text-slate-500 mt-1 font-semibold">
+                            {ord.customerConfirmation?.type === 'owner_rejected_to_customer'
+                              ? ord.customerConfirmation.emailSent ? '✕ Rejection Email Sent' : '✕ Declined'
+                              : ord.customerConfirmation
+                              ? '✓ Notification Sent'
+                              : 'Awaiting Approval'}
+                          </p>
+                        </td>
+                        <td className="py-3 px-4 align-top text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-1.5 flex-wrap max-w-[230px]">
+                            {ord.orderStatus === 'pending' ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleApproveOrder(ord.id)}
+                                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] px-2.5 py-1 rounded-lg transition"
+                                >
+                                  ✓ Approve
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateStatus(ord.id, 'cancelled')}
+                                  className="bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-[11px] px-2.5 py-1 rounded-lg transition"
+                                >
+                                  Decline
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateStatus(ord.id, 'preparing')}
+                                  className={`text-[10px] font-bold px-2 py-1 rounded-lg transition ${
+                                    ord.orderStatus === 'preparing' ? 'bg-amber-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                                  }`}
+                                >
+                                  Prep
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateStatus(ord.id, 'out_for_delivery')}
+                                  className={`text-[10px] font-bold px-2 py-1 rounded-lg transition ${
+                                    ord.orderStatus === 'out_for_delivery' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                                  }`}
+                                >
+                                  Dispatch
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateStatus(ord.id, 'delivered')}
+                                  className={`text-[10px] font-bold px-2 py-1 rounded-lg transition ${
+                                    ord.orderStatus === 'delivered' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                                  }`}
+                                >
+                                  Delivered
+                                </button>
+                              </>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteOrder(ord.id)}
+                              disabled={deletingOrderId === ord.id}
+                              className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg border border-red-100 disabled:opacity-50"
+                              title="Delete order"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             ) : (
-              <div className="space-y-4">
-                {filteredOrders.map((ord) => (
+              <div className="space-y-3">
+                {filteredOrders.map((ord) => {
+                  const isExpanded = expandedOrderIds[ord.id] ?? (ord.orderStatus === 'pending');
+                  const toggleAccordion = () => {
+                    setExpandedOrderIds((prev) => ({ ...prev, [ord.id]: !isExpanded }));
+                  };
+
+                  return (
                   <div
                     key={ord.id}
-                    className={`p-5 rounded-3xl border transition shadow-xs space-y-3.5 ${
+                    className={`rounded-3xl border transition shadow-xs overflow-hidden ${
                       ord.orderStatus === 'pending'
                         ? 'border-2 border-amber-400 bg-amber-50/40'
                         : 'border-slate-200 bg-white hover:border-amber-300'
                     }`}
                   >
-                    {/* Header line */}
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5 flex-wrap">
-                        <span className="font-mono font-bold text-xs bg-slate-900 text-white px-2.5 py-1 rounded-xl">
+                    {/* Accordion Header Line */}
+                    <button
+                      type="button"
+                      onClick={toggleAccordion}
+                      aria-expanded={isExpanded}
+                      className="w-full text-left p-4 sm:p-5 flex flex-wrap items-center justify-between gap-2 hover:bg-black/[0.02] transition"
+                    >
+                      <div className="flex items-center gap-2.5 flex-wrap min-w-0">
+                        <span className="font-mono font-bold text-xs bg-slate-900 text-white px-2.5 py-1 rounded-xl shrink-0">
                           {ord.id}
                         </span>
-                        <h3 className="text-base font-bold text-slate-900">{ord.customerName}</h3>
-                        <a href={`tel:${ord.customerPhone}`} className="text-xs text-amber-700 font-bold hover:underline flex items-center gap-1">
+                        <h3 className="text-sm sm:text-base font-bold text-slate-900">{ord.customerName}</h3>
+                        <span className="text-xs text-amber-700 font-bold flex items-center gap-1">
                           <Phone className="w-3.5 h-3.5" />
                           <span>{ord.customerPhone}</span>
-                        </a>
-                        <span className="text-xs text-slate-400">({ord.customerEmail})</span>
+                        </span>
+                        <span className="hidden sm:inline text-xs text-slate-400">({ord.customerEmail})</span>
+                        {!isExpanded && (
+                          <span className="text-[11px] text-slate-500 truncate max-w-xs">
+                            • {ord.items.length} item(s)
+                          </span>
+                        )}
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 shrink-0 ml-auto">
                         <span className="text-base font-black text-amber-950 font-display">
                           ₹{ord.totalAmount}
                         </span>
@@ -2050,15 +2263,30 @@ export const AdminPage: React.FC = () => {
                             ? 'bg-amber-500 text-white animate-pulse'
                             : ord.orderStatus === 'confirmed'
                             ? 'bg-emerald-600 text-white'
+                            : ord.orderStatus === 'cancelled'
+                            ? 'bg-red-600 text-white'
                             : 'bg-slate-800 text-white'
                         }`}>
                           {ord.orderStatus.replace(/_/g, ' ')}
                         </span>
+                        <span className="w-7 h-7 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center">
+                          {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                        </span>
                       </div>
-                    </div>
+                    </button>
 
+                    {/* Accordion Body */}
+                    {isExpanded && (
+                    <div className="px-4 sm:px-5 pb-4 sm:pb-5 pt-1 space-y-3.5 border-t border-slate-100">
                     {/* Details row */}
                     <div className="text-xs text-slate-600 bg-white p-3 rounded-2xl border border-slate-100 space-y-1.5">
+                      <p>
+                        <strong>Contact:</strong>{' '}
+                        <a href={`tel:${ord.customerPhone}`} className="text-amber-700 font-bold hover:underline">
+                          {ord.customerPhone}
+                        </a>{' '}
+                        • {ord.customerEmail}
+                      </p>
                       <p><strong>Destination:</strong> {ord.deliveryAddress}</p>
                       <p>
                         <strong>Items:</strong> {ord.items.map((i) => `${i.quantity}x ${i.product.name}${i.cheeseBurst ? ' (+Cheese)' : ''}`).join(', ')}
@@ -2209,9 +2437,12 @@ export const AdminPage: React.FC = () => {
                         </button>
                       </div>
                     </div>
+                    </div>
+                    )}
 
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

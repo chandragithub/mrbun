@@ -1302,6 +1302,7 @@ export const dbService = {
       setStoredData(ORDERS_STORAGE_KEY, orders);
     }
 
+    window.dispatchEvent(new CustomEvent('mrbun-admin-action-completed'));
     emitOrderStatusDeltas([
       {
         id: orderId,
@@ -1342,6 +1343,7 @@ export const dbService = {
     }
 
     window.dispatchEvent(new CustomEvent('mrbun-orders-updated'));
+    window.dispatchEvent(new CustomEvent('mrbun-admin-action-completed'));
     emitOrderStatusDeltas([
       {
         id: orderId,
@@ -1393,12 +1395,13 @@ export const dbService = {
     const orders = getStoredData<Order[]>(ORDERS_STORAGE_KEY, INITIAL_ORDERS);
     const filtered = orders.filter(o => o.id !== orderId);
     setStoredData(ORDERS_STORAGE_KEY, filtered);
+    window.dispatchEvent(new CustomEvent('mrbun-admin-action-completed'));
     return true;
   },
 
   getAllOrders: async (): Promise<Order[]> => {
     const res = await apiCall<{ success: boolean; orders: Order[] }>('/api/orders');
-    if (res.success && res.data?.orders && res.data.orders.length > 0) {
+    if (res.success && Array.isArray(res.data?.orders)) {
       const orders = res.data.orders;
       setStoredData(ORDERS_STORAGE_KEY, orders);
       return orders;
@@ -1488,6 +1491,7 @@ export const dbService = {
       setStoredData(PARTY_ORDERS_STORAGE_KEY, bookings);
     }
 
+    window.dispatchEvent(new CustomEvent('mrbun-admin-action-completed'));
     return booking || null;
   },
 
@@ -1513,12 +1517,13 @@ export const dbService = {
       }
       setStoredData(PARTY_ORDERS_STORAGE_KEY, bookings);
     }
+    window.dispatchEvent(new CustomEvent('mrbun-admin-action-completed'));
     return booking || null;
   },
 
   getAllPartyOrders: async (): Promise<PartyOrderBooking[]> => {
     const res = await apiCall<{ success: boolean; partyBookings: PartyOrderBooking[] }>('/api/party');
-    if (res.success && res.data?.partyBookings && res.data.partyBookings.length > 0) {
+    if (res.success && Array.isArray(res.data?.partyBookings)) {
       const parties = res.data.partyBookings;
       setStoredData(PARTY_ORDERS_STORAGE_KEY, parties);
       return parties;
@@ -1541,6 +1546,7 @@ export const dbService = {
     });
 
     window.dispatchEvent(new CustomEvent('mrbun-orders-updated'));
+    window.dispatchEvent(new CustomEvent('mrbun-admin-action-completed'));
     return booking || null;
   },
 
@@ -1561,6 +1567,7 @@ export const dbService = {
     });
 
     window.dispatchEvent(new CustomEvent('mrbun-orders-updated'));
+    window.dispatchEvent(new CustomEvent('mrbun-admin-action-completed'));
     return booking || null;
   },
 
@@ -1573,6 +1580,7 @@ export const dbService = {
     }
     const bookings = getStoredData<PartyOrderBooking[]>(PARTY_ORDERS_STORAGE_KEY, INITIAL_PARTY_ORDERS);
     setStoredData(PARTY_ORDERS_STORAGE_KEY, bookings.filter(b => b.id !== id));
+    window.dispatchEvent(new CustomEvent('mrbun-admin-action-completed'));
     return true;
   },
 
