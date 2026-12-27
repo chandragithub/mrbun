@@ -7,6 +7,8 @@ import { MENU_PRODUCTS } from '../src/data/menuData';
 export interface Env {
   DB: any;
   ASSETS?: any;
+  EMAIL?: { send: (message: { to: string; from: string; subject: string; html?: string; text?: string }) => Promise<any> };
+  SEND_EMAIL?: { send: (message: { to: string; from: string; subject: string; html?: string; text?: string }) => Promise<any> };
   COMPANY_NAME?: string;
   CONTACT_PHONE?: string;
   CONTACT_EMAIL?: string;
@@ -268,6 +270,8 @@ const DEFAULT_SETTINGS = {
   orderAlertEnabled: true,
   orderAlertSound: 'classic_chime',
   orderAlertVolume: 85,
+  orderAlertCustomSoundUrl: '',
+  orderAlertCustomSoundName: '',
   menuSortMode: 'custom',
   menuGroupByCategory: false,
   resendApiKey: '',
@@ -762,6 +766,8 @@ async function ensureTables(db: any) {
       'ALTER TABLE store_settings ADD COLUMN order_alert_enabled INTEGER DEFAULT 1',
       'ALTER TABLE store_settings ADD COLUMN order_alert_sound TEXT DEFAULT "classic_chime"',
       'ALTER TABLE store_settings ADD COLUMN order_alert_volume INTEGER DEFAULT 85',
+      'ALTER TABLE store_settings ADD COLUMN order_alert_custom_sound_url TEXT',
+      'ALTER TABLE store_settings ADD COLUMN order_alert_custom_sound_name TEXT',
       'ALTER TABLE store_settings ADD COLUMN resend_api_key TEXT',
       'ALTER TABLE store_settings ADD COLUMN resend_from_email TEXT',
       'ALTER TABLE party_orders ADD COLUMN customer_confirmation_json TEXT',
@@ -871,8 +877,9 @@ async function sendTransactionalEmail(
     return { sent: false, error: 'Invalid or missing customer email address' };
   }
 
+  const rawFromSetting = (params.fromOverride || env.RESEND_FROM || '').trim();
   let apiKey = (params.apiKeyOverride || env.RESEND_API_KEY || '').trim();
-  let fromEmail = (params.fromOverride || env.RESEND_FROM || '').trim();
+  let fromEmail = rawFromSetting;
   let brandName = env.COMPANY_NAME || 'Mr Bun & Brew';
   let replyToEmail = env.CONTACT_EMAIL || 'contact@mrbun.in';
 
@@ -888,14 +895,48 @@ async function sendTransactionalEmail(
     } catch {}
   }
 
+  const finalFrom = fromEmail || `${brandName} <welcome@ceansys.com>`;
+  // Extract bare email address for native Cloudflare Email Sending binding
+  const angleMatch = finalFrom.match(/<([^>]+)>/);
+  const bareFromEmail = (angleMatch ? angleMatch[1] : finalFrom).trim();
+
+  let lastError: string | undefined;
+
+  // 1. Primary: Native Cloudflare Email Sending Service (env.EMAIL / env.SEND_EMAIL)
+  const emailBinding = env.EMAIL || env.SEND_EMAIL;
+  if (emailBinding && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(bareFromEmail)) {
+    try {
+      const cfResponse = await emailBinding.send({
+        to: toEmail,
+        from: bareFromEmail,
+        subject: params.subject,
+        html: params.html,
+        text: params.text,
+      });
+      const messageId =
+        cfResponse && typeof cfResponse === 'object' && 'messageId' in cfResponse
+          ? cfResponse.messageId
+          : undefined;
+      return {
+        sent: true,
+        provider: 'cloudflare-email',
+        messageId,
+      };
+    } catch (cfErr: any) {
+      lastError = cfErr?.message || String(cfErr);
+      console.error('Cloudflare EMAIL binding send error:', lastError);
+    }
+  }
+
+  // 2. Fallback: Resend HTTP API (only if Cloudflare EMAIL binding is unavailable or errored)
   if (!apiKey) {
     return {
       sent: false,
-      error: 'Resend API Key not configured (set RESEND_API_KEY secret or add it in Store Settings).',
+      error:
+        lastError ||
+        'Cloudflare Email Sending binding (EMAIL) is not active in this environment and no Resend fallback key is set.',
     };
   }
-
-  const finalFrom = fromEmail || `${brandName} <orders@ceansys.com>`;
 
   try {
     const res = await fetch('https://api.resend.com/emails', {
@@ -919,7 +960,7 @@ async function sendTransactionalEmail(
       return {
         sent: false,
         provider: 'resend',
-        error: `Resend HTTP ${res.status}: ${errText.slice(0, 180)}`,
+        error: `${lastError ? `CF Email: ${lastError} | ` : ''}Resend HTTP ${res.status}: ${errText.slice(0, 180)}`,
       };
     }
 
@@ -933,7 +974,7 @@ async function sendTransactionalEmail(
     return {
       sent: false,
       provider: 'resend',
-      error: err?.message || 'Network error calling Resend API',
+      error: err?.message || lastError || 'Network error sending email',
     };
   }
 }
@@ -1384,6 +1425,8 @@ export default {
                   orderAlertEnabled: row.order_alert_enabled !== 0,
                   orderAlertSound: row.order_alert_sound || 'classic_chime',
                   orderAlertVolume: row.order_alert_volume !== null && row.order_alert_volume !== undefined ? Number(row.order_alert_volume) : 85,
+                  orderAlertCustomSoundUrl: row.order_alert_custom_sound_url || '',
+                  orderAlertCustomSoundName: row.order_alert_custom_sound_name || '',
                   resendApiKey: isAdmin ? (row.resend_api_key || env.RESEND_API_KEY || '') : '',
                   resendFromEmail: row.resend_from_email || env.RESEND_FROM || DEFAULT_SETTINGS.resendFromEmail || '',
                   paymentOptions: safePaymentOptions
@@ -1423,12 +1466,18 @@ export default {
           const menuSortMode = body.menuSortMode ?? current.menu_sort_mode ?? 'custom';
           const menuGroupByCategory = body.menuGroupByCategory !== undefined ? (body.menuGroupByCategory ? 1 : 0) : (current.menu_group_by_category ?? 0);
           const orderAlertEnabled = body.orderAlertEnabled !== undefined ? (body.orderAlertEnabled ? 1 : 0) : (current.order_alert_enabled ?? 1);
-          const validSounds = ['classic_chime', 'urgent_bell', 'kitchen_buzzer', 'melody_ping', 'counter_bell'];
+          const validSounds = ['classic_chime', 'urgent_bell', 'kitchen_buzzer', 'melody_ping', 'counter_bell', 'ringing_bell', 'custom'];
           const orderAlertSound = validSounds.includes(body.orderAlertSound)
             ? body.orderAlertSound
             : (current.order_alert_sound || 'classic_chime');
           const rawVol = body.orderAlertVolume !== undefined ? Number(body.orderAlertVolume) : (current.order_alert_volume ?? 85);
           const orderAlertVolume = Number.isFinite(rawVol) ? Math.max(0, Math.min(100, Math.round(rawVol))) : 85;
+          const orderAlertCustomSoundUrl = body.orderAlertCustomSoundUrl !== undefined
+            ? String(body.orderAlertCustomSoundUrl || '').trim()
+            : (current.order_alert_custom_sound_url || '');
+          const orderAlertCustomSoundName = body.orderAlertCustomSoundName !== undefined
+            ? String(body.orderAlertCustomSoundName || '').trim()
+            : (current.order_alert_custom_sound_name || '');
           const incomingResendKey = typeof body.resendApiKey === 'string' ? body.resendApiKey.trim() : undefined;
           const resendApiKey = incomingResendKey !== undefined
             ? (incomingResendKey || current.resend_api_key || '')
@@ -1463,9 +1512,9 @@ export default {
               INSERT INTO store_settings (
                 id, brand_name, tagline, logo_url, phone, email, address,
                 about_story, about_hero_title, about_hero_description,
-                fssai_license, msg91_auth_key, msg91_template_id, msg91_widget_id, msg91_token_auth, require_otp_verification, menu_sort_mode, menu_group_by_category, order_alert_enabled, order_alert_sound, order_alert_volume, resend_api_key, resend_from_email, payment_options_json, updated_at
+                fssai_license, msg91_auth_key, msg91_template_id, msg91_widget_id, msg91_token_auth, require_otp_verification, menu_sort_mode, menu_group_by_category, order_alert_enabled, order_alert_sound, order_alert_volume, order_alert_custom_sound_url, order_alert_custom_sound_name, resend_api_key, resend_from_email, payment_options_json, updated_at
               )
-              VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+              VALUES ('default', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
               ON CONFLICT(id) DO UPDATE SET
                 brand_name = excluded.brand_name,
                 tagline = excluded.tagline,
@@ -1487,6 +1536,8 @@ export default {
                 order_alert_enabled = excluded.order_alert_enabled,
                 order_alert_sound = excluded.order_alert_sound,
                 order_alert_volume = excluded.order_alert_volume,
+                order_alert_custom_sound_url = excluded.order_alert_custom_sound_url,
+                order_alert_custom_sound_name = excluded.order_alert_custom_sound_name,
                 resend_api_key = excluded.resend_api_key,
                 resend_from_email = excluded.resend_from_email,
                 payment_options_json = excluded.payment_options_json,
@@ -1512,6 +1563,8 @@ export default {
               orderAlertEnabled,
               orderAlertSound,
               orderAlertVolume,
+              orderAlertCustomSoundUrl,
+              orderAlertCustomSoundName,
               resendApiKey,
               resendFromEmail,
               JSON.stringify(paymentOptions)
@@ -1541,6 +1594,8 @@ export default {
               orderAlertEnabled: orderAlertEnabled !== 0,
               orderAlertSound,
               orderAlertVolume,
+              orderAlertCustomSoundUrl,
+              orderAlertCustomSoundName,
               resendApiKey,
               resendFromEmail,
               paymentOptions
@@ -1566,9 +1621,9 @@ export default {
           to: toEmail,
           apiKeyOverride: body.resendApiKey,
           fromOverride: body.resendFromEmail,
-          subject: `✅ Order Alert Email Test | ${env.COMPANY_NAME || 'Mr Bun & Brew'}`,
-          html: `<div style="font-family: sans-serif; padding: 16px;"><h2>Test Email Successful!</h2><p>Your Resend email configuration for <strong>${escapeEmailHtml(env.COMPANY_NAME || 'Mr Bun & Brew')}</strong> is working. Accepted and rejected order notifications will be delivered directly to customers at their email IDs.</p></div>`,
-          text: `Test Email Successful! Your Resend email configuration for ${env.COMPANY_NAME || 'Mr Bun & Brew'} is working.`,
+          subject: `✅ Cloudflare Email Test | ${env.COMPANY_NAME || 'Mr Bun & Brew'}`,
+          html: `<div style="font-family: sans-serif; padding: 16px;"><h2>Test Email Successful!</h2><p>Your Cloudflare Email Sending Service for <strong>${escapeEmailHtml(env.COMPANY_NAME || 'Mr Bun & Brew')}</strong> is active. Accepted and rejected order notifications will be delivered directly to customers at their email IDs.</p></div>`,
+          text: `Test Email Successful! Your Cloudflare Email Sending Service for ${env.COMPANY_NAME || 'Mr Bun & Brew'} is active.`,
         });
         return jsonResponse({
           success: result.sent,

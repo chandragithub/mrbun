@@ -197,7 +197,9 @@ export type OrderAlertSoundType =
   | 'urgent_bell'
   | 'kitchen_buzzer'
   | 'melody_ping'
-  | 'counter_bell';
+  | 'counter_bell'
+  | 'ringing_bell'
+  | 'custom';
 
 export interface StoreSettings {
   brandName: string;
@@ -220,6 +222,8 @@ export interface StoreSettings {
   orderAlertEnabled?: boolean;
   orderAlertSound?: OrderAlertSoundType;
   orderAlertVolume?: number;
+  orderAlertCustomSoundUrl?: string;
+  orderAlertCustomSoundName?: string;
   resendApiKey?: string;
   resendFromEmail?: string;
   paymentOptions: StorePaymentOptions;

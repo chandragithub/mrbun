@@ -121,7 +121,8 @@ export const GlobalOrderAlertMonitor: React.FC = () => {
         if (soundEnabled) {
           const result = await playOrderAlertSound(
             currentSettings.orderAlertSound || 'classic_chime',
-            currentSettings.orderAlertVolume ?? 85
+            currentSettings.orderAlertVolume ?? 85,
+            currentSettings.orderAlertCustomSoundUrl
           );
           blockedByBrowser = result.blockedByBrowser;
         }
@@ -192,7 +193,8 @@ export const GlobalOrderAlertMonitor: React.FC = () => {
     await unlockOrderAlertAudio();
     const res = await playOrderAlertSound(
       settings.orderAlertSound || 'classic_chime',
-      settings.orderAlertVolume ?? 85
+      settings.orderAlertVolume ?? 85,
+      settings.orderAlertCustomSoundUrl
     );
     if (!res.blockedByBrowser) {
       setIncomingAlert((prev) => (prev ? { ...prev, blockedByBrowser: false } : null));

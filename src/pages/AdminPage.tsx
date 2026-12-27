@@ -1743,7 +1743,8 @@ export const AdminPage: React.FC = () => {
               if (next) {
                 playOrderAlertSound(
                   settings.orderAlertSound || 'classic_chime',
-                  settings.orderAlertVolume ?? 85
+                  settings.orderAlertVolume ?? 85,
+                  settings.orderAlertCustomSoundUrl
                 );
               }
               showNotification(
@@ -2906,7 +2907,8 @@ export const AdminPage: React.FC = () => {
                           await unlockOrderAlertAudio();
                           await playOrderAlertSound(
                             (brandForm.orderAlertSound as OrderAlertSoundType) || 'classic_chime',
-                            brandForm.orderAlertVolume ?? 85
+                            brandForm.orderAlertVolume ?? 85,
+                            brandForm.orderAlertCustomSoundUrl
                           );
                         }}
                         className="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-3 py-1.5 rounded-xl transition active:scale-95"
@@ -2999,19 +3001,164 @@ export const AdminPage: React.FC = () => {
                       );
                     })}
                   </div>
+
+                  {/* Add / Upload Custom Ringtone or Audio Theme */}
+                  <div
+                    onClick={() =>
+                      setBrandForm((prev) => ({
+                        ...prev,
+                        orderAlertSound: 'custom',
+                      }))
+                    }
+                    className={`rounded-2xl p-4 border transition cursor-pointer space-y-3 ${
+                      brandForm.orderAlertSound === 'custom'
+                        ? 'bg-amber-500/15 border-amber-400 ring-1 ring-amber-400/50'
+                        : 'bg-slate-900/70 border-slate-800 hover:border-slate-600'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                          <Upload className="w-3.5 h-3.5 text-amber-400" />
+                          <span>
+                            {brandForm.orderAlertCustomSoundName
+                              ? `Custom Theme: ${brandForm.orderAlertCustomSoundName}`
+                              : 'Add / Upload Custom Sound Theme (MP3, WAV, OGG, M4A)'}
+                          </span>
+                          {brandForm.orderAlertSound === 'custom' && (
+                            <CheckCircle2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                          )}
+                        </p>
+                        <p className="text-[11px] text-slate-400 mt-0.5">
+                          Upload your own ringtone/bell audio file (under 1.5MB) or paste an audio URL so all Admin &amp; Owner devices play your custom sound.
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
+                        <label className="cursor-pointer inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] px-3 py-1.5 rounded-xl transition">
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>Upload Audio</span>
+                          <input
+                            type="file"
+                            accept="audio/*"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              if (!file) return;
+                              if (file.size > 1.5 * 1024 * 1024) {
+                                await showAlert('Please choose an audio file under 1.5MB for fast cloud sync.');
+                                return;
+                              }
+                              const reader = new FileReader();
+                              reader.onloadend = async () => {
+                                if (typeof reader.result === 'string') {
+                                  const dataUrl = reader.result;
+                                  const cleanName = file.name.replace(/\.[^.]+$/, '');
+                                  setBrandForm((prev) => ({
+                                    ...prev,
+                                    orderAlertSound: 'custom',
+                                    orderAlertCustomSoundUrl: dataUrl,
+                                    orderAlertCustomSoundName: cleanName,
+                                  }));
+                                  await unlockOrderAlertAudio();
+                                  await playOrderAlertSound(
+                                    'custom',
+                                    brandForm.orderAlertVolume ?? 85,
+                                    dataUrl
+                                  );
+                                }
+                              };
+                              reader.readAsDataURL(file);
+                            }}
+                          />
+                        </label>
+
+                        {brandForm.orderAlertCustomSoundUrl && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                setBrandForm((prev) => ({ ...prev, orderAlertSound: 'custom' }));
+                                await unlockOrderAlertAudio();
+                                await playOrderAlertSound(
+                                  'custom',
+                                  brandForm.orderAlertVolume ?? 85,
+                                  brandForm.orderAlertCustomSoundUrl
+                                );
+                              }}
+                              className="inline-flex items-center gap-1 bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-amber-300 border border-slate-700 font-bold text-[11px] px-2.5 py-1.5 rounded-xl transition"
+                            >
+                              <Play className="w-3 h-3 fill-current" />
+                              <span>Preview</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setBrandForm((prev) => ({
+                                  ...prev,
+                                  orderAlertCustomSoundUrl: '',
+                                  orderAlertCustomSoundName: '',
+                                  orderAlertSound:
+                                    prev.orderAlertSound === 'custom' ? 'ringing_bell' : prev.orderAlertSound,
+                                }))
+                              }
+                              className="p-1.5 text-slate-400 hover:text-red-400 rounded-lg hover:bg-slate-800"
+                              title="Remove custom sound"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5" onClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="text"
+                        value={brandForm.orderAlertCustomSoundName || ''}
+                        onChange={(e) =>
+                          setBrandForm((prev) => ({
+                            ...prev,
+                            orderAlertCustomSoundName: e.target.value,
+                          }))
+                        }
+                        placeholder="Custom Theme Name (e.g. Café Desk Bell)"
+                        className="w-full text-xs px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
+                      />
+                      <input
+                        type="text"
+                        value={
+                          brandForm.orderAlertCustomSoundUrl?.startsWith('data:')
+                            ? '[Uploaded Audio File Ready — Click Save below]'
+                            : brandForm.orderAlertCustomSoundUrl || ''
+                        }
+                        onChange={(e) =>
+                          setBrandForm((prev) => ({
+                            ...prev,
+                            orderAlertSound: e.target.value ? 'custom' : prev.orderAlertSound,
+                            orderAlertCustomSoundUrl: e.target.value,
+                          }))
+                        }
+                        readOnly={Boolean(brandForm.orderAlertCustomSoundUrl?.startsWith('data:'))}
+                        placeholder="Or paste custom audio URL (.mp3 / .wav)"
+                        className="w-full text-xs px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 font-mono"
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              {/* Feature 5: Customer Order Decision Emails (Resend API) */}
+              {/* Feature 5: Customer Order Decision Emails (Cloudflare Email Service + Optional Fallback) */}
               <div className="bg-emerald-50/60 p-6 rounded-3xl border border-emerald-200 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <h3 className="text-sm font-extrabold text-emerald-950 uppercase tracking-wider flex items-center gap-2">
                       <Mail className="w-4 h-4 text-emerald-600" />
-                      <span>Customer Confirmation &amp; Rejection Emails (Resend)</span>
+                      <span>Customer Confirmation &amp; Rejection Emails (Cloudflare Email Service)</span>
                     </h3>
                     <p className="text-xs text-slate-600 mt-0.5">
-                      Automatically sends an email to the customer&apos;s email ID whenever the Admin/Owner <strong>Accepts</strong> or <strong>Rejects</strong> a food order or party booking.
+                      Automatically sends email via <strong>Cloudflare Email Sending Service (<code>env.EMAIL</code>)</strong> to the customer&apos;s email ID whenever the Admin/Owner <strong>Accepts</strong> or <strong>Rejects</strong> a food order or party booking.
                     </p>
                   </div>
                   <button
@@ -3041,9 +3188,10 @@ export const AdminPage: React.FC = () => {
                         });
                         const data = await res.json();
                         if (data?.success) {
-                          showNotification(`✉️ Test email successfully sent to ${targetEmail}!`);
+                          const provider = data?.result?.provider === 'cloudflare-email' ? 'Cloudflare Email Service' : 'Resend Fallback';
+                          showNotification(`✉️ Test email sent via ${provider} to ${targetEmail}!`);
                         } else {
-                          await showAlert(data?.error || 'Could not send test email. Verify Resend API Key & Sender Email.');
+                          await showAlert(data?.error || 'Could not send test email. Verify Cloudflare Email Sending setup & Sender Email.');
                         }
                       } catch (err: any) {
                         await showAlert(err?.message || 'Failed to send test email.');
@@ -3059,33 +3207,33 @@ export const AdminPage: React.FC = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Resend API Key
-                    </label>
-                    <input
-                      type="password"
-                      value={brandForm.resendApiKey || ''}
-                      onChange={(e) => setBrandForm((prev) => ({ ...prev, resendApiKey: e.target.value }))}
-                      placeholder="re_xxxxxxxxxxxxxxxxx (or set RESEND_API_KEY secret)"
-                      className="w-full text-xs font-mono px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-emerald-500"
-                    />
-                    <p className="text-[10px] text-slate-500 mt-1">
-                      Stored securely in Cloudflare D1 (redacted from public users). Or configure via <code>wrangler secret put RESEND_API_KEY</code>.
-                    </p>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Sender Email (Verified Resend Domain)
+                      Sender Email (Cloudflare Verified Domain)
                     </label>
                     <input
                       type="text"
                       value={brandForm.resendFromEmail || ''}
                       onChange={(e) => setBrandForm((prev) => ({ ...prev, resendFromEmail: e.target.value }))}
-                      placeholder="Mr Bun & Brew <orders@ceansys.com>"
+                      placeholder="welcome@ceansys.com or orders@mrbun.in"
                       className="w-full text-xs font-mono px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-emerald-500"
                     />
                     <p className="text-[10px] text-slate-500 mt-1">
-                      Use a domain verified in your Resend account (e.g. <code>Mr Bun &amp; Brew &lt;orders@ceansys.com&gt;</code> or <code>orders@mrbun.in</code>).
+                      Uses Cloudflare <code>[[send_email]] EMAIL</code> binding with an address on your Cloudflare Email Sending domain.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Optional Backup Resend Key (Fallback Only)
+                    </label>
+                    <input
+                      type="password"
+                      value={brandForm.resendApiKey || ''}
+                      onChange={(e) => setBrandForm((prev) => ({ ...prev, resendApiKey: e.target.value }))}
+                      placeholder="Optional fallback (Cloudflare EMAIL runs primary)"
+                      className="w-full text-xs font-mono px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-emerald-500"
+                    />
+                    <p className="text-[10px] text-slate-500 mt-1">
+                      Leave empty when Cloudflare Email Sending Service is enabled on your account.
                     </p>
                   </div>
                 </div>

@@ -19,6 +19,10 @@ binding = "DB"
 database_name = "mrbun"
 database_id = "0b367436-034c-462f-8811-c1ac76ea2023"
 
+# Native Cloudflare Email Sending Service binding
+[[send_email]]
+name = "EMAIL"
+
 [vars]
 COMPANY_NAME = "Mr Bun & Brew"
 CONTACT_PHONE = "9476088111"

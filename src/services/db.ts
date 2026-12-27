@@ -77,6 +77,8 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   orderAlertEnabled: true,
   orderAlertSound: 'classic_chime',
   orderAlertVolume: 85,
+  orderAlertCustomSoundUrl: '',
+  orderAlertCustomSoundName: '',
   resendApiKey: '',
   resendFromEmail: 'Mr Bun & Brew <orders@ceansys.com>',
   paymentOptions: {
