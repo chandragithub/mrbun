@@ -4,7 +4,75 @@ export interface DetectedLocation {
   city?: string;
   state?: string;
   formattedAddress?: string;
+  lat?: number;
+  lon?: number;
   source: 'gps' | 'ip' | 'manual' | 'profile';
+}
+
+export function buildGoogleMapsNavigationUrl(
+  address: string,
+  lat?: number | null,
+  lng?: number | null
+): string {
+  if (
+    typeof lat === 'number' &&
+    typeof lng === 'number' &&
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    (lat !== 0 || lng !== 0)
+  ) {
+    return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving`;
+  }
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address || '')}&travelmode=driving`;
+}
+
+export function buildOrderDispatchShareText(order: {
+  id: string;
+  customerName: string;
+  customerPhone: string;
+  deliveryAddress: string;
+  deliveryLat?: number | null;
+  deliveryLng?: number | null;
+  totalAmount: number;
+  paymentMethod: string;
+  paymentStatus: string;
+  orderNotes?: string;
+  items: Array<{ quantity: number; product?: { name?: string }; cheeseBurst?: boolean }>;
+}, brandName = 'Mr Bun & Brew'): string {
+  const mapUrl = buildGoogleMapsNavigationUrl(
+    order.deliveryAddress,
+    order.deliveryLat,
+    order.deliveryLng
+  );
+  const itemsList = (order.items || [])
+    .map((i) => `• ${i.quantity}x ${i.product?.name || 'Item'}${i.cheeseBurst ? ' (+Cheese)' : ''}`)
+    .join('\n');
+  const paymentNote =
+    order.paymentMethod === 'cod' && order.paymentStatus !== 'paid'
+      ? `COLLECT CASH ON DELIVERY: ₹${order.totalAmount}`
+      : `PREPAID (${order.paymentMethod.toUpperCase()}): ₹${order.totalAmount}`;
+
+  return [
+    `*${brandName} — Delivery Dispatch #${order.id}*`,
+    ``,
+    `*Customer:* ${order.customerName}`,
+    `*Phone:* ${order.customerPhone}`,
+    `*Delivery Address:* ${order.deliveryAddress}`,
+    order.deliveryLat && order.deliveryLng
+      ? `*Live GPS Pin:* ${Number(order.deliveryLat).toFixed(6)}, ${Number(order.deliveryLng).toFixed(6)}`
+      : null,
+    ``,
+    `*Items:*`,
+    itemsList,
+    order.orderNotes ? `\n*Note:* ${order.orderNotes}` : null,
+    ``,
+    `*Payment:* ${paymentNote}`,
+    ``,
+    `*Google Maps Live Navigation:*`,
+    mapUrl,
+  ]
+    .filter((line) => line !== null)
+    .join('\n');
 }
 
 export const LOCATION_STORAGE_KEY = 'mrbun_detected_location';
@@ -148,6 +216,8 @@ export async function reverseGeocodeCoordinates(
           city: data?.city || '',
           state: data?.state || '',
           formattedAddress: data?.formattedAddress || '',
+          lat,
+          lon,
           source: 'gps',
         };
       }
@@ -196,6 +266,8 @@ export async function reverseGeocodeCoordinates(
       area: area || city,
       city: city || area,
       state,
+      lat,
+      lon,
       source: 'gps',
     };
     loc.formattedAddress = formatDetectedAddress(loc);

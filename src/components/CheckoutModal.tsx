@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { 
   X, 
   MapPin, 
+  Navigation,
   CreditCard, 
   QrCode, 
   Banknote, 
@@ -19,7 +20,13 @@ import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { dbService } from '../services/db';
 import { Order } from '../types';
-import { resolveApiUrl } from '../utils/gpsLocation';
+import {
+  LOCATION_STORAGE_KEY,
+  detectGpsPosition,
+  formatDetectedAddress,
+  resolveApiUrl,
+  reverseGeocodeCoordinates,
+} from '../utils/gpsLocation';
 
 interface CheckoutModalProps {
   isOpen: boolean;
@@ -88,6 +95,25 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     }
   });
   const [deliveryZones, setDeliveryZones] = useState<any[]>([]);
+  const [deliveryLat, setDeliveryLat] = useState<number | undefined>(() => {
+    try {
+      const saved = localStorage.getItem(LOCATION_STORAGE_KEY);
+      const parsed = saved ? JSON.parse(saved) : null;
+      return typeof parsed?.lat === 'number' ? parsed.lat : undefined;
+    } catch {
+      return undefined;
+    }
+  });
+  const [deliveryLng, setDeliveryLng] = useState<number | undefined>(() => {
+    try {
+      const saved = localStorage.getItem(LOCATION_STORAGE_KEY);
+      const parsed = saved ? JSON.parse(saved) : null;
+      return typeof parsed?.lon === 'number' ? parsed.lon : undefined;
+    } catch {
+      return undefined;
+    }
+  });
+  const [isPinningGps, setIsPinningGps] = useState(false);
 
   useEffect(() => {
     const syncDetected = (e: Event) => {
@@ -95,6 +121,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       if (detail?.pincode) setPincode(detail.pincode);
       if (detail?.city) setCity(detail.city);
       if (detail?.state) setStateName(detail.state);
+      if (typeof detail?.lat === 'number') setDeliveryLat(detail.lat);
+      if (typeof detail?.lon === 'number') setDeliveryLng(detail.lon);
       if (detail?.formattedAddress) {
         setAddress((prev) => prev || detail.formattedAddress);
       }
@@ -102,6 +130,35 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     window.addEventListener('mrbun-location-changed', syncDetected);
     return () => window.removeEventListener('mrbun-location-changed', syncDetected);
   }, []);
+
+  const handlePinLiveGps = async () => {
+    setIsPinningGps(true);
+    setPaymentError(null);
+    try {
+      const pos = await detectGpsPosition();
+      if (!pos.ok || typeof pos.lat !== 'number' || typeof pos.lon !== 'number') {
+        setPaymentError(pos.errorMessage || 'Could not capture live GPS coordinates.');
+        return;
+      }
+      setDeliveryLat(pos.lat);
+      setDeliveryLng(pos.lon);
+      const rev = await reverseGeocodeCoordinates(pos.lat, pos.lon);
+      if (rev) {
+        if (rev.pincode) setPincode(rev.pincode);
+        if (rev.city) setCity(rev.city);
+        if (rev.state) setStateName(rev.state);
+        if (!address.trim()) {
+          setAddress(formatDetectedAddress(rev));
+        }
+        try {
+          localStorage.setItem(LOCATION_STORAGE_KEY, JSON.stringify(rev));
+          window.dispatchEvent(new CustomEvent('mrbun-location-changed', { detail: rev }));
+        } catch {}
+      }
+    } finally {
+      setIsPinningGps(false);
+    }
+  };
 
   useEffect(() => {
     if (user?.name) setName((prev) => prev || user.name);
@@ -321,6 +378,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           customerPhone: phone || user.phone,
           deliveryType,
           deliveryAddress: fullAddress,
+          deliveryLat,
+          deliveryLng,
           items,
           subtotal,
           discount,
@@ -347,6 +406,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         customerPhone: phone || user.phone,
         deliveryType,
         deliveryAddress: fullAddress,
+        deliveryLat,
+        deliveryLng,
         items,
         subtotal,
         discount,
@@ -520,10 +581,27 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             {/* Delivery Address */}
             {deliveryType === 'delivery' && (
               <div>
-                <h3 className="text-xs font-extrabold uppercase text-amber-800 tracking-wider mb-2 flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-amber-600" />
-                  <span>2. Delivery Destination</span>
-                </h3>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                  <h3 className="text-xs font-extrabold uppercase text-amber-800 tracking-wider flex items-center gap-1">
+                    <MapPin className="w-3.5 h-3.5 text-amber-600" />
+                    <span>2. Delivery Destination</span>
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={handlePinLiveGps}
+                    disabled={isPinningGps}
+                    className="inline-flex items-center gap-1.5 text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-xl transition disabled:opacity-60"
+                  >
+                    <Navigation className={`w-3 h-3 ${isPinningGps ? 'animate-spin' : ''}`} />
+                    <span>
+                      {isPinningGps
+                        ? 'Pinning GPS...'
+                        : deliveryLat && deliveryLng
+                        ? `GPS Pinned (${deliveryLat.toFixed(4)}, ${deliveryLng.toFixed(4)})`
+                        : 'Pin Live GPS for Rider Map'}
+                    </span>
+                  </button>
+                </div>
 
                 <div className="space-y-2.5">
                   <div>

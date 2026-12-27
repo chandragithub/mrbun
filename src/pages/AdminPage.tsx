@@ -6,6 +6,7 @@ const AdminCustomersTab = lazy(() => import('../components/AdminCustomersTab').t
 const AdminVendorsTab = lazy(() => import('../components/AdminVendorsTab').then((m) => ({ default: m.AdminVendorsTab })));
 const AdminAnalyticsTab = lazy(() => import('../components/AdminAnalyticsTab').then((m) => ({ default: m.AdminAnalyticsTab })));
 const AdminBalanceSheetTab = lazy(() => import('../components/AdminBalanceSheetTab').then((m) => ({ default: m.AdminBalanceSheetTab })));
+const AdminDeliveryPartnersTab = lazy(() => import('../components/AdminDeliveryPartnersTab').then((m) => ({ default: m.AdminDeliveryPartnersTab })));
 import { printPosReceipt } from '../utils/printPosReceipt';
 import { 
   Database, 
@@ -66,7 +67,9 @@ import {
   Volume2,
   Play,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Navigation,
+  Share2
 } from 'lucide-react';
 import { ViewToggle } from '../components/ViewToggle';
 import { useAuth } from '../context/AuthContext';
@@ -75,7 +78,8 @@ import { useDialog } from '../context/DialogContext';
 import { dbService, DEFAULT_STORE_SETTINGS } from '../services/db';
 import { sortMenuProducts } from '../utils/menuSort';
 import { ORDER_ALERT_SOUNDS, playOrderAlertSound, unlockOrderAlertAudio } from '../utils/orderAlertAudio';
-import { resolveApiUrl } from '../utils/gpsLocation';
+import { resolveApiUrl, buildGoogleMapsNavigationUrl } from '../utils/gpsLocation';
+import { openWhatsAppOrderDispatch, rankVerifiedPartners } from '../utils/deliveryDispatch';
 import { compressImageFile } from '../utils/imageCompression';
 import { 
   Order, 
@@ -96,7 +100,8 @@ import {
   ContactMessage,
   CustomizationPreset,
   ExpenseItem,
-  PendingApproval
+  PendingApproval,
+  DeliveryPartner
 } from '../types';
 
 export const AdminPage: React.FC = () => {
@@ -128,9 +133,10 @@ export const AdminPage: React.FC = () => {
   } = useSettings();
   const { showConfirm, showAlert } = useDialog();
   
-  const [activeTab, setActiveTab] = useState<'orders' | 'parties' | 'packages' | 'franchise' | 'brand' | 'menu' | 'mart' | 'delivery' | 'customers' | 'vendors' | 'analytics' | 'balance' | 'offers' | 'outlets' | 'payments' | 'team' | 'messages' | 'db' | 'finance' | 'approvals'>('orders');
+  const [activeTab, setActiveTab] = useState<'orders' | 'parties' | 'packages' | 'franchise' | 'brand' | 'menu' | 'mart' | 'delivery' | 'partners' | 'customers' | 'vendors' | 'analytics' | 'balance' | 'offers' | 'outlets' | 'payments' | 'team' | 'messages' | 'db' | 'finance' | 'approvals'>('orders');
   const [orders, setOrders] = useState<Order[]>([]);
   const [parties, setParties] = useState<PartyOrderBooking[]>([]);
+  const [deliveryPartners, setDeliveryPartners] = useState<DeliveryPartner[]>([]);
   const [contactMessages, setContactMessages] = useState<ContactMessage[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [autoRefreshKitchen, setAutoRefreshKitchen] = useState(true);
@@ -382,6 +388,8 @@ export const AdminPage: React.FC = () => {
       setUsersList(allUsers);
       const allMessages = await dbService.getAllContactMessages();
       setContactMessages(allMessages);
+      const allPartners = await dbService.getDeliveryPartners().catch(() => []);
+      setDeliveryPartners(allPartners);
     } catch (e) {
       console.error(e);
     } finally {
@@ -487,6 +495,24 @@ export const AdminPage: React.FC = () => {
         : `↩️ Order #${orderId} marked REFUNDED — removed from Live Order Budget.`
     );
     loadData();
+  };
+
+  const handleAssignPartnerToOrder = async (orderId: string, partnerId: string) => {
+    try {
+      const res = await dbService.assignOrderPartner(orderId, partnerId, true);
+      showNotification(
+        partnerId
+          ? `🛵 Order #${orderId} assigned to ${res.assignedPartnerName || 'partner'} (${res.assignedPartnerPhone || ''})!`
+          : `Order #${orderId} unassigned.`
+      );
+      loadData();
+    } catch (err: any) {
+      await showAlert(err?.message || 'Failed to assign delivery partner.');
+    }
+  };
+
+  const handleShareOrderToPartner = (ord: Order) => {
+    openWhatsAppOrderDispatch(ord, ord.assignedPartnerPhone, settings.brandName);
   };
 
   const handleUpdatePartyPayment = async (
@@ -1573,7 +1599,7 @@ export const AdminPage: React.FC = () => {
           <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
             <span className="px-3 py-2 rounded-2xl bg-amber-500 text-white shadow-sm flex items-center gap-1.5 whitespace-nowrap">
               <ChefHat className="w-4 h-4 shrink-0" />
-              <span className="capitalize">{activeTab === "mart" ? "Grocery & Mart" : activeTab === "delivery" ? "Delivery Zones" : activeTab}</span>
+              <span className="capitalize">{activeTab === "mart" ? "Grocery & Mart" : activeTab === "delivery" ? "Delivery Zones" : activeTab === "partners" ? "Delivery Partners" : activeTab}</span>
             </span>
             <button
               onClick={() => setActiveTab("orders")}
@@ -1609,6 +1635,13 @@ export const AdminPage: React.FC = () => {
             >
               <Bike className="w-3.5 h-3.5" />
               <span>Delivery</span>
+            </button>
+            <button
+              onClick={() => setActiveTab("partners")}
+              className={`hidden xl:flex py-2 px-3 rounded-2xl transition items-center gap-1.5 whitespace-nowrap ${activeTab === "partners" ? "bg-blue-600 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+            >
+              <Navigation className="w-3.5 h-3.5" />
+              <span>Partners ({deliveryPartners.length})</span>
             </button>
             <button
               onClick={() => setActiveTab("customers")}
@@ -1671,6 +1704,7 @@ export const AdminPage: React.FC = () => {
                   { id: "messages", label: `Inquiries (${contactMessages.length})`, icon: MessageSquare },
                   { id: "menu", label: `Dynamic Menu (${products.length})`, icon: ChefHat },
                   { id: "mart", label: "Grocery & Mart", icon: ShoppingBag },
+                  { id: "partners", label: `Delivery Partners (${deliveryPartners.length})`, icon: Navigation },
                   { id: "delivery", label: "Delivery Zones", icon: Bike },
                   { id: "customers", label: "Customers & Promos", icon: Users },
                   { id: "vendors", label: "Mart Vendors", icon: Store },
@@ -2095,6 +2129,39 @@ export const AdminPage: React.FC = () => {
                           <p className="text-[11px] text-slate-500 truncate mt-0.5" title={ord.deliveryAddress}>
                             📍 {ord.deliveryAddress}
                           </p>
+                          <div className="mt-1 flex flex-wrap items-center gap-1">
+                            <a
+                              href={buildGoogleMapsNavigationUrl(ord.deliveryAddress, ord.deliveryLat, ord.deliveryLng)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-1.5 py-0.5 rounded-md"
+                            >
+                              <Navigation className="w-2.5 h-2.5" />
+                              <span>Map</span>
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => handleShareOrderToPartner(ord)}
+                              className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-1.5 py-0.5 rounded-md"
+                            >
+                              <Share2 className="w-2.5 h-2.5" />
+                              <span>Share</span>
+                            </button>
+                          </div>
+                          {ord.deliveryType !== 'pickup' && (
+                            <select
+                              value={ord.assignedPartnerId || ''}
+                              onChange={(e) => handleAssignPartnerToOrder(ord.id, e.target.value)}
+                              className="mt-1.5 w-full text-[10px] font-bold px-2 py-1 rounded-lg border border-slate-200 bg-white"
+                            >
+                              <option value="">-- Assign Partner --</option>
+                              {rankVerifiedPartners(deliveryPartners, orders).map((dp) => (
+                                  <option key={dp.id} value={dp.id}>
+                                    {dp.isRecommended ? '★ ' : ''}{dp.name} ({dp.phone}) • {dp.activeOrderCount} active
+                                  </option>
+                                ))}
+                            </select>
+                          )}
                           {ord.orderNotes && (
                             <p className="text-[10px] text-amber-800 italic mt-0.5 truncate">Note: {ord.orderNotes}</p>
                           )}
@@ -2296,7 +2363,61 @@ export const AdminPage: React.FC = () => {
                         </a>{' '}
                         • {ord.customerEmail}
                       </p>
-                      <p><strong>Destination:</strong> {ord.deliveryAddress}</p>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p>
+                          <strong>Destination:</strong> {ord.deliveryAddress}
+                          {ord.deliveryLat && ord.deliveryLng && (
+                            <span className="ml-1.5 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full">
+                              GPS: {Number(ord.deliveryLat).toFixed(4)}, {Number(ord.deliveryLng).toFixed(4)}
+                            </span>
+                          )}
+                        </p>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <a
+                            href={buildGoogleMapsNavigationUrl(ord.deliveryAddress, ord.deliveryLat, ord.deliveryLng)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2.5 py-1 rounded-xl transition"
+                          >
+                            <Navigation className="w-3 h-3" />
+                            <span>Live Google Map</span>
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => handleShareOrderToPartner(ord)}
+                            className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-xl transition"
+                          >
+                            <Share2 className="w-3 h-3" />
+                            <span>Share Order + Map</span>
+                          </button>
+                        </div>
+                      </div>
+                      {ord.deliveryType !== 'pickup' && (
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <span className="text-[11px] font-bold text-slate-500">Delivery Partner:</span>
+                          <select
+                            value={ord.assignedPartnerId || ''}
+                            onChange={(e) => handleAssignPartnerToOrder(ord.id, e.target.value)}
+                            className="text-[11px] font-bold px-2.5 py-1 rounded-xl border border-slate-200 bg-slate-50"
+                          >
+                            <option value="">-- Select Verified Partner --</option>
+                            {rankVerifiedPartners(deliveryPartners, orders).map((dp) => (
+                                <option key={dp.id} value={dp.id}>
+                                  {dp.isRecommended ? '★ ' : ''}{dp.name} ({dp.phone}) • {dp.activeOrderCount} active{dp.isAvailable ? ' • Online' : ' • Offline'}
+                                </option>
+                              ))}
+                          </select>
+                          {ord.assignedPartnerPhone && (
+                            <a
+                              href={`tel:${ord.assignedPartnerPhone}`}
+                              className="text-[11px] font-bold text-blue-700 hover:underline flex items-center gap-1"
+                            >
+                              <Phone className="w-3 h-3" />
+                              <span>Call {ord.assignedPartnerName}</span>
+                            </a>
+                          )}
+                        </div>
+                      )}
                       <p>
                         <strong>Items:</strong> {ord.items.map((i) => `${i.quantity}x ${i.product.name}${i.cheeseBurst ? ' (+Cheese)' : ''}`).join(', ')}
                       </p>
@@ -3872,6 +3993,12 @@ export const AdminPage: React.FC = () => {
         {activeTab === 'mart' && <Suspense fallback={<PageLoader message="Loading Mart..." />}><div className="p-5 sm:p-6"><AdminGroceryTab /></div></Suspense>}
 
         {activeTab === 'delivery' && <Suspense fallback={<PageLoader message="Loading Delivery Zones..." />}><div className="p-5 sm:p-6"><AdminDeliveryZonesTab /></div></Suspense>}
+
+        {activeTab === 'partners' && (
+          <Suspense fallback={<PageLoader message="Loading Delivery Partners..." />}>
+            <AdminDeliveryPartnersTab orders={orders} onRefreshOrders={loadData} />
+          </Suspense>
+        )}
 
         {activeTab === 'customers' && <Suspense fallback={<PageLoader message="Loading Customers & Marketing..." />}><div className="p-5 sm:p-6"><AdminCustomersTab /></div></Suspense>}
 

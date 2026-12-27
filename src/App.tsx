@@ -26,6 +26,7 @@ const MenuPage = lazy(() => import('./pages/MenuPage'));
 const GroceryPage = lazy(() => import('./pages/GroceryPage').then((m) => ({ default: m.GroceryPage })));
 const PartyPage = lazy(() => import('./pages/PartyPage'));
 const AdminPage = lazy(() => import('./pages/AdminPage'));
+const DeliveryPartnerPage = lazy(() => import('./pages/DeliveryPartnerPage'));
 const OrdersPage = lazy(() => import('./pages/OrdersPage'));
 const AboutPage = lazy(() => import('./pages/AboutPage'));
 const ContactPage = lazy(() => import('./pages/ContactPage'));
@@ -153,6 +154,12 @@ export const MainApp: React.FC = () => {
             <Route
               path="/admin"
               element={<AdminPage />}
+            />
+
+            {/* Delivery Partner Portal (Aadhar + PAN + Phone Auth Verified) */}
+            <Route
+              path="/delivery"
+              element={<DeliveryPartnerPage />}
             />
 
             {/* Customer Orders & Live Tracking */}

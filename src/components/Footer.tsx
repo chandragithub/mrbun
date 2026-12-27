@@ -194,6 +194,13 @@ export const Footer: React.FC = () => {
                 </Link>
               )}
 
+              <Link
+                to="/delivery"
+                className="w-full bg-slate-900 hover:bg-slate-800 text-blue-300 font-bold py-2 px-3 rounded-xl border border-slate-700 transition flex items-center justify-center gap-1.5"
+              >
+                <span>🛵 Delivery Partner Portal</span>
+              </Link>
+
               {/* Quick Legal Protection Note */}
               <div className="pt-2 text-[11px] text-slate-500 flex items-center gap-1.5">
                 <Scale className="w-3.5 h-3.5 text-amber-500/70 shrink-0" />

@@ -533,6 +533,26 @@ const WORKER_TABLE_SCHEMAS: string[] = [
     role TEXT DEFAULT 'customer',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
   )`,
+  `CREATE TABLE IF NOT EXISTS delivery_partners (
+    id TEXT PRIMARY KEY,
+    user_id TEXT,
+    name TEXT NOT NULL,
+    phone TEXT UNIQUE NOT NULL,
+    email TEXT,
+    aadhar_number TEXT NOT NULL,
+    pan_number TEXT NOT NULL,
+    aadhar_image TEXT,
+    pan_image TEXT,
+    vehicle_number TEXT,
+    phone_verified INTEGER DEFAULT 0,
+    verification_status TEXT DEFAULT 'pending',
+    verification_notes TEXT,
+    is_available INTEGER DEFAULT 1,
+    verified_at TEXT,
+    verified_by TEXT,
+    updated_at TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`,
   `CREATE TABLE IF NOT EXISTS franchise_applications (
     id TEXT PRIMARY KEY,
     full_name TEXT NOT NULL,
@@ -569,8 +589,50 @@ const WORKER_TABLE_SCHEMAS: string[] = [
   )`
 ];
 
+function mapOrderRow(r: any) {
+  return {
+    id: r.id,
+    userId: r.user_id,
+    customerName: r.customer_name,
+    customerEmail: r.customer_email,
+    customerPhone: r.customer_phone,
+    deliveryType: r.delivery_type,
+    deliveryAddress: r.delivery_address,
+    deliveryLat: r.delivery_lat !== null && r.delivery_lat !== undefined ? Number(r.delivery_lat) : undefined,
+    deliveryLng: r.delivery_lng !== null && r.delivery_lng !== undefined ? Number(r.delivery_lng) : undefined,
+    assignedPartnerId: r.assigned_partner_id || undefined,
+    assignedPartnerName: r.assigned_partner_name || undefined,
+    assignedPartnerPhone: r.assigned_partner_phone || undefined,
+    assignedAt: r.assigned_at || undefined,
+    items: r.items_json ? JSON.parse(r.items_json) : [],
+    subtotal: r.subtotal,
+    discount: r.discount,
+    tax: r.tax,
+    deliveryFee: r.delivery_fee,
+    totalAmount: r.total_amount,
+    paymentMethod: r.payment_method,
+    paymentStatus: r.payment_status,
+    orderStatus: r.order_status,
+    orderNotes: r.order_notes,
+    fssaiLicense: r.fssai_license || '22926112000173',
+    adminNotification: r.admin_notification_json ? JSON.parse(r.admin_notification_json) : undefined,
+    customerConfirmation: r.customer_confirmation_json ? JSON.parse(r.customer_confirmation_json) : undefined,
+    approvedAt: r.approved_at,
+    approvedBy: r.approved_by,
+    createdAt: r.created_at,
+  };
+}
+
+let tablesEnsuredInIsolate = false;
+let ensureTablesInFlight: Promise<void> | null = null;
+
 async function ensureTables(db: any) {
-  if (!db) return;
+  if (!db || tablesEnsuredInIsolate) return;
+  if (ensureTablesInFlight) {
+    await ensureTablesInFlight;
+    return;
+  }
+  ensureTablesInFlight = (async () => {
   try {
     for (const stmt of WORKER_TABLE_SCHEMAS) {
       try {
@@ -604,7 +666,15 @@ async function ensureTables(db: any) {
       'ALTER TABLE party_orders ADD COLUMN approved_at TEXT',
       'ALTER TABLE party_orders ADD COLUMN approved_by TEXT',
       'ALTER TABLE orders ADD COLUMN updated_at TEXT',
+      'ALTER TABLE orders ADD COLUMN delivery_lat REAL',
+      'ALTER TABLE orders ADD COLUMN delivery_lng REAL',
+      'ALTER TABLE orders ADD COLUMN assigned_partner_id TEXT',
+      'ALTER TABLE orders ADD COLUMN assigned_partner_name TEXT',
+      'ALTER TABLE orders ADD COLUMN assigned_partner_phone TEXT',
+      'ALTER TABLE orders ADD COLUMN assigned_at TEXT',
       'CREATE INDEX IF NOT EXISTS idx_orders_customer_lookup ON orders(customer_email, customer_phone, user_id, created_at DESC)',
+      'CREATE INDEX IF NOT EXISTS idx_orders_assigned_partner ON orders(assigned_partner_id, created_at DESC)',
+      'CREATE INDEX IF NOT EXISTS idx_delivery_partners_status ON delivery_partners(verification_status, is_available, created_at DESC)',
       'ALTER TABLE products ADD COLUMN order_index INTEGER DEFAULT 0',
       'ALTER TABLE users ADD COLUMN avatar_url TEXT',
       'ALTER TABLE users ADD COLUMN assigned_outlet TEXT',
@@ -633,9 +703,14 @@ async function ensureTables(db: any) {
         await db.prepare('UPDATE users SET password_hash = ? WHERE id = "usr-admin"').bind(upgradedHash).run();
       }
     } catch {}
+    tablesEnsuredInIsolate = true;
   } catch (e) {
     console.error('Error ensuring tables:', e);
+  } finally {
+    ensureTablesInFlight = null;
   }
+  })();
+  await ensureTablesInFlight;
 }
 
 async function sendMsg91OrderSms(env: Env, phone: string, orderId: string, amount: number | string, statusText: string) {
@@ -3043,33 +3118,7 @@ export default {
               stmt = env.DB.prepare(query).bind(phone, cleanPhone);
             }
             const { results } = await stmt.all();
-            
-            const mapped = (results || []).map((r: any) => ({
-              id: r.id,
-              userId: r.user_id,
-              customerName: r.customer_name,
-              customerEmail: r.customer_email,
-              customerPhone: r.customer_phone,
-              deliveryType: r.delivery_type,
-              deliveryAddress: r.delivery_address,
-              items: r.items_json ? JSON.parse(r.items_json) : [],
-              subtotal: r.subtotal,
-              discount: r.discount,
-              tax: r.tax,
-              deliveryFee: r.delivery_fee,
-              totalAmount: r.total_amount,
-              paymentMethod: r.payment_method,
-              paymentStatus: r.payment_status,
-              orderStatus: r.order_status,
-              orderNotes: r.order_notes,
-              fssaiLicense: r.fssai_license || '22926112000173',
-              adminNotification: r.admin_notification_json ? JSON.parse(r.admin_notification_json) : undefined,
-              customerConfirmation: r.customer_confirmation_json ? JSON.parse(r.customer_confirmation_json) : undefined,
-              approvedAt: r.approved_at,
-              approvedBy: r.approved_by,
-              createdAt: r.created_at
-            }));
-
+            const mapped = (results || []).map(mapOrderRow);
             return jsonResponse({ success: true, orders: mapped });
           }
           return jsonResponse({ success: true, orders: [] });
@@ -3097,10 +3146,10 @@ export default {
             await env.DB.prepare(`
               INSERT INTO orders (
                 id, user_id, customer_name, customer_email, customer_phone,
-                delivery_type, delivery_address, items_json, subtotal, discount,
+                delivery_type, delivery_address, delivery_lat, delivery_lng, items_json, subtotal, discount,
                 tax, delivery_fee, total_amount, payment_method, payment_status,
                 order_status, order_notes, fssai_license, admin_notification_json, updated_at, created_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             `).bind(
               orderId,
               body.userId || null,
@@ -3109,6 +3158,8 @@ export default {
               body.customerPhone || '9476088111',
               body.deliveryType || 'delivery',
               body.deliveryAddress || 'Dine-in / Pickup',
+              typeof body.deliveryLat === 'number' && Number.isFinite(body.deliveryLat) ? body.deliveryLat : null,
+              typeof body.deliveryLng === 'number' && Number.isFinite(body.deliveryLng) ? body.deliveryLng : null,
               JSON.stringify(body.items || []),
               body.subtotal || 0,
               body.discount || 0,
@@ -3135,6 +3186,69 @@ export default {
           }, 201);
         } catch (err: any) {
           return jsonResponse({ success: false, error: err.message }, 400);
+        }
+      }
+
+      // POST Assign Delivery Partner to Order
+      if (url.pathname.endsWith('/assign-partner') && (request.method === 'POST' || request.method === 'PATCH')) {
+        const auth = await requireAuth(request, env, ['admin', 'owner', 'manager', 'waiter']);
+        if (auth.response) return auth.response;
+
+        try {
+          const parts = url.pathname.split('/');
+          const orderId = parts[parts.length - 2];
+          const body: any = await request.json();
+          const partnerId = String(body.partnerId || '').trim();
+          const markOutForDelivery = body.markOutForDelivery !== false;
+          const now = new Date().toISOString();
+
+          if (!env.DB) {
+            return jsonResponse({ success: false, error: 'Database unavailable.' }, 500);
+          }
+
+          const order: any = await env.DB.prepare('SELECT * FROM orders WHERE id = ?').bind(orderId).first();
+          if (!order) {
+            return jsonResponse({ success: false, error: 'Order not found.' }, 404);
+          }
+
+          if (!partnerId) {
+            await env.DB.prepare(
+              'UPDATE orders SET assigned_partner_id = NULL, assigned_partner_name = NULL, assigned_partner_phone = NULL, assigned_at = NULL, updated_at = ? WHERE id = ?'
+            ).bind(now, orderId).run();
+            return jsonResponse({ success: true, message: 'Delivery partner unassigned.', assignedPartnerId: null });
+          }
+
+          const partner: any = await env.DB.prepare('SELECT * FROM delivery_partners WHERE id = ?').bind(partnerId).first();
+          if (!partner) {
+            return jsonResponse({ success: false, error: 'Delivery partner not found.' }, 404);
+          }
+          if (partner.verification_status !== 'verified') {
+            return jsonResponse({ success: false, error: 'Only verified delivery partners can be assigned orders.' }, 400);
+          }
+
+          const nextStatus =
+            markOutForDelivery && order.order_status !== 'delivered' && order.order_status !== 'cancelled'
+              ? 'out_for_delivery'
+              : order.order_status;
+
+          await env.DB.prepare(
+            `UPDATE orders
+             SET assigned_partner_id = ?, assigned_partner_name = ?, assigned_partner_phone = ?, assigned_at = ?, order_status = ?, updated_at = ?
+             WHERE id = ?`
+          ).bind(partner.id, partner.name, partner.phone, now, nextStatus, now, orderId).run();
+
+          return jsonResponse({
+            success: true,
+            orderId,
+            assignedPartnerId: partner.id,
+            assignedPartnerName: partner.name,
+            assignedPartnerPhone: partner.phone,
+            assignedAt: now,
+            orderStatus: nextStatus,
+            message: `Order #${orderId} assigned to ${partner.name} (${partner.phone}).`
+          });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
         }
       }
 
@@ -3236,6 +3350,29 @@ export default {
           const parts = url.pathname.split('/');
           const orderId = parts[parts.length - 2];
           const body: any = await request.json();
+
+          // Enforce strict ownership and stage allowlist when caller is a delivery_partner
+          if (auth.user.role === 'delivery_partner' && env.DB) {
+            if (body.paymentStatus !== undefined) {
+              return jsonResponse({ success: false, error: 'Delivery partners cannot modify payment status directly.' }, 403);
+            }
+            if (body.status && body.status !== 'out_for_delivery' && body.status !== 'delivered') {
+              return jsonResponse({ success: false, error: 'Delivery partners can only update status to out_for_delivery or delivered.' }, 403);
+            }
+            const cleanPhone = String(auth.user.phone || '').replace(/\D/g, '').slice(-10);
+            const partnerRow: any = await env.DB.prepare(
+              'SELECT id FROM delivery_partners WHERE user_id = ? OR phone = ? LIMIT 1'
+            ).bind(auth.user.id || '', cleanPhone).first();
+            const orderOwnerRow: any = await env.DB.prepare(
+              'SELECT assigned_partner_id FROM orders WHERE id = ? LIMIT 1'
+            ).bind(orderId).first();
+            if (!orderOwnerRow) {
+              return jsonResponse({ success: false, error: 'Order not found.' }, 404);
+            }
+            if (!partnerRow || orderOwnerRow.assigned_partner_id !== partnerRow.id) {
+              return jsonResponse({ success: false, error: 'Forbidden: Order is not assigned to your partner account.' }, 403);
+            }
+          }
 
           if (env.DB && body.status) {
             const now = new Date().toISOString();
@@ -4982,6 +5119,631 @@ export default {
           }
 
           return jsonResponse({ success: true, message: 'User / Staff removed successfully.' });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+    }
+
+    // 9. DELIVERY PARTNERS KYC VERIFICATION, AUTH PORTAL & ORDER DISPATCH
+    if (
+      url.pathname === '/api/delivery-partners' ||
+      url.pathname.startsWith('/api/delivery-partners/') ||
+      url.pathname.startsWith('/api/delivery-partner/')
+    ) {
+      await ensureTables(env.DB);
+
+      const mapPartnerRow = (r: any) => ({
+        id: r.id,
+        userId: r.user_id || undefined,
+        name: r.name,
+        phone: r.phone,
+        email: r.email || '',
+        aadharNumber: r.aadhar_number,
+        panNumber: r.pan_number,
+        aadharImage: r.aadhar_image || '',
+        panImage: r.pan_image || '',
+        vehicleNumber: r.vehicle_number || '',
+        phoneVerified: r.phone_verified === 1,
+        verificationStatus: (r.verification_status || 'pending') as 'pending' | 'verified' | 'rejected',
+        verificationNotes: r.verification_notes || '',
+        isAvailable: r.is_available !== 0,
+        verifiedAt: r.verified_at || undefined,
+        verifiedBy: r.verified_by || undefined,
+        createdAt: r.created_at
+      });
+
+      const verifyPartnerPhoneProof = async (cleanPhone: string, accessToken: string, otpCode: string) => {
+        const reqUrl = new URL(request.url);
+        const isLocalhost =
+          reqUrl.hostname === 'localhost' ||
+          reqUrl.hostname === '127.0.0.1' ||
+          reqUrl.hostname.endsWith('.local');
+
+        const currentSettings: any = (await env.DB?.prepare('SELECT * FROM store_settings WHERE id = "default" LIMIT 1').first()) || {};
+        const authKey = env.MSG91_AUTHKEY || env.MSG91_AUTH_KEY || currentSettings.msg91_auth_key || '';
+        const widgetId = env.MSG91_WIDGET_ID || currentSettings.msg91_widget_id || DEFAULT_SETTINGS.msg91WidgetId || '';
+        const tokenAuth = env.MSG91_TOKEN_AUTH || currentSettings.msg91_token_auth || DEFAULT_SETTINGS.msg91TokenAuth || '';
+
+        if (accessToken) {
+          if (!authKey) {
+            return { ok: false, error: 'MSG91 OTP verification is not configured on the server.' };
+          }
+          const verifyRes = await fetch('https://control.msg91.com/api/v5/widget/verifyAccessToken', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ authkey: authKey, 'access-token': accessToken }),
+          });
+          const verifyData: any = await verifyRes.json().catch(() => ({}));
+          if (verifyRes.ok && (verifyData.type === 'success' || verifyData.status === 'success')) {
+            const tokenDigits = String(verifyData.message || '').replace(/\D/g, '');
+            if (tokenDigits.length >= 10 && tokenDigits.slice(-10) !== cleanPhone) {
+              return { ok: false, error: 'OTP verification token does not match this mobile number.' };
+            }
+            return { ok: true };
+          }
+          return { ok: false, error: verifyData.message || 'Invalid or expired OTP token.' };
+        }
+
+        if (!otpCode) {
+          return { ok: false, error: 'Phone OTP verification is required.' };
+        }
+
+        if (widgetId && tokenAuth) {
+          try {
+            const verifyWidgetRes = await fetch('https://api.msg91.com/api/v5/widget/verifyOtp', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ widgetId, tokenAuth, identifier: `91${cleanPhone}`, otp: otpCode }),
+            });
+            const widgetData: any = await verifyWidgetRes.json().catch(() => ({}));
+            if (widgetData?.type === 'success' || widgetData?.message?.toLowerCase?.()?.includes?.('verified')) {
+              return { ok: true };
+            }
+          } catch {}
+        }
+
+        if (authKey) {
+          try {
+            const verifyUrl = new URL('https://control.msg91.com/api/v5/otp/verify');
+            verifyUrl.searchParams.set('mobile', `91${cleanPhone}`);
+            verifyUrl.searchParams.set('otp', otpCode);
+            verifyUrl.searchParams.set('authkey', authKey);
+            const res = await fetch(verifyUrl.toString(), { method: 'GET', headers: { authkey: authKey } });
+            const data: any = await res.json().catch(() => ({}));
+            if (data.type === 'success' || data.message?.toLowerCase?.()?.includes?.('verified')) {
+              return { ok: true };
+            }
+          } catch {}
+        }
+
+        if (env.DB) {
+          const record: any = await env.DB.prepare(`
+            SELECT id FROM otp_verifications
+            WHERE phone = ? AND otp = ? AND verified = 0 AND expires_at > ?
+            ORDER BY created_at DESC LIMIT 1
+          `).bind(cleanPhone, otpCode, Date.now()).first();
+          if (record) {
+            await env.DB.prepare('UPDATE otp_verifications SET verified = 1 WHERE id = ?').bind(record.id).run();
+            return { ok: true };
+          }
+        }
+
+        if (isLocalhost && (otpCode === '1234' || cleanPhone === '9876543210')) {
+          return { ok: true };
+        }
+
+        return { ok: false, error: 'Invalid or expired OTP code. Please verify your phone number again.' };
+      };
+
+      // Serve Aadhar or PAN card image (Admin/Owner/Manager only)
+      if (
+        request.method === 'GET' &&
+        url.pathname.startsWith('/api/delivery-partners/') &&
+        (url.pathname.endsWith('/aadhar-image') || url.pathname.endsWith('/pan-image'))
+      ) {
+        const auth = await requireAuth(request, env, ['admin', 'owner', 'manager']);
+        if (auth.response) return auth.response;
+
+        const isAadhar = url.pathname.endsWith('/aadhar-image');
+        const id = decodeURIComponent(
+          url.pathname.slice(
+            '/api/delivery-partners/'.length,
+            isAadhar ? -'/aadhar-image'.length : -'/pan-image'.length
+          )
+        ).replace(/\/+$/, '').trim();
+
+        const col = isAadhar ? 'aadhar_image' : 'pan_image';
+        const row: any = await env.DB.prepare(`SELECT ${col} as img FROM delivery_partners WHERE id = ?`).bind(id).first();
+        return serveDataImageResponse(request, row?.img);
+      }
+
+      // POST /api/delivery-partners/register - Partner onboarding with Aadhar + PAN + Phone Auth
+      if (url.pathname === '/api/delivery-partners/register' && request.method === 'POST') {
+        try {
+          const body: any = await request.json();
+          const name = String(body.name || '').trim();
+          const cleanPhone = String(body.phone || '').replace(/\D/g, '').slice(-10);
+          const email = String(body.email || '').trim().toLowerCase() || `${cleanPhone}@delivery.mrbun.in`;
+          const password = String(body.password || '').trim();
+          const aadharNumber = String(body.aadharNumber || '').replace(/\D/g, '');
+          const panNumber = String(body.panNumber || '').trim().toUpperCase();
+          const vehicleNumber = String(body.vehicleNumber || '').trim().toUpperCase();
+          const aadharImage = String(body.aadharImage || '').trim();
+          const panImage = String(body.panImage || '').trim();
+          const accessToken = String(body.accessToken || body['access-token'] || '').trim();
+          const otpCode = String(body.otp || '').trim();
+
+          if (!name || cleanPhone.length !== 10 || !/^[6-9]\d{9}$/.test(cleanPhone)) {
+            return jsonResponse({ success: false, error: 'Full name and valid 10-digit Indian mobile number are required.' }, 400);
+          }
+          if (password.length < 6) {
+            return jsonResponse({ success: false, error: 'Password must be at least 6 characters long.' }, 400);
+          }
+          if (!/^\d{12}$/.test(aadharNumber)) {
+            return jsonResponse({ success: false, error: 'Valid 12-digit Aadhar Card number is required.' }, 400);
+          }
+          if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(panNumber)) {
+            return jsonResponse({ success: false, error: 'Valid 10-character PAN Card number (e.g. ABCDE1234F) is required.' }, 400);
+          }
+
+          const phoneProof = await verifyPartnerPhoneProof(cleanPhone, accessToken, otpCode);
+          if (!phoneProof.ok) {
+            return jsonResponse({ success: false, error: phoneProof.error || 'Phone authentication failed.' }, 401);
+          }
+
+          const now = new Date().toISOString();
+          const hashedPassword = await hashPassword(password);
+
+          let existingUser: any = await env.DB.prepare('SELECT id FROM users WHERE phone = ? OR LOWER(email) = ? LIMIT 1')
+            .bind(cleanPhone, email).first();
+          const userId = existingUser?.id || `usr-dp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+          if (existingUser) {
+            await env.DB.prepare(
+              'UPDATE users SET name = ?, email = ?, phone = ?, password_hash = ?, role = ?, status = ? WHERE id = ?'
+            ).bind(name, email, cleanPhone, hashedPassword, 'delivery_partner', 'pending', userId).run();
+          } else {
+            await env.DB.prepare(
+              'INSERT INTO users (id, name, email, phone, password_hash, role, assigned_outlet, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+            ).bind(userId, name, email, cleanPhone, hashedPassword, 'delivery_partner', 'All Outlets', 'pending').run();
+          }
+
+          const existingPartner: any = await env.DB.prepare(
+            'SELECT id, phone, aadhar_number, pan_number FROM delivery_partners WHERE phone = ? OR aadhar_number = ? OR pan_number = ? LIMIT 1'
+          ).bind(cleanPhone, aadharNumber, panNumber).first();
+          if (existingPartner && existingPartner.phone !== cleanPhone) {
+            return jsonResponse({
+              success: false,
+              error: 'Aadhar Card or PAN Card number is already registered with another delivery partner account.'
+            }, 400);
+          }
+          const partnerId = existingPartner?.id || `dp-${Date.now()}`;
+
+          await env.DB.prepare(`
+            INSERT INTO delivery_partners (
+              id, user_id, name, phone, email, aadhar_number, pan_number,
+              aadhar_image, pan_image, vehicle_number, phone_verified,
+              verification_status, verification_notes, is_available, updated_at, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'pending', '', 1, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+              user_id = excluded.user_id,
+              name = excluded.name,
+              email = excluded.email,
+              aadhar_number = excluded.aadhar_number,
+              pan_number = excluded.pan_number,
+              aadhar_image = CASE WHEN excluded.aadhar_image != '' THEN excluded.aadhar_image ELSE delivery_partners.aadhar_image END,
+              pan_image = CASE WHEN excluded.pan_image != '' THEN excluded.pan_image ELSE delivery_partners.pan_image END,
+              vehicle_number = excluded.vehicle_number,
+              phone_verified = 1,
+              verification_status = 'pending',
+              verification_notes = '',
+              updated_at = excluded.updated_at
+          `).bind(
+            partnerId, userId, name, cleanPhone, email, aadharNumber, panNumber,
+            aadharImage, panImage, vehicleNumber, now, now
+          ).run();
+
+          return jsonResponse({
+            success: true,
+            partner: {
+              id: partnerId,
+              userId,
+              name,
+              phone: cleanPhone,
+              email,
+              aadharNumber,
+              panNumber,
+              vehicleNumber,
+              phoneVerified: true,
+              verificationStatus: 'pending',
+              isAvailable: true
+            },
+            message: 'Phone authenticated & Aadhar/PAN KYC submitted! You can sign in once Admin verifies your details.'
+          }, 201);
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+
+      // POST /api/delivery-partners/login - Requires verified phone + Admin-verified Aadhar/PAN KYC
+      if (url.pathname === '/api/delivery-partners/login' && request.method === 'POST') {
+        try {
+          const body: any = await request.json();
+          const rawPhone = String(body.phone || body.identifier || '').trim();
+          const cleanPhone = rawPhone.replace(/\D/g, '').slice(-10);
+          const password = String(body.password || '').trim();
+          const accessToken = String(body.accessToken || body['access-token'] || '').trim();
+          const otpCode = String(body.otp || '').trim();
+
+          if (cleanPhone.length !== 10) {
+            return jsonResponse({ success: false, error: 'Valid 10-digit mobile number is required.' }, 400);
+          }
+
+          const partnerRow: any = await env.DB.prepare('SELECT * FROM delivery_partners WHERE phone = ? LIMIT 1').bind(cleanPhone).first();
+          if (!partnerRow) {
+            return jsonResponse({
+              success: false,
+              error: 'No delivery partner account found for this mobile number. Please register with Aadhar & PAN first.'
+            }, 404);
+          }
+
+          const userRow: any = await env.DB.prepare('SELECT * FROM users WHERE id = ? OR phone = ? LIMIT 1')
+            .bind(partnerRow.user_id || '', cleanPhone).first();
+
+          if (accessToken || otpCode) {
+            const proof = await verifyPartnerPhoneProof(cleanPhone, accessToken, otpCode);
+            if (!proof.ok) {
+              return jsonResponse({ success: false, error: proof.error || 'OTP authentication failed.' }, 401);
+            }
+          } else if (password) {
+            if (!userRow || !(await verifyPassword(password, userRow.password_hash))) {
+              return jsonResponse({ success: false, error: 'Invalid mobile number or password.' }, 401);
+            }
+          } else {
+            return jsonResponse({ success: false, error: 'Please enter your password or verify with phone OTP.' }, 400);
+          }
+
+          if (partnerRow.phone_verified !== 1) {
+            return jsonResponse({
+              success: false,
+              verificationStatus: 'pending',
+              error: 'Phone number verification is pending. Please verify with OTP.'
+            }, 403);
+          }
+
+          if (partnerRow.verification_status !== 'verified') {
+            const statusMsg =
+              partnerRow.verification_status === 'rejected'
+                ? `Your Aadhar & PAN verification was rejected${partnerRow.verification_notes ? `: ${partnerRow.verification_notes}` : '.'} Please re-submit documents or call 9476088111.`
+                : 'Your Aadhar & PAN Card KYC is pending Admin verification. You can log in once Admin approves your account.';
+            return jsonResponse({
+              success: false,
+              verificationStatus: partnerRow.verification_status || 'pending',
+              partner: {
+                id: partnerRow.id,
+                name: partnerRow.name,
+                phone: partnerRow.phone,
+                aadharNumber: partnerRow.aadhar_number,
+                panNumber: partnerRow.pan_number,
+                verificationStatus: partnerRow.verification_status || 'pending',
+                verificationNotes: partnerRow.verification_notes || ''
+              },
+              error: statusMsg
+            }, 403);
+          }
+
+          const userObj = {
+            id: userRow?.id || partnerRow.user_id || partnerRow.id,
+            name: partnerRow.name,
+            email: partnerRow.email || userRow?.email || `${cleanPhone}@delivery.mrbun.in`,
+            phone: partnerRow.phone,
+            role: 'delivery_partner',
+            assignedOutlet: userRow?.assigned_outlet || 'All Outlets',
+            status: 'active'
+          };
+
+          const token = await generateToken({
+            sub: userObj.id,
+            email: userObj.email,
+            phone: userObj.phone,
+            role: 'delivery_partner',
+            name: userObj.name
+          }, getJwtSecret(env));
+
+          return jsonResponse({
+            success: true,
+            token,
+            user: userObj,
+            partner: mapPartnerRow({ ...partnerRow, aadhar_image: '', pan_image: '' })
+          });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+
+      // GET /api/delivery-partner/live-status - Ultra-light ETag 304 delta check for rider portal
+      if (url.pathname === '/api/delivery-partner/live-status' && request.method === 'GET') {
+        const auth = await requireAuth(request, env, ['delivery_partner', 'admin', 'owner', 'manager']);
+        if (auth.response) return auth.response;
+
+        try {
+          const cleanPhone = String(auth.user.phone || '').replace(/\D/g, '').slice(-10);
+          const partnerRow: any = await env.DB.prepare(
+            'SELECT id, is_available FROM delivery_partners WHERE user_id = ? OR phone = ? LIMIT 1'
+          ).bind(auth.user.id || '', cleanPhone).first();
+
+          if (!partnerRow) {
+            const emptyTag = '"dp-empty"';
+            if (request.headers.get('If-None-Match') === emptyTag) {
+              return new Response(null, { status: 304, headers: { ETag: emptyTag, 'Cache-Control': 'no-cache', ...CORS_HEADERS } });
+            }
+            return new Response(JSON.stringify({ success: true, etag: 'dp-empty', count: 0 }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json', ETag: emptyTag, 'Cache-Control': 'no-cache', ...CORS_HEADERS }
+            });
+          }
+
+          const agg: any = await env.DB.prepare(
+            `SELECT COUNT(*) as cnt, COALESCE(MAX(COALESCE(updated_at, created_at)), '') as max_ts
+             FROM orders WHERE assigned_partner_id = ?`
+          ).bind(partnerRow.id).first();
+
+          const rawSignature = `${partnerRow.id}|${partnerRow.is_available}|${agg?.cnt || 0}|${agg?.max_ts || ''}`;
+          const etagHash = fnv1aHash(rawSignature);
+          const quotedEtag = `"${etagHash}"`;
+
+          const clientEtag = request.headers.get('If-None-Match');
+          if (clientEtag && clientEtag.replace(/^W\//, '') === quotedEtag) {
+            return new Response(null, {
+              status: 304,
+              headers: { ETag: quotedEtag, 'Cache-Control': 'no-cache', ...CORS_HEADERS }
+            });
+          }
+
+          return new Response(JSON.stringify({ success: true, etag: etagHash, count: Number(agg?.cnt || 0) }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json', ETag: quotedEtag, 'Cache-Control': 'no-cache', ...CORS_HEADERS }
+          });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+
+      // GET /api/delivery-partner/my-orders - Orders assigned to logged-in delivery partner
+      if (url.pathname === '/api/delivery-partner/my-orders' && request.method === 'GET') {
+        const auth = await requireAuth(request, env, ['delivery_partner', 'admin', 'owner', 'manager']);
+        if (auth.response) return auth.response;
+
+        try {
+          const cleanPhone = String(auth.user.phone || '').replace(/\D/g, '').slice(-10);
+          const partnerRow: any = await env.DB.prepare(
+            'SELECT * FROM delivery_partners WHERE user_id = ? OR phone = ? LIMIT 1'
+          ).bind(auth.user.id || '', cleanPhone).first();
+
+          if (!partnerRow) {
+            return jsonResponse({ success: true, partner: null, orders: [] });
+          }
+
+          const { results } = await env.DB.prepare(
+            'SELECT * FROM orders WHERE assigned_partner_id = ? ORDER BY created_at DESC LIMIT 100'
+          ).bind(partnerRow.id).all();
+
+          const mappedOrders = (results || []).map(mapOrderRow);
+
+          return jsonResponse({
+            success: true,
+            partner: mapPartnerRow({ ...partnerRow, aadhar_image: '', pan_image: '' }),
+            orders: mappedOrders
+          });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+
+      // PATCH /api/delivery-partner/availability - Partner toggles Online/Offline
+      if (url.pathname === '/api/delivery-partner/availability' && (request.method === 'PATCH' || request.method === 'POST')) {
+        const auth = await requireAuth(request, env, ['delivery_partner', 'admin', 'owner']);
+        if (auth.response) return auth.response;
+        try {
+          const body: any = await request.json();
+          const cleanPhone = String(auth.user.phone || '').replace(/\D/g, '').slice(-10);
+          const nextAvail = body.isAvailable ? 1 : 0;
+          await env.DB.prepare(
+            'UPDATE delivery_partners SET is_available = ?, updated_at = ? WHERE user_id = ? OR phone = ?'
+          ).bind(nextAvail, new Date().toISOString(), auth.user.id || '', cleanPhone).run();
+          return jsonResponse({ success: true, isAvailable: Boolean(nextAvail) });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+
+      // GET /api/delivery-partners - List all delivery partners (Admin, Owner, Manager, Employee)
+      if (url.pathname === '/api/delivery-partners' && request.method === 'GET') {
+        const auth = await requireAuth(request, env, ['admin', 'owner', 'manager', 'waiter']);
+        if (auth.response) return auth.response;
+
+        try {
+          const { results } = await env.DB.prepare(`
+            SELECT id, user_id, name, phone, email, aadhar_number, pan_number,
+              CASE WHEN length(aadhar_image) > 0 THEN '/api/delivery-partners/' || id || '/aadhar-image?v=' || length(aadhar_image) ELSE '' END as aadhar_image,
+              CASE WHEN length(pan_image) > 0 THEN '/api/delivery-partners/' || id || '/pan-image?v=' || length(pan_image) ELSE '' END as pan_image,
+              vehicle_number, phone_verified, verification_status, verification_notes,
+              is_available, verified_at, verified_by, created_at
+            FROM delivery_partners
+            ORDER BY CASE WHEN verification_status = 'pending' THEN 0 WHEN verification_status = 'verified' THEN 1 ELSE 2 END, created_at DESC
+          `).all();
+
+          const canInspectFullKyc = ['admin', 'owner', 'manager'].includes(String(auth.user.role || '').toLowerCase());
+          const partners = (results || []).map((r: any) => {
+            const mapped = mapPartnerRow(r);
+            if (!canInspectFullKyc) {
+              const aadharTail = String(mapped.aadharNumber || '').slice(-4);
+              const panStr = String(mapped.panNumber || '');
+              return {
+                ...mapped,
+                aadharNumber: aadharTail ? `XXXX-XXXX-${aadharTail}` : 'Verified',
+                panNumber: panStr.length >= 6 ? `${panStr.slice(0, 2)}*****${panStr.slice(-3)}` : 'Verified',
+                aadharImage: '',
+                panImage: ''
+              };
+            }
+            return mapped;
+          });
+
+          return jsonResponse({
+            success: true,
+            partners
+          });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message, partners: [] }, 500);
+        }
+      }
+
+      // POST /api/delivery-partners - Admin adds/updates a delivery partner directly
+      if (url.pathname === '/api/delivery-partners' && request.method === 'POST') {
+        const auth = await requireAuth(request, env, ['admin', 'owner', 'manager']);
+        if (auth.response) return auth.response;
+
+        try {
+          const body: any = await request.json();
+          const name = String(body.name || '').trim();
+          const cleanPhone = String(body.phone || '').replace(/\D/g, '').slice(-10);
+          const email = String(body.email || '').trim().toLowerCase() || `${cleanPhone}@delivery.mrbun.in`;
+          const aadharNumber = String(body.aadharNumber || '').replace(/\D/g, '');
+          const panNumber = String(body.panNumber || '').trim().toUpperCase();
+          const vehicleNumber = String(body.vehicleNumber || '').trim().toUpperCase();
+          const aadharImage = String(body.aadharImage || '').trim();
+          const panImage = String(body.panImage || '').trim();
+          const password = String(body.password || 'mrbun123').trim();
+          const verificationStatus = body.verificationStatus === 'pending' ? 'pending' : 'verified';
+          const now = new Date().toISOString();
+
+          if (!name || cleanPhone.length !== 10) {
+            return jsonResponse({ success: false, error: 'Name and valid 10-digit mobile number are required.' }, 400);
+          }
+          if (!/^\d{12}$/.test(aadharNumber)) {
+            return jsonResponse({ success: false, error: 'Valid 12-digit Aadhar number is required.' }, 400);
+          }
+          if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(panNumber)) {
+            return jsonResponse({ success: false, error: 'Valid 10-character PAN number (e.g. ABCDE1234F) is required.' }, 400);
+          }
+
+          const hashedPassword = await hashPassword(password);
+          let existingUser: any = await env.DB.prepare('SELECT id FROM users WHERE phone = ? OR LOWER(email) = ? LIMIT 1')
+            .bind(cleanPhone, email).first();
+          const userId = existingUser?.id || `usr-dp-${Date.now()}`;
+
+          if (existingUser) {
+            await env.DB.prepare(
+              'UPDATE users SET name = ?, email = ?, phone = ?, role = ?, status = ? WHERE id = ?'
+            ).bind(name, email, cleanPhone, 'delivery_partner', verificationStatus === 'verified' ? 'active' : 'pending', userId).run();
+          } else {
+            await env.DB.prepare(
+              'INSERT INTO users (id, name, email, phone, password_hash, role, assigned_outlet, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+            ).bind(userId, name, email, cleanPhone, hashedPassword, 'delivery_partner', 'All Outlets', verificationStatus === 'verified' ? 'active' : 'pending').run();
+          }
+
+          const existingPartner: any = await env.DB.prepare(
+            'SELECT id, phone FROM delivery_partners WHERE phone = ? OR aadhar_number = ? OR pan_number = ? LIMIT 1'
+          ).bind(cleanPhone, aadharNumber, panNumber).first();
+          if (existingPartner && existingPartner.phone !== cleanPhone && !body.id) {
+            return jsonResponse({
+              success: false,
+              error: 'Aadhar Card or PAN Card number is already linked to another delivery partner.'
+            }, 400);
+          }
+          const partnerId = body.id || existingPartner?.id || `dp-${Date.now()}`;
+
+          await env.DB.prepare(`
+            INSERT INTO delivery_partners (
+              id, user_id, name, phone, email, aadhar_number, pan_number,
+              aadhar_image, pan_image, vehicle_number, phone_verified,
+              verification_status, verification_notes, is_available, verified_at, verified_by, updated_at, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, '', 1, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+              user_id = excluded.user_id,
+              name = excluded.name,
+              phone = excluded.phone,
+              email = excluded.email,
+              aadhar_number = excluded.aadhar_number,
+              pan_number = excluded.pan_number,
+              aadhar_image = CASE WHEN excluded.aadhar_image != '' THEN excluded.aadhar_image ELSE delivery_partners.aadhar_image END,
+              pan_image = CASE WHEN excluded.pan_image != '' THEN excluded.pan_image ELSE delivery_partners.pan_image END,
+              vehicle_number = excluded.vehicle_number,
+              phone_verified = 1,
+              verification_status = excluded.verification_status,
+              verified_at = excluded.verified_at,
+              verified_by = excluded.verified_by,
+              updated_at = excluded.updated_at
+          `).bind(
+            partnerId, userId, name, cleanPhone, email, aadharNumber, panNumber,
+            aadharImage, panImage, vehicleNumber, verificationStatus,
+            verificationStatus === 'verified' ? now : null,
+            verificationStatus === 'verified' ? (auth.user.name || 'Admin') : null,
+            now, now
+          ).run();
+
+          return jsonResponse({ success: true, id: partnerId }, 201);
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+
+      // PATCH /api/delivery-partners/:id/verify - Admin verifies or rejects partner KYC
+      if (url.pathname.endsWith('/verify') && (request.method === 'PATCH' || request.method === 'POST')) {
+        const auth = await requireAuth(request, env, ['admin', 'owner']);
+        if (auth.response) return auth.response;
+
+        try {
+          const parts = url.pathname.split('/');
+          const partnerId = decodeURIComponent(parts[parts.length - 2]);
+          const body: any = await request.json();
+          const status = body.verificationStatus === 'verified' ? 'verified' : body.verificationStatus === 'rejected' ? 'rejected' : 'pending';
+          const notes = String(body.verificationNotes || '').trim();
+          const now = new Date().toISOString();
+
+          const partner: any = await env.DB.prepare('SELECT * FROM delivery_partners WHERE id = ?').bind(partnerId).first();
+          if (!partner) {
+            return jsonResponse({ success: false, error: 'Delivery partner not found.' }, 404);
+          }
+
+          await env.DB.prepare(
+            `UPDATE delivery_partners
+             SET verification_status = ?, verification_notes = ?, verified_at = ?, verified_by = ?, updated_at = ?
+             WHERE id = ?`
+          ).bind(
+            status,
+            notes,
+            status === 'verified' ? now : null,
+            status === 'verified' ? (auth.user.name || auth.user.email || 'Admin') : null,
+            now,
+            partnerId
+          ).run();
+
+          if (partner.user_id) {
+            await env.DB.prepare('UPDATE users SET status = ? WHERE id = ?')
+              .bind(status === 'verified' ? 'active' : status === 'rejected' ? 'inactive' : 'pending', partner.user_id)
+              .run();
+          }
+
+          return jsonResponse({ success: true, verificationStatus: status, message: `Partner KYC marked as ${status}.` });
+        } catch (err: any) {
+          return jsonResponse({ success: false, error: err.message }, 500);
+        }
+      }
+
+      // DELETE /api/delivery-partners/:id
+      if (request.method === 'DELETE' && url.pathname.startsWith('/api/delivery-partners/')) {
+        const auth = await requireAuth(request, env, ['admin', 'owner']);
+        if (auth.response) return auth.response;
+
+        try {
+          const id = decodeURIComponent(url.pathname.replace('/api/delivery-partners/', '').replace(/\/$/, '').trim());
+          if (id && env.DB) {
+            await env.DB.prepare('DELETE FROM delivery_partners WHERE id = ?').bind(id).run();
+          }
+          return jsonResponse({ success: true, message: 'Delivery partner removed.' });
         } catch (err: any) {
           return jsonResponse({ success: false, error: err.message }, 500);
         }

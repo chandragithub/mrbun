@@ -13,7 +13,9 @@ import {
   Outlet,
   PartyPackage,
   FranchiseModel,
-  ContactMessage
+  ContactMessage,
+  DeliveryPartner,
+  DeliveryPartnerVerificationStatus
 } from '../types';
 import { emitOrderStatusDeltas, notifyNewOrderPlaced } from './orderLiveSync';
 
@@ -1503,5 +1505,245 @@ export const dbService = {
       throw formatD1Error(res.data?.error || res.error || '', 'Failed to update contact message status.');
     }
     return true;
+  },
+
+  // 11. Delivery Partners (KYC Verification, Order Assignment & Live Portal)
+  getDeliveryPartners: async (): Promise<DeliveryPartner[]> => {
+    const res = await apiCall<{ success: boolean; partners: DeliveryPartner[] }>('/api/delivery-partners');
+    if (res.success && Array.isArray(res.data?.partners)) {
+      return res.data.partners.map((p) => ({
+        ...p,
+        aadharImage: p.aadharImage ? resolveMediaUrl(p.aadharImage) : '',
+        panImage: p.panImage ? resolveMediaUrl(p.panImage) : ''
+      }));
+    }
+    return [];
+  },
+
+  saveDeliveryPartnerAdmin: async (payload: {
+    id?: string;
+    name: string;
+    phone: string;
+    email?: string;
+    password?: string;
+    aadharNumber: string;
+    panNumber: string;
+    vehicleNumber?: string;
+    aadharImage?: string;
+    panImage?: string;
+    verificationStatus?: DeliveryPartnerVerificationStatus;
+  }): Promise<{ success: boolean; id?: string }> => {
+    const res = await apiCall<{ success: boolean; id?: string; error?: string }>('/api/delivery-partners', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+    if (!res.success || res.data?.success === false) {
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to save delivery partner.');
+    }
+    return { success: true, id: res.data?.id };
+  },
+
+  verifyDeliveryPartner: async (
+    id: string,
+    verificationStatus: DeliveryPartnerVerificationStatus,
+    verificationNotes = ''
+  ): Promise<boolean> => {
+    const res = await apiCall<{ success: boolean; error?: string }>(
+      `/api/delivery-partners/${encodeURIComponent(id)}/verify`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ verificationStatus, verificationNotes })
+      }
+    );
+    if (!res.success || res.data?.success === false) {
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to update partner verification.');
+    }
+    return true;
+  },
+
+  deleteDeliveryPartner: async (id: string): Promise<boolean> => {
+    const res = await apiCall<{ success: boolean; error?: string }>(
+      `/api/delivery-partners/${encodeURIComponent(id)}`,
+      { method: 'DELETE' }
+    );
+    if (!res.success || res.data?.success === false) {
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to delete delivery partner.');
+    }
+    return true;
+  },
+
+  assignOrderPartner: async (
+    orderId: string,
+    partnerId: string,
+    markOutForDelivery = true
+  ): Promise<{
+    success: boolean;
+    assignedPartnerId?: string | null;
+    assignedPartnerName?: string;
+    assignedPartnerPhone?: string;
+    orderStatus?: string;
+  }> => {
+    const res = await apiCall<{
+      success: boolean;
+      assignedPartnerId?: string | null;
+      assignedPartnerName?: string;
+      assignedPartnerPhone?: string;
+      orderStatus?: string;
+      error?: string;
+    }>(`/api/orders/${encodeURIComponent(orderId)}/assign-partner`, {
+      method: 'POST',
+      body: JSON.stringify({ partnerId, markOutForDelivery })
+    });
+    if (!res.success || res.data?.success === false) {
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to assign delivery partner.');
+    }
+    window.dispatchEvent(new CustomEvent('mrbun-orders-updated'));
+    return res.data || { success: true };
+  },
+
+  registerDeliveryPartner: async (payload: {
+    name: string;
+    phone: string;
+    email?: string;
+    password: string;
+    aadharNumber: string;
+    panNumber: string;
+    vehicleNumber?: string;
+    aadharImage?: string;
+    panImage?: string;
+    accessToken?: string;
+    otp?: string;
+  }): Promise<{ success: boolean; partner?: DeliveryPartner; message?: string; error?: string }> => {
+    const res = await apiCall<{
+      success: boolean;
+      partner?: DeliveryPartner;
+      message?: string;
+      error?: string;
+    }>('/api/delivery-partners/register', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+    if (!res.success || res.data?.success === false) {
+      return {
+        success: false,
+        error: res.data?.error || res.error || 'Failed to submit delivery partner registration.'
+      };
+    }
+    return {
+      success: true,
+      partner: res.data?.partner,
+      message: res.data?.message
+    };
+  },
+
+  loginDeliveryPartner: async (payload: {
+    phone: string;
+    password?: string;
+    accessToken?: string;
+    otp?: string;
+  }): Promise<{
+    success: boolean;
+    user?: User;
+    partner?: DeliveryPartner;
+    token?: string;
+    verificationStatus?: string;
+    error?: string;
+  }> => {
+    const res = await apiCall<{
+      success: boolean;
+      user?: User;
+      partner?: DeliveryPartner;
+      token?: string;
+      verificationStatus?: string;
+      error?: string;
+    }>('/api/delivery-partners/login', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+
+    if (res.success && res.data?.success && res.data.user && res.data.token) {
+      dbService.setAuthToken(res.data.token);
+      setStoredSessionUser(res.data.user);
+      return res.data;
+    }
+
+    return {
+      success: false,
+      verificationStatus: res.data?.verificationStatus,
+      partner: res.data?.partner,
+      error: res.data?.error || res.error || 'Login failed.'
+    };
+  },
+
+  getDeliveryPartnerMyOrders: async (): Promise<{ partner: DeliveryPartner | null; orders: Order[] }> => {
+    const res = await apiCall<{
+      success: boolean;
+      partner?: DeliveryPartner | null;
+      orders?: Order[];
+      error?: string;
+    }>('/api/delivery-partner/my-orders');
+    if (res.success && res.data) {
+      return {
+        partner: res.data.partner || null,
+        orders: Array.isArray(res.data.orders) ? res.data.orders : []
+      };
+    }
+    return { partner: null, orders: [] };
+  },
+
+  fetchDeliveryPartnerLiveStatus: async (
+    etag?: string
+  ): Promise<{ notModified: boolean; etag?: string }> => {
+    try {
+      const fullUrl = getApiEndpoint('/api/delivery-partner/live-status');
+      const token = dbService.getAuthToken();
+      const headers: Record<string, string> = {};
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      if (etag) headers['If-None-Match'] = `"${etag.replace(/^"|"$/g, '')}"`;
+
+      const controller = new AbortController();
+      const tid = setTimeout(() => controller.abort(), 10000);
+      const res = await fetch(fullUrl, { headers, signal: controller.signal });
+      clearTimeout(tid);
+
+      if (res.status === 304) {
+        return { notModified: true, etag: res.headers.get('ETag')?.replace(/^"|"$/g, '') || etag };
+      }
+      if (!res.ok) {
+        return { notModified: true, etag };
+      }
+      const data = await res.json().catch(() => ({}));
+      const nextTag = data?.etag || res.headers.get('ETag')?.replace(/^"|"$/g, '') || etag;
+      return { notModified: false, etag: nextTag };
+    } catch {
+      return { notModified: true, etag };
+    }
+  },
+
+  updateDeliveryPartnerAvailability: async (isAvailable: boolean): Promise<boolean> => {
+    const res = await apiCall<{ success: boolean; error?: string }>('/api/delivery-partner/availability', {
+      method: 'PATCH',
+      body: JSON.stringify({ isAvailable })
+    });
+    if (!res.success || res.data?.success === false) {
+      throw formatD1Error(res.data?.error || res.error || '', 'Failed to update availability.');
+    }
+    return true;
+  },
+
+  fetchAuthorizedImageBlobUrl: async (url: string): Promise<string> => {
+    if (!url || url.startsWith('data:') || url.startsWith('http://') && !url.includes('/api/')) {
+      return url;
+    }
+    const fullUrl = resolveMediaUrl(url);
+    const token = dbService.getAuthToken();
+    const res = await fetch(fullUrl, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    });
+    if (!res.ok) {
+      throw new Error('Could not load document image');
+    }
+    const blob = await res.blob();
+    return URL.createObjectURL(blob);
   }
 };

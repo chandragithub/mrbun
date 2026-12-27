@@ -112,6 +112,28 @@ export interface NotificationDispatch {
   emailError?: string;
 }
 
+export type DeliveryPartnerVerificationStatus = 'pending' | 'verified' | 'rejected';
+
+export interface DeliveryPartner {
+  id: string;
+  userId?: string;
+  name: string;
+  phone: string;
+  email?: string;
+  aadharNumber: string;
+  panNumber: string;
+  aadharImage?: string;
+  panImage?: string;
+  vehicleNumber?: string;
+  phoneVerified: boolean;
+  verificationStatus: DeliveryPartnerVerificationStatus;
+  verificationNotes?: string;
+  isAvailable: boolean;
+  verifiedAt?: string;
+  verifiedBy?: string;
+  createdAt?: string;
+}
+
 export interface Order {
   id: string;
   userId?: string;
@@ -120,6 +142,12 @@ export interface Order {
   customerPhone: string;
   deliveryType: 'delivery' | 'pickup';
   deliveryAddress: string;
+  deliveryLat?: number;
+  deliveryLng?: number;
+  assignedPartnerId?: string;
+  assignedPartnerName?: string;
+  assignedPartnerPhone?: string;
+  assignedAt?: string;
   items: CartItem[];
   subtotal: number;
   discount: number;

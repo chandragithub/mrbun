@@ -259,6 +259,18 @@ export const Header: React.FC = () => {
                         <span>Party &amp; Bulk Catering</span>
                       </Link>
 
+                      {/* Delivery Partner Portal (Visible to Delivery Partner) */}
+                      {user?.role === 'delivery_partner' && (
+                        <Link
+                          to="/delivery"
+                          onClick={() => setUserDropdownOpen(false)}
+                          className="w-full text-left px-4 py-2.5 text-xs sm:text-sm text-blue-900 bg-blue-50/70 hover:bg-blue-100 flex items-center gap-2.5 font-bold"
+                        >
+                          <LayoutDashboard className="w-4 h-4 text-blue-700" />
+                          <span>Delivery Partner Portal</span>
+                        </Link>
+                      )}
+
                       {/* Admin Kitchen Panel (Only visible to Admin) */}
                       {isAdmin && (
                         <Link

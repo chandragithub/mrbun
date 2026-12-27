@@ -10,6 +10,7 @@ interface AuthContextType {
   sendOtp: (phone: string) => Promise<{ success: boolean; message?: string; devOtp?: string; error?: string }>;
   verifyOtp: (phone: string, otp: string) => Promise<{ success: boolean; message?: string; error?: string }>;
   register: (name: string, phone: string, password: string, email?: string, address?: string, otp?: string) => Promise<{ success: boolean; error?: string }>;
+  syncSessionUser: (user: User) => void;
   logout: () => void;
   updateProfile: (updated: Partial<User> & { otp?: string }) => Promise<{ success: boolean; user?: User; error?: string }>;
   isAuthModalOpen: boolean;
@@ -64,6 +65,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { success: false, error: res.error || 'Failed to register' };
   };
 
+  const syncSessionUser = (sessionUser: User) => {
+    setUser(sessionUser);
+  };
+
   const logout = () => {
     dbService.logout();
     setUser(null);
@@ -105,6 +110,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         sendOtp,
         verifyOtp,
         register,
+        syncSessionUser,
         logout,
         updateProfile,
         isAuthModalOpen,
