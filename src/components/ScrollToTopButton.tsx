@@ -1,10 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ArrowUp, Sparkles } from 'lucide-react';
-import { useCart } from '../context/CartContext';
 
 export const ScrollToTopButton: React.FC = () => {
-  const { totalItemsCount, isCartOpen } = useCart();
-  const hasCartPill = totalItemsCount > 0 && !isCartOpen;
   const [isVisible, setIsVisible] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
@@ -57,11 +54,11 @@ export const ScrollToTopButton: React.FC = () => {
 
   return (
     <div
-      className={`fixed z-40 transition-all duration-500 ease-out flex flex-col items-center ${
+      className={`hidden lg:flex fixed bottom-8 right-8 z-40 transition-all duration-500 ease-out flex-col items-center ${
         isVisible 
           ? 'opacity-100 translate-y-0 pointer-events-auto scale-100' 
           : 'opacity-0 translate-y-6 pointer-events-none scale-75'
-      } ${hasCartPill ? 'bottom-32' : 'bottom-20'} right-4 lg:bottom-8 lg:right-8`}
+      }`}
     >
       {/* Tooltip on hover */}
       <div
